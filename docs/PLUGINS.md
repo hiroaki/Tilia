@@ -255,6 +255,8 @@ Add `x-track-editor` and/or `x-gpx-export` to a GPX viewer. Both install their p
 
 **Track Editor:** choose a GPX entry, select **Start Edit**, then click a draft track segment to edit nearby points. Moving, inserting, deleting, inspector edits, Undo/Redo, and rectangle selection operate on an independent draft. **Save Copy** creates a new GPX entry named with ` (edited)`; **Cancel** discards the draft and releases temporary source display suppression. Neither action restores or recreates the source. Source changes/deletion or GPX renderer removal do not terminate editing or block Save Copy. App/editor disposal ends the session.
 
+**Tracks** is the initial tab. **Waypoints** is a placeholder and shows the current track draft on the map in read-only mode. The source selection, Save Copy, Cancel, save option, and Undo/Redo are shared. A tab switch keeps the draft and history. Undo and Redo update the map in both tabs.
+
 Editing is limited to track points. The draft captures the complete GPX document at session start. **Save Copy** includes supported metadata, waypoints, routes, and tracks by default, including hidden features and model-supported empty structures. Enable **Save tracks only** to omit waypoints and routes from the copy while keeping metadata and all supported track fields. The GPX model's field coverage and the existing XML export and import rules apply.
 
 The `editablePointRadius` option defaults to `100` and counts the points on either side of the clicked point. It accepts nonnegative integers and `Infinity`. See the full workflow and limitations in the plugin guide. [Track Editor guide](../plugins/x-track-editor/README.md)

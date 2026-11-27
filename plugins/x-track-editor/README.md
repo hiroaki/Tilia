@@ -42,7 +42,7 @@ Set `editablePointRadius` to a nonnegative integer or `Infinity`. The default va
 
 1. Load a GPX file and make the track you want to edit visible.
 2. Open **Track editor**, choose the GPX source, and select **Start Edit**.
-3. Click a draft track line (or the circle for a single-point segment) near the correction to show point markers for editing.
+3. In **Tracks**, click a draft track line (or the circle for a single-point segment) near the correction to show point markers for editing.
 4. Change point positions/values or select points for deletion. Use **Undo** and **Redo** as needed.
 5. Select **Save Copy** to add the edited entry, or **Cancel** to discard the draft.
 6. To download a saved entry, open **GPX export**, choose that entry, and select **Export GPX**.
@@ -58,6 +58,14 @@ Once editing starts, changes to or deletion of the source entry do not change th
 Click a draft line to edit points near that location. This is called local point editing: the editor shows markers for nearby points, selects the point nearest to where you clicked, and displays its values in the editor panel's selected-point inspector. Clicking another location on a draft line changes which points have editing markers and selects the nearest point. Clicking a different draft track or segment switches editing to that segment. Clicking the map background hides the editing markers and clears the point selection without ending the session.
 
 A segment containing only one point is displayed as a filled circle. Clicking the circle selects that point for local point editing and replaces the circle with an editing marker. When local point editing ends, the circle reappears at the point's current position.
+
+## Switching editor tabs
+
+**Tracks** is the initial tab. **Waypoints** is a placeholder. In Waypoints, the map shows the current draft geometry for the tracks admitted when editing started. Track lines and single-point circles are read-only. Return to Tracks and click a draft segment to select points and resume editing.
+
+Switching from Tracks applies a valid inspector value using the normal commit rules. An invalid value keeps Tracks open and the field focused until you correct it or press **Escape**. Switching clears the local track-point selection and removes editing handles. An unfinished handle drag or area selection is cancelled.
+
+The GPX source menu, **Start Edit**, **Save Copy**, **Cancel**, **Save tracks only**, **Undo**, and **Redo** are shared. The tabs use one draft and one history. Undo and Redo update the shape on the map from either tab and keep the active tab. Closing and reopening the panel during a session keeps the active tab.
 
 ## Editing individual points
 

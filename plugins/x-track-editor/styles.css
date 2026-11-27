@@ -32,6 +32,10 @@
   font-size: 0.82rem;
 }
 
+.tilia-track-editor-save-option[hidden] {
+  display: none;
+}
+
 .tilia-track-editor-save-option:has(:disabled) {
   opacity: 0.5;
 }
@@ -200,4 +204,32 @@
   background: rgb(37 99 235 / 15%);
   box-shadow: 0 0 0 1px rgb(255 255 255 / 80%);
   pointer-events: none;
+}
+
+.tilia-track-editor-common,
+.tilia-track-editor-tracks {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.tilia-track-editor-tabs {
+  display: flex;
+  overflow-x: auto;
+  border-block-end: 1px solid #cbd5e1;
+}
+
+.tilia-track-editor-tab {
+  flex: 1 0 auto;
+  position: relative;
+}
+
+.tilia-track-editor-tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tilia-track-editor-tab[aria-selected="true"]::after {
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid currentColor;
+  content: "";
 }

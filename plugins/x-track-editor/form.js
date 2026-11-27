@@ -61,6 +61,17 @@ export function isFormTarget(target) {
     && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
 }
 
+export function showInspectorInputError(input, message) {
+  input.classList.toggle("tilia-track-editor-cell-input-invalid", Boolean(message));
+  if (message) {
+    input.setAttribute("aria-invalid", "true");
+    input.title = message;
+  } else {
+    input.removeAttribute("aria-invalid");
+    input.removeAttribute("title");
+  }
+}
+
 export function createPointInspector(selectedPoints, inspector, callbacks, { scope, report = () => {} } = {}) {
   const bind = (element, type, callback) => {
     if (scope) listen(scope, element, type, callback, report);
@@ -106,12 +117,11 @@ export function createPointInspector(selectedPoints, inspector, callbacks, { sco
         input.value = inspector.editingCell.draftValue;
         input.className = "tilia-track-editor-cell-input";
         input.setAttribute("aria-label", `${field.label} value`);
-        input.classList.toggle("tilia-track-editor-cell-input-invalid", Boolean(inspector.editingCell.error));
-        if (inspector.editingCell.error) {
-          input.setAttribute("aria-invalid", "true");
-          input.title = inspector.editingCell.error;
-        }
-        bind(input, "input", () => callbacks.onDraftChange(input.value));
+        showInspectorInputError(input, inspector.editingCell.error);
+        bind(input, "input", () => {
+          showInspectorInputError(input, null);
+          callbacks.onDraftChange(input.value, input.validity?.badInput);
+        });
         bind(input, "keydown", (event) => {
           if (event.key === "Enter") {
             event.preventDefault();

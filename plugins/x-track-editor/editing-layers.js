@@ -1,4 +1,4 @@
-import { CircleMarker, LatLng } from "leaflet";
+import { CircleMarker, LatLng, Polyline } from "leaflet";
 import { PartiallyEditablePolyline } from "./vendor/leaflet-partially-editable-polyline.js";
 import {
   createInsertedDraftPoint,
@@ -23,6 +23,7 @@ export function createDraftTrackLayers({
   report = () => {},
   draft,
   trackId,
+  editable = true,
   onOperation,
   onPointSelect,
   onLocalEditingRequest,
@@ -69,19 +70,27 @@ export function createDraftTrackLayers({
         continue;
       }
       const child = scope.child({ label: `draft-segment:${segment.id}` });
-      const layer = new PartiallyEditablePolyline(toDraftCoordinates(segment), { ...options, interactive: true,
-        className: "tilia-track-editor-draft" });
-      let terminationError = null, terminated = false;
-      const terminate = () => {
-        if (terminated) return;
-        terminated = true;
-        try { layer.disableEditing(); } catch (error) { terminationError = error; }
-      };
-      // Vendor onRemove/helper cleanup has no verified safe retry after failure.
-      child.defer(() => layer.remove(), { label: "vendor-composite-remove", retry: "never" });
-      child.defer(() => { terminate(); if (terminationError) throw terminationError; }, { label: "vendor-edit-termination", retry: "never" });
-      child.signal.addEventListener("abort", terminate, { once: true });
-      child.defer(() => child.signal.removeEventListener("abort", terminate), { retry: "safe" });
+      const SegmentLayer = editable ? PartiallyEditablePolyline : Polyline;
+      const layer = new SegmentLayer(toDraftCoordinates(segment), {
+        ...options, interactive: editable, className: "tilia-track-editor-draft",
+      });
+      child.defer(() => layer.remove(), {
+        label: editable ? "vendor-composite-remove" : "draft-segment-remove",
+        retry: editable ? "never" : "safe",
+      });
+      let terminated = false;
+      if (editable) {
+        let terminationError = null;
+        const terminate = () => {
+          if (terminated) return;
+          terminated = true;
+          try { layer.disableEditing(); } catch (error) { terminationError = error; }
+        };
+        // Vendor onRemove/helper cleanup has no verified safe retry after failure.
+        child.defer(() => { terminate(); if (terminationError) throw terminationError; }, { label: "vendor-edit-termination", retry: "never" });
+        child.signal.addEventListener("abort", terminate, { once: true });
+        child.defer(() => child.signal.removeEventListener("abort", terminate), { retry: "safe" });
+      }
       const bind = (type, callback, target = layer) => {
         const guarded = child.guard(callback);
         child.defer(() => target.off(type, guarded), { retry: "safe" });
@@ -107,12 +116,12 @@ export function createDraftTrackLayers({
             pane: options.pane,
             radius: 6, fillColor: layer.options.color, fillOpacity: 1,
             color: "#fff", weight: 2, opacity: 1,
-            interactive: true, bubblingPointerEvents: false,
+            interactive: editable, bubblingPointerEvents: false,
             className: "tilia-track-editor-single-point",
           });
           const marker = singlePointMarker;
           child.defer(() => marker.remove(), { label: "single-point-marker", retry: "safe" });
-          bind("click", requestEditing, marker);
+          if (editable) bind("click", requestEditing, marker);
         }
         singlePointMarker.setLatLng([point.lat, point.lon]);
         singlePointMarker.addTo(map);
@@ -121,7 +130,6 @@ export function createDraftTrackLayers({
         raiseSinglePoint: () => singlePointMarker?.bringToFront() };
       layerRecords.push(record);
 
-      bind("click", requestEditing);
       bind("add", () => {
         attached = true;
         syncSinglePointMarker();
@@ -131,6 +139,11 @@ export function createDraftTrackLayers({
         attached = false;
         singlePointMarker?.remove();
       });
+      if (!editable) {
+        layer.addTo(map);
+        continue;
+      }
+      bind("click", requestEditing);
       bind("editingstart", ({ index }) => {
         editing = true;
         syncSinglePointMarker();
@@ -226,9 +239,16 @@ export function createDraftTrackLayers({
     build();
   }
 
+  function setEditable(value) {
+    if (editable === value) return;
+    editable = value;
+    build();
+  }
+
   let notifySelectionOnEditingStart = true;
 
   function startEditingPoint(pointId, { selectPoint: shouldSelectPoint = true } = {}) {
+    if (!editable) return null;
     for (const record of layerRecords) {
       const segment = findDraftTrack(draft, trackId)?.segments.find((candidate) => candidate.id === record.segmentId);
       const point = segment?.points.find((candidate) => candidate.id === pointId);
@@ -249,11 +269,12 @@ export function createDraftTrackLayers({
   function destroy() { return clear(); }
 
   function endEditing() {
+    if (!editable) return;
     for (const record of layerRecords) {
       record.layer.endEditing();
     }
   }
 
   build();
-  return { destroy, endEditing, sync, startEditingPoint, bringSinglePointsToFront };
+  return { destroy, endEditing, sync, setEditable, startEditingPoint, bringSinglePointsToFront };
 }
