@@ -8,7 +8,7 @@ function editedName(name) {
     : `${name}${suffix}`;
 }
 
-export function createEditorSession({ scope, source, applyOperation, createEntry, report }) {
+export function createEditorSession({ scope, source, copyName = editedName(source.name), applyOperation, createEntry, report }) {
   const draft = createDraftDocument(source);
   const apply = (operation, direction) => applyOperation(draft, operation, direction);
   const history = createHistory(apply);
@@ -24,9 +24,9 @@ export function createEditorSession({ scope, source, applyOperation, createEntry
       apply(operation, "forward");
       return history.record(operation);
     },
-    saveCopy({ tracksOnly, onSaved, onError }) {
+    saveCopy({ onSaved, onError }) {
       if (saving) return saving;
-      const output = toGpxSource(draft, editedName(draft.name), { tracksOnly });
+      const output = toGpxSource(draft, copyName);
       const operation = scope.child({ label: "editor-save" });
       saving = Promise.resolve().then(async () => {
         try {

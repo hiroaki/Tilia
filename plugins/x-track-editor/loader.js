@@ -1,5 +1,6 @@
 import { createOwnedPanelOpener } from "../../src/ui/panel-mount.js";
 import { gpxDomainKey } from "../../src/domains/index.js";
+import { normalizeGpxDocument } from "../../src/gpx/document.js";
 import { panelServiceKey } from "../../src/plugins/contracts/panel.js";
 import { statusServiceKey } from "../../src/plugins/contracts/status.js";
 import { listen, reportError } from "../../src/ui/scoped-dom.js";
@@ -315,25 +316,28 @@ export const trackEditorPlugin = {
     }
 
     function startEditing() {
+      if (session) return;
       const entry = getSelectedEntry();
       if (!entry) {
         setStatus("select a GPX layer first");
         return;
       }
-      if (session) {
-        return;
-      }
-      const view = gpx.get(entry.id);
+      startSession(gpx.get(entry.id));
+    }
+
+    function startSession(view = null) {
+      if (session) return;
+      const source = view ? view.snapshot.data : normalizeGpxDocument({ name: "Untitled.gpx" });
       const scope = context.scope.child({ label: "editor-session" });
       const initialized = createEditorSession({
         scope,
-        source: view.snapshot.data,
+        source,
+        copyName: view ? undefined : source.name,
         applyOperation,
         createEntry: (output, options) => gpx.create(output, options),
         report,
       });
       session = Object.assign(initialized, {
-        saveTracksOnly: false,
         selection: createEmptySelection(),
         layersByTrackId: new Map(),
         suppression: [],
@@ -397,10 +401,11 @@ export const trackEditorPlugin = {
           },
         });
         for (const draftTrack of initialized.draft.tracks) {
+          if (!view?.entry.visible) break;
           const trackIndex = draftTrack.originalTrackIndex, preferences = view.snapshot.preferences;
-          if (!view.entry.visible || !preferences.tracksVisible || preferences.trackVisibility[trackIndex] === false) continue;
+          if (!preferences.tracksVisible || preferences.trackVisibility[trackIndex] === false) continue;
           try {
-            initialized.suppression.push(context.rendering.suppress({ entryId: entry.id, domain: gpxDomainKey,
+            initialized.suppression.push(context.rendering.suppress({ entryId: view.entry.id, domain: gpxDomainKey,
               target: { kind: "track", trackIndex }, expectedRevision: view.revision, scope }));
           } catch (error) {
             // Source presentation admission is optional after draft initialization.
@@ -414,9 +419,11 @@ export const trackEditorPlugin = {
         if (session === initialized) session = null;
         void scope.dispose().catch(report); report(error); renderPanel(); return;
       }
-      setStatus(activeTab === "tracks"
-        ? "session started; click a draft track segment to edit it"
-        : "session started; open Tracks to edit");
+      let message = "session started";
+      if (initialized.layersByTrackId.size > 0) {
+        message += activeTab === "tracks" ? "; click a draft track segment to edit it" : "; open Tracks to edit";
+      }
+      setStatus(message);
       renderPanel();
     }
 
@@ -434,12 +441,11 @@ export const trackEditorPlugin = {
       finished.rectangleSelection.cancel();
       detachLocalEditing();
       const saving = finished.saveCopy({
-        tracksOnly: finished.saveTracksOnly,
         onSaved() {
           if (session !== finished) return;
           session = null;
           void finished.scope.dispose().catch(report);
-          setStatus("saved edited copy as a new layer");
+          setStatus("saved draft as a new layer");
           renderPanel();
         },
         onError(error) {
@@ -568,22 +574,13 @@ export const trackEditorPlugin = {
       primaryActions.className = "tilia-track-editor-actions tilia-track-editor-actions-primary";
       const start = createButton("Start Edit", "tilia-track-editor-action tilia-track-editor-start");
       listen(scope, start, "click", startEditing, report);
+      const create = createButton("Create new GPX", "tilia-track-editor-action");
+      listen(scope, create, "click", () => startSession(), report);
       const save = createButton("Save Copy", "tilia-track-editor-action");
       listen(scope, save, "click", () => finishSession({ save: true }), report);
       const cancel = createButton("Cancel", "tilia-track-editor-action");
       listen(scope, cancel, "click", () => finishSession({ save: false }), report);
-      primaryActions.append(start, save, cancel);
-
-      const label = document.createElement("label");
-      label.className = "tilia-track-editor-save-option";
-      const tracksOnly = document.createElement("input");
-      tracksOnly.type = "checkbox";
-      listen(scope, tracksOnly, "change", () => {
-        if (session) session.saveTracksOnly = tracksOnly.checked;
-      }, report);
-      const text = document.createElement("span");
-      text.textContent = "Save tracks only";
-      label.append(tracksOnly, text);
+      primaryActions.append(start, create, save, cancel);
 
       const historyActions = document.createElement("div");
       historyActions.className = "tilia-track-editor-actions tilia-track-editor-actions-history";
@@ -592,7 +589,7 @@ export const trackEditorPlugin = {
       const redo = createButton("Redo", "tilia-track-editor-action");
       listen(scope, redo, "click", () => applyHistory("redo"), report);
       historyActions.append(undo, redo);
-      root.append(source, primaryActions, label, historyActions);
+      root.append(source, primaryActions, historyActions);
 
       return {
         root,
@@ -610,11 +607,9 @@ export const trackEditorPlugin = {
           source.disabled = session != null || entries.length === 0;
           const saving = Boolean(session?.saving);
           start.disabled = session != null || !selectedEntry;
+          create.disabled = session != null;
           save.disabled = !session || saving;
           cancel.disabled = !session;
-          label.hidden = !session;
-          tracksOnly.checked = session?.saveTracksOnly ?? false;
-          tracksOnly.disabled = !session || saving;
           undo.disabled = !session?.history.canUndo() || saving;
           redo.disabled = !session?.history.canRedo() || saving;
         },
@@ -632,9 +627,9 @@ export const trackEditorPlugin = {
       });
       const intro = document.createElement("p");
       intro.className = "tilia-track-editor-intro";
-      intro.textContent = session
-        ? "Click a draft track segment to edit its points."
-        : "Start a session to display editable draft track segments.";
+      intro.textContent = !session ? "Start a session to display editable draft track segments."
+        : session.draft.tracks.length === 0 ? "This GPX has no tracks."
+        : "Click a draft track segment to edit its points.";
       root.appendChild(intro);
 
       const selectionActions = document.createElement("div");
@@ -729,7 +724,7 @@ export const trackEditorPlugin = {
     context.selection.subscribe(() => {
       if (session) return;
       const selected = context.selection.getCurrent();
-      if (selected?.domain === gpxDomainKey && ["track","segment","track-point"].includes(selected.ref.kind)) {
+      if (selected?.domain === gpxDomainKey) {
         selectedEntryId = selected.entryId; renderPanel();
       }
     });

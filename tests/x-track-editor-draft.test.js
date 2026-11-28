@@ -81,15 +81,6 @@ describe("x-track-editor draft and history", () => {
     expect(toGpxSource(createDraftDocument(source))).toEqual(source);
   });
 
-  it("filters only routes and waypoints from a tracks-only payload", () => {
-    const source = createSource();
-    const draft = createDraftDocument(source);
-    expect(toGpxSource(draft, source.name, { tracksOnly: true })).toEqual({
-      ...source, waypoints: [], routes: [],
-    });
-    expect(toGpxSource(draft)).toEqual(source);
-  });
-
   it("records point patches, inserts null metadata points, and invalidates redo after a new edit", () => {
     const draft = createDraftDocument(createSource());
     const history = createHistory((operation, direction) => applyOperation(draft, operation, direction));

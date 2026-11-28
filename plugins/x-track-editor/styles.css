@@ -21,23 +21,7 @@
 }
 
 .tilia-track-editor-actions-primary .tilia-track-editor-action {
-  flex: 1 1 30%;
-}
-
-.tilia-track-editor-save-option {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-block-size: 44px;
-  font-size: 0.82rem;
-}
-
-.tilia-track-editor-save-option[hidden] {
-  display: none;
-}
-
-.tilia-track-editor-save-option:has(:disabled) {
-  opacity: 0.5;
+  flex: 1 1 40%;
 }
 
 .tilia-track-editor-actions-history {

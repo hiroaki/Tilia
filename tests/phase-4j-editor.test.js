@@ -45,7 +45,7 @@ it("retains draft after failed create, then uses caller cancellation as the prec
   await start({builtins}); action("Save Copy"); await settle(); expect(draftLayer()).toBeDefined(); expect(f.app.entries.list()).toHaveLength(1);
   fail=false; held=true; action("Save Copy"); await settle(); action("Cancel"); await settle(); release(); await settle(); expect(f.app.entries.list()).toHaveLength(1); expect(draftLayer()).toBeUndefined();
 });
-it("keeps the option and history after failure, then saves the complete draft when the option is cleared", async () => {
+it("prevents duplicate saves and retains the full draft and history for retry after failure", async () => {
   const attempts = [];
   const customDomain = {
     ...gpxPlugin,
@@ -83,24 +83,13 @@ it("keeps the option and history after failure, then saves the complete draft wh
   action("Undo");
   await settle();
 
-  const checkbox = () => byClass(f.map.container, "tilia-track-editor-save-option")[0].children[0];
-  function setTracksOnly(checked) {
-    const input = checkbox();
-    input.checked = checked;
-    input.dispatchEvent(new Event("change"));
-  }
-
-  expect(checkbox().checked).toBe(false);
-  setTracksOnly(true);
   action("Save Copy");
   action("Save Copy");
   await settle();
   expect(attempts).toHaveLength(1);
-  expect(attempts[0]).toEqual({ ...original, name: "initial (edited).gpx", routes: [], waypoints: [] });
-  expect(checkbox().checked).toBe(true);
+  expect(attempts[0]).toEqual({ ...original, name: "initial (edited).gpx" });
   expect(f.app.entries.list()).toHaveLength(1);
 
-  setTracksOnly(false);
   action("Redo");
   await settle();
   action("Save Copy");
@@ -110,6 +99,7 @@ it("keeps the option and history after failure, then saves the complete draft wh
   const expected = structuredClone(original);
   expected.name = "initial (edited).gpx";
   Object.assign(expected.tracks[0].segments[0].points[0], { lat: 9, lon: 10 });
+  expect(attempts[1]).toEqual(expected);
   expect(gpx.getDocument(saved.id).document).toEqual(expected);
   expect(gpx.getDocument(entry.id).document).toEqual(original);
 });

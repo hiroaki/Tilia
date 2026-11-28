@@ -59,7 +59,7 @@ function toGpxPoint({ id, ...point }) {
   return point;
 }
 
-export function toGpxSource(draft, name = draft.name, { tracksOnly = false } = {}) {
+export function toGpxSource(draft, name = draft.name) {
   return {
     name,
     metadata: { ...draft.metadata },
@@ -67,10 +67,10 @@ export function toGpxSource(draft, name = draft.name, { tracksOnly = false } = {
       ...track,
       segments: segments.map(segment => ({ points: segment.points.map(toGpxPoint) })),
     })),
-    routes: tracksOnly ? [] : draft.routes.map(({ id, points, ...route }) => ({
+    routes: draft.routes.map(({ id, points, ...route }) => ({
       ...route,
       points: points.map(toGpxPoint),
     })),
-    waypoints: tracksOnly ? [] : draft.waypoints.map(toGpxPoint),
+    waypoints: draft.waypoints.map(toGpxPoint),
   };
 }

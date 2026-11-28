@@ -49,9 +49,11 @@ Set `editablePointRadius` to a nonnegative integer or `Infinity`. The default va
 
 ## Starting an editing session
 
-Before a session starts, clicking a normally rendered track can select its GPX source for the editor. The source list is disabled while a session is active; finish or cancel it before switching sources.
+Before a session starts, selecting a GPX document or one of its features on the map or in Layers selects that document as the editor source. During a session, the source list is disabled and ordinary selections leave the draft in place.
 
-**Start Edit** copies the entire supported GPX document into an independent draft. Tracks visible at that moment are shown as editable drafts, while their original map display is temporarily hidden. This does not change the source entry's visibility or track preferences. Hidden source tracks are also copied into the draft and saved output, but are not shown for editing in that session. Show the tracks you want to edit before starting.
+**Start Edit** copies the entire supported GPX document into an independent draft. You can start from any GPX entry, including an empty document or a document without tracks. Tracks visible at that moment are shown as editable drafts, while their original map display is temporarily hidden. This does not change the source entry's visibility or track preferences. Hidden source tracks are also copied into the draft and saved output, but are not shown for editing in that session. Show the tracks you want to edit before starting.
+
+**Create new GPX** opens an empty draft, even when no GPX entries are loaded. **Save Copy** registers it as `Untitled.gpx`. **Cancel** discards the draft before any entry is created. The editor currently supports editing existing track points.
 
 Once editing starts, changes to or deletion of the source entry do not change the draft or prevent **Save Copy**. Editing and Undo/Redo remain available even if the GPX renderer plugin is removed. Removing the editor plugin or shutting down the application ends the session. Closing the panel alone does not discard the draft; reopen it to continue.
 
@@ -65,7 +67,7 @@ A segment containing only one point is displayed as a filled circle. Clicking th
 
 Switching from Tracks applies a valid inspector value using the normal commit rules. An invalid value keeps Tracks open and the field focused until you correct it or press **Escape**. Switching clears the local track-point selection and removes editing handles. An unfinished handle drag or area selection is cancelled.
 
-The GPX source menu, **Start Edit**, **Save Copy**, **Cancel**, **Save tracks only**, **Undo**, and **Redo** are shared. The tabs use one draft and one history. Undo and Redo update the shape on the map from either tab and keep the active tab. Closing and reopening the panel during a session keeps the active tab.
+The GPX source menu, **Start Edit**, **Create new GPX**, **Save Copy**, **Cancel**, **Undo**, and **Redo** are shared. The tabs use one draft and one history. Undo and Redo update the shape on the map from either tab and keep the active tab. Closing and reopening the panel during a session keeps the active tab.
 
 ## Editing individual points
 
@@ -131,11 +133,9 @@ Buttons are enabled when the matching operation is available. Shortcuts work whi
 
 ## Saving or cancelling
 
-**Save Copy** applies any valid unfinished inspector edit, hides the editing markers, and creates a new visible GPX entry in the app. Successful creation ends the session and removes the draft display. Saving without edits still creates a copy. Names receive ` (edited)` before a final `.gpx` extension, for example `walk.gpx` becomes `walk (edited).gpx`.
+**Save Copy** applies any valid unfinished inspector edit, hides the editing markers, and creates a new visible GPX entry in the app. Successful creation ends the session and removes the draft display. You can save an empty draft or a draft without edits. Copies of existing entries receive ` (edited)` before a final `.gpx` extension, for example `walk.gpx` becomes `walk (edited).gpx`.
 
-By default, **Save Copy** includes the entire draft, including hidden features and empty tracks, segments, or routes supported by the GPX model. It preserves document metadata (name, description, and time), track and route names and descriptions, and point coordinates, elevation, time, name, description, and symbol. The new entry uses the GPX provider's default display settings.
-
-Check **Save tracks only** to omit routes and waypoints from the saved copy. Metadata and all supported track fields are still included. The option defaults to unchecked for each session and leaves the draft and Undo/Redo history intact.
+**Save Copy** includes the entire draft, including hidden features and empty tracks, segments, or routes supported by the GPX model. It preserves document metadata (name, description, and time), track and route names and descriptions, and point coordinates, elevation, time, name, description, and symbol. The new entry uses the GPX provider's default display settings.
 
 The draft preserves the fields supported by Tilia's GPX model. Arbitrary XML extensions and unsupported fields are outside that model. Export and reimport also follow the existing XML rules, including limits of 20 routes per file and 100 points per route when importing, and XML-valid text and ISO-representable timestamps when exporting.
 

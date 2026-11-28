@@ -277,7 +277,7 @@ for (const canvas of [false, true]) {
     const redo = page.getByRole("button", { name: "Redo", exact: true });
     const save = page.getByRole("button", { name: "Save Copy" });
     const cancel = page.getByRole("button", { name: "Cancel", exact: true });
-    const tracksOnly = page.getByRole("checkbox", { name: "Save tracks only" });
+    const create = page.getByRole("button", { name: "Create new GPX", exact: true });
     const source = page.getByRole("combobox", { name: "GPX" });
     const handles = page.locator(`${vertex}, ${midpoint}, .tilia-track-editor-selection-ring`);
     const latInput = page.getByRole("spinbutton", { name: "Lat value" });
@@ -294,11 +294,11 @@ for (const canvas of [false, true]) {
 
       await expect(tracks).toHaveAttribute("aria-selected", "true");
       await expect(waypointPanel).toHaveCount(0);
-      for (const control of [source, save, cancel, tracksOnly, undo, redo]) {
+      for (const control of [source, create, save, cancel, undo, redo]) {
         await expect(control).toBeVisible();
         expect(await control.evaluate(node => node.closest('[role="tabpanel"]'))).toBeNull();
       }
-      await tracksOnly.check();
+      await expect(create).toBeDisabled();
       await click(page, ...start);
       await expect(page.locator(vertex)).toHaveCount(2);
       await page.getByRole("button", { name: /Edit Lat:/ }).click();
@@ -327,7 +327,7 @@ for (const canvas of [false, true]) {
       await expect(waypoints).toBeFocused();
       await expect(tracksPanel).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Select area" })).toHaveCount(0);
-      await expect(tracksOnly).toBeChecked();
+      await expect(create).toBeDisabled();
       await expect(source).toBeDisabled();
       await expect(handles).toHaveCount(0);
       await expect.poll(() => draftPresentation(page)).toEqual(asPassive(editedPresentation));
@@ -375,7 +375,6 @@ for (const canvas of [false, true]) {
       await expect(page.getByRole("button", { name: /Edit Lat: 35\.6802/ })).toBeVisible();
       await waypoints.click();
       await expect(page.getByRole("tab")).toHaveCount(2);
-      if (canvas) await tracksOnly.uncheck();
       await save.click();
       await expect.poll(() => draftPresentation(page)).toEqual([]);
       const documents = await page.evaluate(() => {
@@ -385,8 +384,8 @@ for (const canvas of [false, true]) {
       expect(documents).toHaveLength(2);
       expect(documents[0]).toEqual(original);
       expect(documents[1].metadata).toEqual(original.metadata);
-      expect(documents[1].routes).toEqual(canvas ? original.routes : []);
-      expect(documents[1].waypoints).toEqual(canvas ? original.waypoints : []);
+      expect(documents[1].routes).toEqual(original.routes);
+      expect(documents[1].waypoints).toEqual(original.waypoints);
       expect(documents[1].tracks[0].segments[0].points[0].lat).toBe(35.6802);
 
       await page.getByRole("button", { name: "Start Edit" }).click();
@@ -570,7 +569,7 @@ for (const backwards of [false, true]) {
     const waypoints = page.getByRole("tab", { name: "Waypoints" });
     const tracksPanel = page.getByRole("tabpanel", { name: "Tracks" });
     const waypointPanel = page.getByRole("tabpanel", { name: "Waypoints" });
-    const tracksOnly = page.getByRole("checkbox", { name: "Save tracks only" });
+    const cancel = page.getByRole("button", { name: "Cancel", exact: true });
     const selected = backwards ? tracks : waypoints;
     const unselected = backwards ? waypoints : tracks;
 
@@ -582,7 +581,7 @@ for (const backwards of [false, true]) {
       await expect(selected).toHaveAttribute("aria-selected", "true");
       await expect(unselected).toHaveAttribute("aria-selected", "false");
       await page.keyboard.press(backwards ? "Shift+Tab" : "Tab");
-      await expect(backwards ? tracksOnly : waypointPanel).toBeFocused({ timeout: 1500 });
+      await expect(backwards ? cancel : waypointPanel).toBeFocused({ timeout: 1500 });
       await page.keyboard.press(backwards ? "Tab" : "Shift+Tab");
       await expect(selected).toBeFocused();
 
