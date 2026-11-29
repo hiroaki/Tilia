@@ -101,7 +101,7 @@ await app.unuse("x-distance-markers");
 
 | ID | 必須依存先 | 動作 |
 | --- | --- | --- |
-| `x-track-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | 独立した GPX の下書きを描画し、トラックの点を編集して新規エントリーとして保存 |
+| `x-track-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | 独立した GPX の下書きでトラックを追加・削除し、点を編集して新規エントリーとして保存 |
 | `x-gpx-export` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | 選んだGPXエントリーを`.gpx`ファイルでダウンロード |
 | `x-route-search` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Phloemで検索し、Start／Via／Goalウェイポイント付きのトラックとして取り込む |
 | `x-milestone` | `tilia-gpx-domain` | 非推奨。後継は `x-distance-markers` |
@@ -287,7 +287,7 @@ GPXビューアに`x-track-editor`または`x-gpx-export`、あるいは両方�
 
 初期タブは **Tracks** です。下書きトラックのセグメントをクリックすると近くの点を編集できます。**Waypoints** は暫定タブです。下書き全体は両方のタブで表示されます。トラックは Waypoints タブでは閲覧専用で、下書きのウェイポイントとルートは両方のタブで閲覧専用です。GPX の選択と開始、Save Copy、Cancel、Undo／Redo は共通です。タブを切り替えても下書きと履歴は保持され、どちらのタブでも Undo／Redo の結果が地図に反映されます。
 
-編集対象はトラックの点です。**Save Copy** は対応済みのメタデータ、ウェイポイント、ルート、トラックをすべて保存します。非表示の要素や、モデルが保持できる空のトラック・セグメント・ルートも含みます。
+**Tracks** の **Add Track** は、地図の中心付近に 2 点のセグメントを持つトラックを作成します。**Delete Track** は、地図または **Draft track** で選んだトラックを、すべてのセグメント・点ごと削除します。追加と削除は点編集と同じ Undo／Redo 履歴を使います。**Save Copy** は対応済みのメタデータ、ウェイポイント、ルート、トラックをすべて保存します。非表示の要素や、モデルが保持できる空のトラック・セグメント・ルートも含みます。
 
 保持範囲は Tilia の GPX モデルが対応する属性です。任意の XML 拡張や未対応の属性は保持対象外です。書き出し・再読込には既存の XML 入出力の制約が適用されます。XML 読込の上限は 1 ファイルあたり 20 ルート、1 ルートあたり 100 点です。
 

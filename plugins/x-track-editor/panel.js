@@ -3,7 +3,7 @@ import { listen } from "../../src/ui/scoped-dom.js";
 
 let nextPanelId = 0;
 
-export function mountEditorPanel({ container, scope }, { common, selectTab, hasPendingInput, report }) {
+export function mountEditorPanel({ container, scope }, { common, trackHeader, selectTab, hasPendingInput, report }) {
   const document = container.ownerDocument;
   const prefix = `tilia-track-editor-${++nextPanelId}`;
   const root = document.createElement("div");
@@ -29,6 +29,11 @@ export function mountEditorPanel({ container, scope }, { common, selectTab, hasP
     return { id, button, content };
   });
   const [tracks, waypoints] = tabs;
+  const trackLayout = document.createElement("div");
+  const trackRows = document.createElement("div");
+  trackLayout.className = "tilia-track-editor-tracks";
+  trackLayout.append(trackHeader, trackRows);
+  tracks.content.appendChild(trackLayout);
   const placeholder = document.createElement("p");
   placeholder.className = "tilia-track-editor-intro";
   placeholder.textContent = "Waypoint editing is not available yet.";
@@ -71,7 +76,7 @@ export function mountEditorPanel({ container, scope }, { common, selectTab, hasP
       selectedId = activeTab;
       updateTabStops(document.activeElement);
       root.classList.toggle("tilia-track-editor-is-editing", editing);
-      tracks.content.replaceChildren(...(trackControls ? [trackControls] : []));
+      trackRows.replaceChildren(...(trackControls ? [trackControls] : []));
       for (const { id, button, content } of tabs) {
         const selected = id === activeTab;
         button.setAttribute("aria-selected", String(selected));

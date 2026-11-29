@@ -55,7 +55,7 @@ Before a session starts, selecting a GPX document or one of its features on the 
 
 Layers continues to manage the registered GPX entries. Changes to source visibility or data apply when its drawing is restored after the session. The draft keeps its own data and map layers through source changes, renderer changes, and panel closure.
 
-**Create new GPX** opens an empty draft, even when no GPX entries are loaded. **Save Copy** registers it as `Untitled.gpx`. **Cancel** discards the draft before any entry is created. The editor currently supports editing existing track points.
+**Create new GPX** opens an empty draft, even when no GPX entries are loaded. **Save Copy** registers a draft started this way as `Untitled.gpx`. **Cancel** discards the draft before any entry is created.
 
 Once editing starts, changes to or deletion of the source entry do not change the draft or prevent **Save Copy**. Editing and Undo/Redo remain available even if the GPX renderer plugin is removed. Removing the editor plugin or shutting down the application ends the session. Closing the panel alone does not discard the draft; reopen it to continue.
 
@@ -70,6 +70,14 @@ A segment containing only one point is displayed as a filled circle. Clicking th
 Switching from Tracks applies a valid inspector value using the normal commit rules. An invalid value keeps Tracks open and the field focused until you correct it or press **Escape**. Switching clears the local track-point selection and removes editing handles. An unfinished handle drag or area selection is cancelled.
 
 The GPX source menu, **Start Edit**, **Create new GPX**, **Save Copy**, **Cancel**, **Undo**, and **Redo** are shared. The tabs use one draft and one history. Undo and Redo update the shape on the map from either tab and keep the active tab. Closing and reopening the panel during a session keeps the active tab.
+
+## Adding and deleting tracks
+
+In **Tracks**, **Add Track** creates a short diagonal near the map center with one segment and two points. The usual span is 64 pixels horizontally and 36 vertically. It shrinks or shifts inward when the visible part of the base world is small or near its edge. The map moves to the equivalent view in the base world only when the current view cannot fit the track there. The new track is selected in **Draft track**. Click its line to edit its points.
+
+The new track name is `Track #n`, where `n` is the current track count plus one. Point elevation and time start unset. Undo and Redo reuse the original name and coordinates.
+
+**Delete Track** removes the selected track and all its segments and points. Select a track in **Draft track** or click a segment on the map. Use the menu to select an empty track. Whole-track changes share the same Undo/Redo history as point edits. Deleting the last track leaves the session open and the draft available for saving. Correct or cancel an invalid inspector value before adding or deleting a track.
 
 ## Editing individual points
 
@@ -157,7 +165,7 @@ and its 0BSD license. It resolves the host's single Leaflet module (currently
 ## Scope and limitations
 
 - Designed for local corrections and cleanup, not comprehensive long-track authoring.
-- Editing is limited to track points.
+- Editing covers tracks and their points.
 - Editing markers and rectangle selection are limited to one segment at a time; `editablePointRadius` determines how many neighboring points are available.
 - No bulk value assignment, automatic elevation recovery, or timestamp interpolation.
 - Save creates an application entry; download requires the separate export plugin.

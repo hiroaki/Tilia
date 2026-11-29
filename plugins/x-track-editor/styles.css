@@ -46,7 +46,8 @@
   flex: 1 1 100%;
 }
 
-.tilia-track-editor-delete-points {
+.tilia-track-editor-delete-points,
+.tilia-track-editor-delete-track {
   border-color: #b91c1c;
   color: #991b1b;
 }

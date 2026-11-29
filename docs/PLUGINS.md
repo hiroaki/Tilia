@@ -87,7 +87,7 @@ These repository plugins use the `x-` namespace and reside under `plugins/`. The
 
 | ID | Requires | Behavior |
 | --- | --- | --- |
-| `x-track-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Draws an independent GPX draft, edits track points, and saves a new entry |
+| `x-track-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Adds, deletes, and edits tracks in a detached GPX draft, then saves a new entry |
 | `x-gpx-export` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Downloads a selected GPX entry as a `.gpx` file |
 | `x-route-search` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Searches through Phloem and imports results as tracks with Start/Via/Goal waypoints |
 | `x-milestone` | `tilia-gpx-domain` | Deprecated. Use `x-distance-markers` |
@@ -259,7 +259,7 @@ Editing temporarily suppresses the source GPX’s map presentation and draws all
 
 **Tracks** is the initial tab. Click a draft track segment to edit nearby points. **Waypoints** is a placeholder. The full draft remains visible in both tabs. Track geometry is read-only in Waypoints, and draft waypoints and routes are read-only in both tabs. The source controls, Save Copy, Cancel, and Undo/Redo are shared. A tab switch keeps the draft and history. Undo and Redo update the map in both tabs.
 
-Editing is limited to track points. **Save Copy** includes all supported metadata, waypoints, routes, and tracks, including hidden features and model-supported empty structures. The GPX model's field coverage and the existing XML export and import rules apply.
+In **Tracks**, **Add Track** creates a two-point segment near the map center. **Delete Track** removes the track selected on the map or in **Draft track**, including all its segments and points. Both actions share the point-editing Undo/Redo history. **Save Copy** includes all supported metadata, waypoints, routes, and tracks, including hidden features and model-supported empty structures. The GPX model's field coverage and the existing XML export and import rules apply.
 
 The `editablePointRadius` option defaults to `100` and counts the points on either side of the clicked point. It accepts nonnegative integers and `Infinity`. See the full workflow and limitations in the plugin guide. [Track Editor guide](../plugins/x-track-editor/README.md)
 

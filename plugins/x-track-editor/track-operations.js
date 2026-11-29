@@ -1,4 +1,5 @@
 import {
+  createInsertedDraftPoint,
   findDraftPoint,
   findDraftSegment,
   findDraftTrack,
@@ -10,6 +11,26 @@ function findIndex(items, id) {
 
 function setPoint(point, values) {
   Object.assign(point, values);
+}
+
+export function createTrackInsertOperation(draft, coordinates) {
+  const trackId = draft.createId("track");
+  const index = draft.tracks.length;
+  const track = {
+    id: trackId,
+    name: `Track #${index + 1}`,
+    segments: [{
+      id: draft.createId("segment"),
+      points: coordinates.map(coordinate => createInsertedDraftPoint(draft, coordinate)),
+    }],
+  };
+  return { type: "track-insert", trackId, index, track };
+}
+
+export function createTrackDeleteOperation(draft, trackId) {
+  const index = findIndex(draft.tracks, trackId);
+  if (index < 0) return null;
+  return { type: "track-delete", trackId, index, track: structuredClone(draft.tracks[index]) };
 }
 
 function removePointAndEmptyParents(draft, operation) {
@@ -188,6 +209,15 @@ export function applyOperation(draft, operation, direction = "forward") {
     return;
   }
   const forward = direction === "forward";
+  if (operation.type === "track-insert" || operation.type === "track-delete") {
+    const index = findIndex(draft.tracks, operation.trackId);
+    if (forward === (operation.type === "track-insert")) {
+      if (index < 0) draft.tracks.splice(operation.index, 0, structuredClone(operation.track));
+    } else if (index >= 0) {
+      draft.tracks.splice(index, 1);
+    }
+    return;
+  }
   if (operation.type === "point-patch") {
     const point = findDraftPoint(draft, operation.trackId, operation.segmentId, operation.pointId);
     if (point) {

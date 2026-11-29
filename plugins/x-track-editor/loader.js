@@ -1,6 +1,7 @@
 import { createOwnedPanelOpener } from "../../src/ui/panel-mount.js";
 import { gpxDomainKey } from "../../src/domains/index.js";
 import { normalizeGpxDocument } from "../../src/gpx/document.js";
+import { getTrackDisplayName } from "../../src/gpx/interpretation.js";
 import { panelServiceKey } from "../../src/plugins/contracts/panel.js";
 import { statusServiceKey } from "../../src/plugins/contracts/status.js";
 import { listen, reportError } from "../../src/ui/scoped-dom.js";
@@ -8,11 +9,12 @@ import { registerLauncher } from "../../src/ui/toolbar-launcher.js";
 import { createButton, createSelect } from "../../src/map/controls.js";
 import { scopeIsOperational } from "../../src/ownership/scope.js";
 import { RenderingError, renderingErrorCodes } from "../../src/rendering/errors.js";
-import { findDraftSegment } from "./draft.js";
+import { findDraftSegment, findDraftTrack } from "./draft.js";
 import { createEditorSession } from "./session.js";
 import { mountEditorPanel } from "./panel.js";
 import { createDraftTrackLayers } from "./editing-layers.js";
 import { mountDraftFeatureLayers } from "./draft-feature-layers.js";
+import { initialTrackCoordinates } from "./track-placement.js";
 import {
   createPointInspector,
   describePointSelection,
@@ -24,6 +26,8 @@ import {
   applyOperation,
   createPointPatchOperation,
   createPointsDeleteOperation,
+  createTrackDeleteOperation,
+  createTrackInsertOperation,
 } from "./track-operations.js";
 import {
   createEmptySelection,
@@ -69,7 +73,7 @@ export const trackEditorPlugin = {
     context.styles.use({ id: "tilia-gpx", href: new URL("../../src/gpx/styles.css", import.meta.url).href });
     context.styles.use({ id: "x-track-editor", href: new URL("./styles.css", import.meta.url).href });
     context.styles.use({ id: "x-track-editor-vendor", href: new URL("./vendor/leaflet-partially-editable-polyline.css", import.meta.url).href });
-    let mount, panelContent, commonControls, rows, gestureContainer;
+    let mount, panelContent, commonControls, trackHeader, rows, gestureContainer;
     const openPanel = createOwnedPanelOpener(context.scope, panel, report);
     context.ui.mountSurface({ id: "editor-gestures", surface: "floating", ariaLabel: "Track editor gestures",
       mount({ container }) {
@@ -118,6 +122,7 @@ export const trackEditorPlugin = {
       const old = rows; rows = mount.scope.child({ label: "editor-form-rows" });
       void old?.dispose().catch(report);
       commonControls.update();
+      trackHeader.update();
       panelContent.update({
         activeTab,
         editing: session != null,
@@ -136,12 +141,11 @@ export const trackEditorPlugin = {
         clearSelection();
         cancelRectangleSelection();
         const current = session;
-        const tracks = new Map(current.draft.tracks.map(track => [track.id, track]));
         current.buildingTracks = true;
         try {
-          for (const [id, controller] of current.layersByTrackId) {
+          for (const track of current.draft.tracks) {
             if (!current.scope.alive) break;
-            controller.setEditable(activeTab === "tracks", tracks.get(id) ?? null);
+            current.layersByTrackId.get(track.id)?.setEditable(activeTab === "tracks", track);
           }
         } finally {
           current.buildingTracks = false;
@@ -245,16 +249,15 @@ export const trackEditorPlugin = {
         detachLocalEditing();
       }
       clearSelection();
+      session.selectedTrackId = trackId;
       layer.startEditing(latlng);
       session.localEditing = { trackId, segmentId, layer };
       syncSelectionPresentation();
     }
 
     function syncTrackLayers(trackId, restoreHint = null) {
-      const controller = session?.layersByTrackId.get(trackId);
-      if (!controller) {
-        return;
-      }
+      const track = findDraftTrack(session.draft, trackId);
+      const controller = session.layersByTrackId.get(trackId);
       if (session.rectangleSelection.isDragging()) {
         cancelRectangleSelection();
       }
@@ -262,8 +265,18 @@ export const trackEditorPlugin = {
       if (restoreLocalEditing) {
         detachLocalEditing();
       }
-      controller.sync();
-      if (restoreLocalEditing) {
+      if (!track) {
+        if (session.selectedTrackId === trackId) session.selectedTrackId = null;
+        if (controller) {
+          session.layersByTrackId.delete(trackId);
+          void controller.dispose().catch(report);
+        }
+      } else if (controller) {
+        controller.sync(track);
+      } else {
+        createTrackLayers(track);
+      }
+      if (restoreLocalEditing && controller && track) {
         const pointId = resolveRestorePointId(restoreHint);
         if (pointId) {
           session.localEditing = controller.startEditingPoint(pointId, { selectPoint: false });
@@ -304,6 +317,10 @@ export const trackEditorPlugin = {
             && session.selection.trackId === context.trackId
             && session.selection.segmentId === context.segmentId) {
             session.selection.pointIds.delete(context.pointId);
+          }
+          if (context.type === "pointdelete" && !findDraftSegment(session.draft, context.trackId, context.segmentId)) {
+            syncTrackLayers(context.trackId);
+            return true;
           }
           if (context.type === "pointinsert" || context.type === "pointdelete") {
             reconcileSelectionWithRange(context, context.range);
@@ -370,6 +387,7 @@ export const trackEditorPlugin = {
       });
       session = Object.assign(initialized, {
         selection: createEmptySelection(),
+        selectedTrackId: null,
         layersByTrackId: new Map(),
         buildingTracks: true,
         draftPane: null,
@@ -598,6 +616,39 @@ export const trackEditorPlugin = {
       syncTrackLayers(operation.trackId, restoreHint);
     }
 
+    function canEditTracks() {
+      return activeTab === "tracks" && session && !session.buildingTracks && !session.saving;
+    }
+
+    function addTrack() {
+      if (!canEditTracks() || !commitInspectorCell()) return;
+      const current = session;
+      const coordinates = initialTrackCoordinates(map);
+      if (!coordinates) {
+        setStatus("the map is too small to place a track");
+        return;
+      }
+      if (session !== current || !scopeIsOperational(current.scope)) return;
+      const operation = createTrackInsertOperation(current.draft, coordinates);
+      cancelRectangleSelection();
+      detachLocalEditing();
+      clearSelection();
+      current.edit(operation);
+      current.selectedTrackId = operation.trackId;
+      syncTrackLayers(operation.trackId);
+      mount?.container.querySelector?.(".tilia-track-editor-add-track")?.focus();
+    }
+
+    function deleteTrack() {
+      if (!canEditTracks() || !session.selectedTrackId || !commitInspectorCell()) return;
+      const operation = createTrackDeleteOperation(session.draft, session.selectedTrackId);
+      if (!operation) return;
+      cancelRectangleSelection();
+      session.edit(operation);
+      syncTrackLayers(operation.trackId);
+      mount?.container.querySelector?.(".tilia-track-editor-add-track")?.focus();
+    }
+
     function createCommonControls(scope) {
       const root = document.createElement("div");
       root.className = "tilia-track-editor-common";
@@ -654,6 +705,65 @@ export const trackEditorPlugin = {
       };
     }
 
+    function createTrackHeader(scope) {
+      const root = document.createElement("div");
+      root.className = "tilia-track-editor-tracks";
+      const intro = document.createElement("p");
+      intro.className = "tilia-track-editor-intro";
+      const picker = createSelect([], "tilia-track-editor-select");
+      picker.setAttribute("aria-label", "Draft track");
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "Choose a track";
+      picker.appendChild(placeholder);
+      root.append(intro, picker);
+
+      listen(scope, picker, "mousedown", event => {
+        if (event.button === 0 && !validateInspectorCell().valid) event.preventDefault();
+      }, report);
+      listen(scope, picker, "change", () => {
+        if (!canEditTracks()) return;
+        const trackId = picker.value || null;
+        if (!commitInspectorCell()) {
+          picker.value = session.selectedTrackId ?? "";
+          return;
+        }
+        if (trackId === session.selectedTrackId) return;
+        cancelRectangleSelection();
+        detachLocalEditing();
+        clearSelection();
+        session.selectedTrackId = trackId;
+        syncSelectionPresentation();
+      }, report);
+
+      // Keep the select and its options mounted when an inspector blur commits a point edit.
+      let options = [];
+      return {
+        root,
+        update() {
+          const tracks = session?.draft.tracks ?? [];
+          intro.textContent = !session ? "Start a session to display editable draft track segments."
+            : tracks.length === 0 ? "This GPX has no tracks."
+            : "Click a draft track segment to edit its points.";
+          const next = tracks.map((track, index) => ({ id: track.id, label: getTrackDisplayName(track, index) }));
+          if (options.length !== next.length || next.some(({ id, label }, index) =>
+            id !== options[index].id || label !== options[index].label)) {
+            picker.replaceChildren(placeholder, ...next.map(({ id, label }) => {
+              const option = document.createElement("option");
+              option.value = id;
+              option.textContent = label;
+              return option;
+            }));
+            options = next;
+          }
+          const value = session?.selectedTrackId ?? "";
+          if (picker.value !== value) picker.value = value;
+          const disabled = !canEditTracks() || tracks.length === 0;
+          if (picker.disabled !== disabled) picker.disabled = disabled;
+        },
+      };
+    }
+
     function buildTrackControls() {
       const root = document.createElement("div");
       root.className = "tilia-track-editor-tracks";
@@ -663,12 +773,16 @@ export const trackEditorPlugin = {
           event.preventDefault();
         }
       });
-      const intro = document.createElement("p");
-      intro.className = "tilia-track-editor-intro";
-      intro.textContent = !session ? "Start a session to display editable draft track segments."
-        : session.draft.tracks.length === 0 ? "This GPX has no tracks."
-        : "Click a draft track segment to edit its points.";
-      root.appendChild(intro);
+      const trackActions = document.createElement("div");
+      trackActions.className = "tilia-track-editor-actions";
+      const add = createButton("Add Track", "tilia-track-editor-action tilia-track-editor-add-track");
+      const remove = createButton("Delete Track", "tilia-track-editor-action tilia-track-editor-delete-track");
+      add.disabled = !canEditTracks();
+      remove.disabled = !canEditTracks() || !session.selectedTrackId;
+      listen(rows, add, "click", addTrack, report);
+      listen(rows, remove, "click", deleteTrack, report);
+      trackActions.append(add, remove);
+      root.appendChild(trackActions);
 
       const selectionActions = document.createElement("div");
       selectionActions.className = "tilia-track-editor-actions tilia-track-editor-actions-selection";
@@ -746,15 +860,17 @@ export const trackEditorPlugin = {
           mount = value;
           if (!session) activeTab = "tracks";
           commonControls = createCommonControls(value.scope);
+          trackHeader = createTrackHeader(value.scope);
           panelContent = mountEditorPanel(value, {
             common: commonControls.root,
+            trackHeader: trackHeader.root,
             selectTab,
             hasPendingInput: () => Boolean(session?.inspector.editingCell),
             report,
           });
           value.scope.defer(() => {
             if (mount !== value) return;
-            mount = panelContent = commonControls = rows = null;
+            mount = panelContent = commonControls = trackHeader = rows = null;
           }, { retry: "safe" });
           renderPanel();
         } });

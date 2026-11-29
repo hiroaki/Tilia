@@ -11,6 +11,8 @@ import {
   createInsertOperation,
   createPointPatchOperation,
   createPointsDeleteOperation,
+  createTrackDeleteOperation,
+  createTrackInsertOperation,
 } from "../plugins/x-track-editor/track-operations.js";
 import { createHistory } from "../plugins/x-track-editor/history.js";
 import { normalizeGpxDocument } from "../src/gpx/document.js";
@@ -38,6 +40,56 @@ function createSource() {
 }
 
 describe("x-track-editor draft and history", () => {
+  it("replays track insertion and deletion with point edits, preserving IDs, order and attributes", () => {
+    const original = createSource();
+    const source = normalizeGpxDocument({
+      ...original,
+      tracks: [original.tracks[1], {
+        ...original.tracks[0],
+        segments: [...original.tracks[0].segments, { points: [] }, ...original.tracks[1].segments],
+      }, { name: "Empty track", segments: [] }],
+    });
+    const draft = createDraftDocument(source);
+    const apply = (operation, direction) => applyOperation(draft, operation, direction);
+    const history = createHistory(apply);
+    const states = [];
+    const snapshot = () => ({ data: toGpxSource(draft), tracks: structuredClone(draft.tracks) });
+    const edit = operation => {
+      apply(operation, "forward");
+      history.record(operation);
+      states.push(snapshot());
+    };
+    states.push(snapshot());
+    const originalTrackId = draft.tracks[1].id;
+    const add = createTrackInsertOperation(draft, [{ lat: 12, lng: 13 }, { lat: 14, lng: 15 }]);
+    edit(add);
+    expect(toGpxSource(draft).tracks.at(-1)).toEqual({
+      name: "Track #4",
+      segments: [{ points: [
+        { lat: 12, lon: 13, elevation: null, timestamp: null },
+        { lat: 14, lon: 15, elevation: null, timestamp: null },
+      ] }],
+    });
+    const { id: segmentId, points } = draft.tracks.at(-1).segments[0];
+    edit(createPointPatchOperation(draft, { trackId: add.trackId, segmentId, pointId: points[0].id, patch: { lat: 16 } }));
+    edit(createInsertOperation({ trackId: add.trackId, segmentId, index: 1, point: createInsertedDraftPoint(draft, { lat: 17, lng: 18 }) }));
+    edit(createDeleteOperation(draft, { trackId: add.trackId, segmentId, pointId: points[1].id }));
+    edit(createTrackDeleteOperation(draft, originalTrackId));
+    edit(createTrackDeleteOperation(draft, add.trackId));
+    expect(toGpxSource(draft)).toEqual({ ...source, tracks: [source.tracks[0], source.tracks[2]] });
+
+    for (const expected of states.slice(0, -1).reverse()) {
+      expect(history.undo()).not.toBeNull();
+      expect(snapshot()).toEqual(expected);
+    }
+    expect(history.canUndo()).toBe(false);
+    for (const expected of states.slice(1)) {
+      expect(history.redo()).not.toBeNull();
+      expect(snapshot()).toEqual(expected);
+    }
+    expect(history.canRedo()).toBe(false);
+  });
+
   it("keeps a detached copy of the canonical GPX document and omits internal IDs on save", () => {
     const source = structuredClone(createSource());
     const expected = structuredClone(source);

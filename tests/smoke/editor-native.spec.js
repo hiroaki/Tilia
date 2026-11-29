@@ -1141,3 +1141,335 @@ for (const failWithdrawal of [false, true]) {
     }
   });
 }
+
+for (const canvas of [false, true]) {
+  const renderer = canvas ? "Canvas" : "SVG";
+
+  test(`creates, edits and saves a track from an empty GPX (${renderer})`, async ({ page }) => {
+    await page.goto(`/tests/fixtures/editor.html?renderer=${canvas ? "canvas" : "svg"}`);
+    await page.waitForFunction(() => !!window.editorHarness);
+    await page.evaluate(() => window.editorHarness.map.setView([35.68, 139.76], 16, { animate: false }));
+    await page.getByRole("button", { name: "Track editor", exact: true }).click();
+    const create = page.getByRole("button", { name: "Create new GPX", exact: true });
+    const add = page.getByRole("button", { name: "Add Track", exact: true });
+    const remove = page.getByRole("button", { name: "Delete Track", exact: true });
+    const picker = page.getByRole("combobox", { name: "Draft track" });
+    const undo = page.getByRole("button", { name: "Undo", exact: true });
+    const redo = page.getByRole("button", { name: "Redo", exact: true });
+    const save = page.getByRole("button", { name: "Save Copy", exact: true });
+    const countEntries = () => page.evaluate(() => window.editorHarness.app.entries.list().length);
+
+    await expect(add).toBeDisabled();
+    await create.click();
+    await expect(remove).toBeDisabled();
+    await add.focus();
+    await add.press("Enter");
+    await expect(add).toBeFocused();
+    await expect(picker.locator("option:checked")).toHaveText("Track #1");
+    const trackId = await picker.inputValue();
+    expect(await countEntries()).toBe(0);
+    const original = await draftPresentation(page);
+    expect(original).toHaveLength(1);
+    const [first, last] = original[0].points;
+    expect(first[0]).toBeLessThan(last[0]);
+    expect(first[1]).toBeLessThan(last[1]);
+
+    await undo.click();
+    await expect.poll(() => draftPresentation(page)).toEqual([]);
+    await expect(save).toBeEnabled();
+    await page.evaluate(() => window.editorHarness.map.setView([45, 5], 10, { animate: false }));
+    await redo.click();
+    await expect.poll(() => draftPresentation(page)).toEqual(original);
+    await expect(picker.getByRole("option", { name: "Track #1" })).toHaveAttribute("value", trackId);
+    await page.evaluate(() => window.editorHarness.map.setView([35.68, 139.76], 16, { animate: false }));
+
+    await click(page, ...first);
+    await expect(page.locator(vertex)).toHaveCount(2);
+    await expect(picker).toHaveValue(trackId);
+    await page.getByRole("button", { name: /Edit Lat:/ }).click();
+    const latitude = page.getByRole("spinbutton", { name: "Lat value" });
+    await latitude.fill("");
+    for (const action of [add, remove]) {
+      await action.click();
+      await expect(latitude).toBeFocused();
+      await expect(latitude).toHaveAttribute("aria-invalid", "true");
+      expect(await draftPresentation(page)).toEqual(original);
+    }
+    await latitude.fill("35.6801");
+    await latitude.press("Enter");
+    const edited = structuredClone(original);
+    edited[0].points[0][0] = 35.6801;
+    await expect.poll(() => draftPresentation(page)).toEqual(edited);
+
+    await remove.click();
+    await expect(add).toBeFocused();
+    await expect(page.locator(vertex)).toHaveCount(0);
+    await expect.poll(() => draftPresentation(page)).toEqual([]);
+    await expect(save).toBeEnabled();
+    expect(await countEntries()).toBe(0);
+    await undo.click();
+    await expect.poll(() => draftPresentation(page)).toEqual(edited);
+    await undo.click();
+    await expect.poll(() => draftPresentation(page)).toEqual(original);
+    await redo.click();
+    await expect.poll(() => draftPresentation(page)).toEqual(edited);
+
+    await save.click();
+    await expect.poll(countEntries).toBe(1);
+    const saved = await page.evaluate(() => {
+      const { app } = window.editorHarness;
+      return app.domains.gpx.getDocument(app.entries.list()[0].id).document;
+    });
+    expect(saved).toEqual({
+      name: "Untitled.gpx", metadata: { timestamp: null }, routes: [], waypoints: [],
+      tracks: [{ name: "Track #1", segments: [{ points: edited[0].points.map(([lat, lon]) => ({
+        lat, lon, elevation: null, timestamp: null,
+      })) }] }],
+    });
+    await create.click();
+    await add.click();
+    await page.evaluate(() => window.editorHarness.destroy());
+    expect(await draftPresentation(page)).toEqual([]);
+  });
+
+  test(`replaces only the affected track controllers and preserves the mixed draft (${renderer})`, async ({ page }) => {
+    await instrumentPointerListeners(page);
+    await setup(page, canvas, [
+      { name: "Keep", segments: [{ points: [p(35.686, 139.758), p(35.686, 139.762)] }] },
+      { name: "Delete me", segments: [
+        { points: [p(35.68, 139.758), p(35.68, 139.762)] },
+        { points: [p(35.678, 139.758), p(35.678, 139.762)] },
+        { points: [] },
+      ] },
+      { name: "Empty track", segments: [] },
+    ], {
+      name: "Mixed.gpx", metadata: { name: "Field notes" },
+      waypoints: [p(35.683, 139.759)],
+      routes: [{ points: [p(35.683, 139.758), p(35.683, 139.762)] }],
+    });
+    const picker = page.getByRole("combobox", { name: "Draft track" });
+    const remove = page.getByRole("button", { name: "Delete Track", exact: true });
+    const add = page.getByRole("button", { name: "Add Track", exact: true });
+    const undo = page.getByRole("button", { name: "Undo", exact: true });
+    const redo = page.getByRole("button", { name: "Redo", exact: true });
+    const editor = page.getByRole("button", { name: "Track editor", exact: true });
+    const baseline = await pointerBaseline(page);
+    const original = await page.evaluate(() => {
+      const { app, map } = window.editorHarness;
+      const unchanged = [];
+      map.eachLayer(layer => {
+        if (!layer.options.pane?.includes("editor-draft") || !(layer.getLatLng || layer.getLatLngs)) return;
+        if (layer.options.className !== "tilia-track-editor-draft" || layer.getLatLngs()[0].lat === 35.686) unchanged.push(layer);
+      });
+      window.unchangedDraftLayers = unchanged;
+      return app.domains.gpx.getDocument(app.entries.list()[0].id).document;
+    });
+
+    await click(page, 35.68, 139.758);
+    await expect(page.locator(vertex)).toHaveCount(2);
+    await expect(picker.locator("option:checked")).toHaveText("Delete me");
+    const trackId = await picker.inputValue();
+    await remove.click();
+    await expect(page.locator(vertex)).toHaveCount(0);
+    await expect.poll(async () => (await draftPresentation(page)).length).toBe(1);
+    await expect(picker.getByRole("option", { name: "Delete me" })).toHaveCount(0);
+    for (let i = 0; i < 2; i++) {
+      await undo.click();
+      await expect(picker.getByRole("option", { name: "Delete me" })).toHaveAttribute("value", trackId);
+      await expect.poll(async () => (await draftPresentation(page)).length).toBe(3);
+      await redo.click();
+      await expect.poll(async () => (await draftPresentation(page)).length).toBe(1);
+    }
+    expect(await page.evaluate(() => window.unchangedDraftLayers.map(layer => window.editorHarness.map.hasLayer(layer)))).toEqual([true, true, true, true, true]);
+    expect(await page.evaluate(() => window.nativePointerCount())).toBe(baseline);
+
+    await picker.selectOption({ label: "Empty track" });
+    await remove.click();
+    await add.click();
+    await expect(picker.locator("option:checked")).toHaveText("Track #2");
+    await page.getByRole("tab", { name: "Waypoints" }).click();
+    await expect(add).toHaveCount(0);
+    await expect.poll(async () => (await draftPresentation(page)).map(layer => layer.interactive)).toEqual([false, false]);
+    await editor.click();
+    await editor.click();
+    await expect(page.getByRole("tabpanel", { name: "Waypoints" })).toBeVisible();
+    await page.getByRole("tab", { name: "Tracks" }).click();
+    await expect(picker.locator("option:checked")).toHaveText("Track #2");
+
+    const created = (await draftPresentation(page))[1];
+    await page.getByRole("button", { name: "Save Copy", exact: true }).click();
+    const documents = () => page.evaluate(() => {
+      const { app } = window.editorHarness;
+      return app.entries.list().map(({ id }) => app.domains.gpx.getDocument(id).document);
+    });
+    await expect.poll(documents).toEqual([original, {
+      ...original, name: "Mixed (edited).gpx", tracks: [original.tracks[0], {
+        name: "Track #2", segments: [{ points: created.points.map(([lat, lon]) => ({ lat, lon, elevation: null, timestamp: null })) }],
+      }],
+    }]);
+    await page.getByRole("button", { name: "Start Edit", exact: true }).click();
+    await add.click();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    expect(await documents()).toHaveLength(2);
+    expect((await documents())[0]).toEqual(original);
+    await page.getByRole("button", { name: "Start Edit", exact: true }).click();
+    await add.click();
+    await page.evaluate(() => window.editorHarness.app.unuse("x-track-editor"));
+    expect(await draftPresentation(page)).toEqual([]);
+    expect(await page.evaluate(() => window.editorHarness.app.rendering.getSuppressionSnapshot())).toEqual([]);
+  });
+}
+
+test("places a short diagonal track at the dateline on a narrow map", async ({ page }) => {
+  await page.setViewportSize({ width: 280, height: 570 });
+  await page.goto("/tests/fixtures/editor.html");
+  await page.waitForFunction(() => !!window.editorHarness);
+  await page.getByRole("button", { name: "Track editor", exact: true }).click();
+  const create = page.getByRole("button", { name: "Create new GPX", exact: true });
+  const add = page.getByRole("button", { name: "Add Track", exact: true });
+  for (const view of [[85.05, 179.999, 10], [-85.05, -179.999, 10], [-85.05, 540.001, 17]]) {
+    await page.evaluate(([lat, lon, zoom]) => window.editorHarness.map.setView([lat, lon], zoom, { animate: false }), view);
+    await create.click();
+    await add.click();
+    const { width, height, points } = await page.evaluate(() => {
+      const { map } = window.editorHarness;
+      let layer;
+      map.eachLayer(candidate => { if (candidate.options.className === "tilia-track-editor-draft") layer = candidate; });
+      const { x: width, y: height } = map.getSize();
+      return {
+        width, height, points: layer.getLatLngs().map(({ lat, lng }) => {
+          const { x, y } = map.latLngToContainerPoint([lat, lng]);
+          return { lat, lng, x, y };
+        }),
+      };
+    });
+    expect(points).toHaveLength(2);
+    for (const p of points) {
+      expect(Math.abs(p.lat)).toBeLessThanOrEqual(90);
+      expect(p.lng).toBeGreaterThanOrEqual(-180);
+      expect(p.lng).toBeLessThan(180);
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.x).toBeLessThanOrEqual(width);
+      expect(p.y).toBeGreaterThanOrEqual(0);
+      expect(p.y).toBeLessThanOrEqual(height);
+    }
+    expect(points[1].x - points[0].x).toBeCloseTo(64, 0);
+    expect(points[0].y - points[1].y).toBeCloseTo(36, 0);
+    expect(Math.abs(points[1].lng - points[0].lng)).toBeLessThan(1);
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  }
+});
+
+for (const canvas of [false, true]) {
+  const renderer = canvas ? "Canvas" : "SVG";
+  test(`Add Track serializes GPX 1.1 longitude at zoom 2 (${renderer})`, async ({ page }) => {
+    await page.goto(`/tests/fixtures/editor.html?renderer=${canvas ? "canvas" : "svg"}`);
+    await page.waitForFunction(() => !!window.editorHarness);
+    await page.evaluate(() => window.editorHarness.map.setView([0, 170], 2, { animate: false }));
+    await page.getByRole("button", { name: "Track editor", exact: true }).click();
+    await page.getByRole("button", { name: "Create new GPX", exact: true }).click();
+    await page.getByRole("button", { name: "Add Track", exact: true }).click();
+    const initial = await draftPresentation(page);
+    expect(initial).toHaveLength(1);
+    expect(initial[0].points).toHaveLength(2);
+    expect(initial[0].points[0]).not.toEqual(initial[0].points[1]);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect.poll(() => draftPresentation(page)).toEqual([]);
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
+    await expect.poll(() => draftPresentation(page)).toEqual(initial);
+    await page.getByRole("button", { name: "Save Copy", exact: true }).click();
+    const serialized = await page.evaluate(async () => {
+      const { serializeGpxSource } = await import("/src/gpx/serialize.js");
+      const { app, map } = window.editorHarness;
+      const saved = app.domains.gpx.getDocument(app.entries.list()[0].id).document;
+      const points = saved.tracks[0].segments[0].points.map(({ lat, lon }) => [lat, lon]);
+      const xml = new DOMParser().parseFromString(serializeGpxSource(saved), "application/xml");
+      const longitudes = [...xml.querySelectorAll("trkpt")].map(point => Number(point.getAttribute("lon")));
+      const pixels = points.map(point => map.latLngToContainerPoint(point));
+      return { points, longitudes, dx: pixels[1].x - pixels[0].x, dy: pixels[0].y - pixels[1].y };
+    });
+    expect(serialized.longitudes).toHaveLength(2);
+    for (const lon of serialized.longitudes) {
+      expect(lon).toBeGreaterThanOrEqual(-180);
+      expect(lon).toBeLessThan(180);
+    }
+    expect(serialized.points).toEqual(initial[0].points);
+    expect(serialized.longitudes).toEqual(initial[0].points.map(([, lon]) => lon));
+    for (const [lat] of serialized.points) expect(Math.abs(lat)).toBeLessThanOrEqual(90);
+    expect(serialized.dx).toBeCloseTo(64, 0);
+    expect(serialized.dy).toBeCloseTo(36, 0);
+  });
+
+  test(`Add Track keeps an overlapping world view and wraps only when needed (${renderer})`, async ({ page }) => {
+    await page.goto(`/tests/fixtures/editor.html?renderer=${canvas ? "canvas" : "svg"}`);
+    await page.waitForFunction(() => !!window.editorHarness);
+    const setView = lon => page.evaluate(lon => window.editorHarness.map.setView([0, lon], 4, { animate: false }), lon);
+    await setView(170);
+    await page.getByRole("button", { name: "Track editor", exact: true }).click();
+    await page.getByRole("button", { name: "Create new GPX", exact: true }).click();
+    const add = page.getByRole("button", { name: "Add Track", exact: true });
+    await add.click();
+    await setView(196.52);
+    const view = () => page.evaluate(() => {
+      const { map } = window.editorHarness;
+      const visibleTracks = [];
+      map.eachLayer(layer => {
+        if (layer.options.className !== "tilia-track-editor-draft") return;
+        visibleTracks.push(layer.getLatLngs().every(point => map.getBounds().contains(point)));
+      });
+      return { center: map.getCenter().lng, visibleTracks };
+    });
+    const before = await view();
+    expect(before.visibleTracks).toEqual([true]);
+    await add.click();
+    expect(await view()).toEqual({ center: before.center, visibleTracks: [true, true] });
+    await setView(530);
+    expect((await view()).visibleTracks).toEqual([false, false]);
+    await add.click();
+    const wrapped = await view();
+    expect(wrapped.center).toBeCloseTo(170);
+    expect(wrapped.visibleTracks.at(-1)).toBe(true);
+  });
+}
+
+test("clicking Draft track keeps the native picker focused after committing an inspector edit", async ({ page }) => {
+  const first = [35.68, 139.758];
+  await setup(page, false, [
+    { name: "First", segments: [{ points: [p(...first), p(35.68, 139.762)] }] },
+    { name: "Second", segments: [{ points: [p(35.682, 139.758), p(35.682, 139.762)] }] },
+  ]);
+  const picker = page.getByRole("combobox", { name: "Draft track" });
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  const redo = page.getByRole("button", { name: "Redo", exact: true });
+  const latitude = page.getByRole("spinbutton", { name: "Lat value" });
+  const geometry = async () => (await draftPresentation(page)).sort((a, b) => a.points[0][0] - b.points[0][0]);
+
+  await click(page, ...first);
+  const original = await geometry();
+  const edited = structuredClone(original);
+  edited[0].points[0][0] = 35.6801;
+  await page.getByRole("button", { name: /Edit Lat:/ }).click();
+  await latitude.fill("35.6801");
+  await picker.evaluate(node => { window.draftTrackPicker = node; });
+  await picker.click();
+  await expect(picker).toBeFocused();
+  expect(await picker.evaluate(node => node === window.draftTrackPicker)).toBe(true);
+  await page.keyboard.press("s");
+  await page.keyboard.press("Enter");
+  await expect(picker.locator("option:checked")).toHaveText("Second");
+  await expect(picker).toBeFocused();
+  await expect.poll(geometry).toEqual(edited);
+  await undo.click();
+  await expect.poll(geometry).toEqual(original);
+  await expect(undo).toBeDisabled();
+  await redo.click();
+
+  await click(page, 35.6801, first[1]);
+  await page.getByRole("button", { name: /Edit Lat:/ }).click();
+  await latitude.fill("");
+  await picker.click();
+  await expect(latitude).toBeFocused();
+  await expect(latitude).toHaveAttribute("aria-invalid", "true");
+  await expect(picker.locator("option:checked")).toHaveText("First");
+  await expect.poll(geometry).toEqual(edited);
+});

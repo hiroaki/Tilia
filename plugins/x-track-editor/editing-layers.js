@@ -4,7 +4,6 @@ import { withdrawLayerOnAbort } from "./layer-withdrawal.js";
 import {
   createInsertedDraftPoint,
   findDraftPoint,
-  findDraftSegment,
   findDraftTrack,
   toDraftCoordinates,
 } from "./draft.js";
@@ -209,13 +208,7 @@ export function createDraftTrackLayers({
           pointId: point.id,
           range,
         });
-        if (!applied) return;
-        syncSinglePointMarker();
-        const remainingSegment = findDraftSegment(draft, trackId, segment.id);
-        if (remainingSegment?.points.length) {
-          return;
-        }
-        build();
+        if (applied) syncSinglePointMarker();
       });
       bind("pointclick", ({ index }) => {
         const point = getPointAt(segment, index);
@@ -236,8 +229,8 @@ export function createDraftTrackLayers({
     for (const record of layerRecords) record.raiseSinglePoint();
   }
 
-  function sync() {
-    build();
+  function sync(track) {
+    build(track);
   }
 
   function setEditable(value, track) {
@@ -267,15 +260,6 @@ export function createDraftTrackLayers({
     return null;
   }
 
-  function destroy() { return clear(); }
-
-  function endEditing() {
-    if (!editable) return;
-    for (const record of layerRecords) {
-      record.layer.endEditing();
-    }
-  }
-
   build(initialTrack);
-  return { destroy, endEditing, sync, setEditable, startEditingPoint, bringSinglePointsToFront };
+  return { dispose: () => scope.dispose(), sync, setEditable, startEditingPoint, bringSinglePointsToFront };
 }

@@ -431,6 +431,13 @@ test("editor point deletion retains local editing until the final structure is r
   await pointMarkers.first().dispatchEvent("contextmenu");
   await expect(pointMarkers).toHaveCount(0);
   await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft')).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete Track", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.locator(".tilia-track-editor-single-point").click();
+  await expect(pointMarkers).toHaveCount(1);
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect(pointMarkers).toHaveCount(0);
+  await expect(page.locator(".tilia-track-editor-draft")).toHaveCount(0);
 });
 
 test("clicking a normal track selects its GPX source without starting a session", async ({ page }) => {
@@ -441,7 +448,7 @@ test("clicking a normal track selects its GPX source without starting a session"
   await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft')).toHaveCount(2);
 
   await page.getByRole("button", { name: "Track editor" }).click();
-  const sourceSelect = page.locator(".tilia-track-editor-select");
+  const sourceSelect = page.getByRole("combobox", { name: "GPX", exact: true });
   await expect(sourceSelect).toHaveValue("0");
   await page.locator('[data-tilia-map-band="geometry"] path').nth(1).dispatchEvent("click");
 
