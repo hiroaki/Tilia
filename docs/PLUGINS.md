@@ -87,7 +87,7 @@ These repository plugins use the `x-` namespace and reside under `plugins/`. The
 
 | ID | Requires | Behavior |
 | --- | --- | --- |
-| `x-track-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Adds, deletes, and edits tracks in a detached GPX draft, then saves a new entry |
+| `x-track-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Edits tracks and waypoints in a detached GPX draft, then saves a new entry |
 | `x-gpx-export` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Downloads a selected GPX entry as a `.gpx` file |
 | `x-route-search` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Searches through Phloem and imports results as tracks with Start/Via/Goal waypoints |
 | `x-milestone` | `tilia-gpx-domain` | Deprecated. Use `x-distance-markers` |
@@ -257,7 +257,9 @@ Add `x-track-editor` and/or `x-gpx-export` to a GPX viewer. Both install their p
 
 Editing temporarily suppresses the source GPX’s map presentation and draws all draft geometry, including features hidden in the source. Layers continues to manage registered entries. The source is drawn with its latest data and visibility settings after the session.
 
-**Tracks** is the initial tab. Click a draft track segment to edit nearby points. **Waypoints** is a placeholder. The full draft remains visible in both tabs. Track geometry is read-only in Waypoints, and draft waypoints and routes are read-only in both tabs. The source controls, Save Copy, Cancel, and Undo/Redo are shared. A tab switch keeps the draft and history. Undo and Redo update the map in both tabs.
+**Tracks** is the initial tab. Click a draft track segment to edit nearby points. In **Waypoints**, select a list row or marker, change Name, Latitude, or Longitude inline, and drag the selected marker to move it. **Edit** opens the details dialog to change all seven supported waypoint fields. **Add Waypoint** creates a marker near the map center. **Delete** removes the selected waypoint.
+
+The full draft remains visible in both tabs. Tracks and waypoints are editable from their own tabs, and routes are read-only. Save Copy and Cancel apply to the whole document. Undo and Redo share one chronological history and keep the current tab.
 
 In **Tracks**, **Add Track** creates a two-point segment near the map center. **Delete Track** removes the track selected on the map or in **Draft track**, including all its segments and points. Both actions share the point-editing Undo/Redo history. **Save Copy** includes all supported metadata, waypoints, routes, and tracks, including hidden features and model-supported empty structures. The GPX model's field coverage and the existing XML export and import rules apply.
 

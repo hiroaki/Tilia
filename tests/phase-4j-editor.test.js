@@ -78,6 +78,14 @@ it("prevents duplicate saves and retains the full draft and history for retry af
   const entry = await start({ builtins }, ["tilia-gpx-renderer"]);
   const gpx = f.app.domains.gpx;
   const original = gpx.getDocument(entry.id).document;
+  const tab = name => byClass(f.map.container, "tilia-track-editor-tab").find(button => button.textContent === name).click();
+  f.map.getCenter = () => ({ lat: 13, lng: 14 });
+  tab("Waypoints");
+  action("Add Waypoint");
+  tab("Tracks");
+  const expected = structuredClone(original);
+  expected.name = "initial (edited).gpx";
+  expected.waypoints.push({ lat: 13, lon: 14, name: "Waypoint #2", elevation: null, timestamp: null });
   const layer = draftLayer();
   layer.startEditing();
   layer.fire("pointchange", { index: 0, latlng: { lat: 9, lng: 10 } });
@@ -85,11 +93,12 @@ it("prevents duplicate saves and retains the full draft and history for retry af
   action("Undo");
   await settle();
 
+  tab("Waypoints");
   action("Save Copy");
   action("Save Copy");
   await settle();
   expect(attempts).toHaveLength(1);
-  expect(attempts[0]).toEqual({ ...original, name: "initial (edited).gpx" });
+  expect(attempts[0]).toEqual(expected);
   expect(f.app.entries.list()).toHaveLength(1);
   expect(f.context.rendering.getSuppressionSnapshot()).toMatchObject([{ entryId: entry.id, ref: { kind: "document" } }]);
   expect(draftLayer()).toBeDefined();
@@ -100,8 +109,6 @@ it("prevents duplicate saves and retains the full draft and history for retry af
   await settle();
   expect(attempts).toHaveLength(2);
   const saved = f.app.entries.list().find(candidate => candidate.id !== entry.id);
-  const expected = structuredClone(original);
-  expected.name = "initial (edited).gpx";
   Object.assign(expected.tracks[0].segments[0].points[0], { lat: 9, lon: 10 });
   expect(attempts[1]).toEqual(expected);
   expect(gpx.getDocument(saved.id).document).toEqual(expected);

@@ -218,3 +218,70 @@
   border-block-end: 3px solid currentColor;
   content: "";
 }
+
+.tilia-waypoint-panel {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.tilia-waypoint-list {
+  max-height: 12rem;
+  overflow: auto;
+}
+
+.tilia-waypoint-row {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) repeat(2, minmax(0, 5rem));
+  gap: 0.25rem;
+  align-items: center;
+  padding: 0.125rem;
+}
+
+.tilia-waypoint-row-selected {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.tilia-waypoint-row :is(button, input) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tilia-waypoint-marker.tilia-waypoint-selected {
+  outline: 2px solid #173d80;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.tilia-waypoint-dialog {
+  width: min(27rem, 90vw);
+  max-height: 85dvh;
+  overflow: auto;
+  color: CanvasText;
+  background: Canvas;
+}
+
+.tilia-waypoint-dialog label {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 0.5rem;
+  margin-block: 0.5rem;
+}
+
+.tilia-waypoint-dialog textarea {
+  min-height: 4rem;
+  resize: vertical;
+}
+
+.tilia-waypoint-error {
+  color: #b22424;
+}
+
+.tilia-waypoint-row > :nth-child(2) {
+  text-align: left;
+}
+
+.tilia-waypoint-row button[aria-pressed] {
+  cursor: pointer;
+  text-align: center;
+}

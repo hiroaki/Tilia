@@ -1,6 +1,6 @@
 # Track Editor
 
-Track Editor (`x-track-editor`) makes local corrections to GPX tracks: move, insert, or delete points; edit point values; and select nearby points for deletion. It works on an independent draft and saves the result as a new GPX entry. The source entry is never edited in place.
+Track Editor (`x-track-editor`) edits tracks, track points, and waypoints in an independent GPX draft. Save Copy registers the edited document as a new GPX entry.
 
 Use it for focused corrections and cleanup. By default, only a limited number of points around the location you click, within one segment, are available for editing at a time. Try the [editor sample](../../samples/editor/localhost.html) using the [development server](../../docs/DEVELOPMENT.md#local-server).
 
@@ -43,7 +43,7 @@ Set `editablePointRadius` to a nonnegative integer or `Infinity`. The default va
 1. Load a GPX file.
 2. Open **Track editor**, choose the GPX source, and select **Start Edit**.
 3. In **Tracks**, click a draft track line (or the circle for a single-point segment) near the correction to show point markers for editing.
-4. Change point positions/values or select points for deletion. Use **Undo** and **Redo** as needed.
+4. Change track point positions or values. Open **Waypoints** to make waypoint changes in the same session. Use **Undo** and **Redo** as needed.
 5. Select **Save Copy** to add the edited entry, or **Cancel** to discard the draft.
 6. To download a saved entry, open **GPX export**, choose that entry, and select **Export GPX**.
 
@@ -51,7 +51,7 @@ Set `editablePointRadius` to a nonnegative integer or `Infinity`. The default va
 
 Before a session starts, selecting a GPX document or one of its features on the map or in Layers selects that document as the editor source. During a session, the source list is disabled and ordinary selections leave the draft in place.
 
-**Start Edit** copies the entire supported GPX document into an independent draft. The editor temporarily suppresses the source document’s map drawing, including its selection presentation and distance markers. It draws every track segment with points, waypoint, and route from the draft, including features hidden in the source. Segments stay separate. Waypoints appear as markers, and routes use numbered points and dashed lines where they have multiple points. Draft waypoints and routes are read-only in both tabs.
+**Start Edit** copies the entire supported GPX document into an independent draft. The editor temporarily suppresses the source document’s map drawing, including its selection presentation and distance markers. It draws every track segment with points, waypoint, and route from the draft, including features hidden in the source. Segments stay separate. Waypoints appear as markers, and routes use numbered points and dashed lines where they have multiple points. Draft tracks and waypoints are editable from their own tabs. Routes are read-only.
 
 Layers continues to manage the registered GPX entries. Changes to source visibility or data apply when its drawing is restored after the session. The draft keeps its own data and map layers through source changes, renderer changes, and panel closure.
 
@@ -65,9 +65,9 @@ A segment containing only one point is displayed as a filled circle. Clicking th
 
 ## Switching editor tabs
 
-**Tracks** is the initial tab. **Waypoints** is a placeholder. The map shows the full draft in both tabs. Track lines and single-point circles are editable from Tracks and read-only from Waypoints. Return to Tracks and click a draft segment to select points and resume editing.
+**Tracks** is the initial tab. The map shows the full draft in both tabs. Return to Tracks and click a draft segment to select points and resume editing.
 
-Switching from Tracks applies a valid inspector value using the normal commit rules. An invalid value keeps Tracks open and the field focused until you correct it or press **Escape**. Switching clears the local track-point selection and removes editing handles. An unfinished handle drag or area selection is cancelled.
+Switching tabs applies a valid pending cell edit. An invalid value keeps the current tab open and the field focused until you correct it or press **Escape**. Switching clears the local track-point selection and ends unfinished map gestures.
 
 The GPX source menu, **Start Edit**, **Create new GPX**, **Save Copy**, **Cancel**, **Undo**, and **Redo** are shared. The tabs use one draft and one history. Undo and Redo update the shape on the map from either tab and keep the active tab. Closing and reopening the panel during a session keeps the active tab.
 
@@ -78,6 +78,17 @@ In **Tracks**, **Add Track** creates a short diagonal near the map center with o
 The new track name is `Track #n`, where `n` is the current track count plus one. Point elevation and time start unset. Undo and Redo reuse the original name and coordinates.
 
 **Delete Track** removes the selected track and all its segments and points. Select a track in **Draft track** or click a segment on the map. Use the menu to select an empty track. Whole-track changes share the same Undo/Redo history as point edits. Deleting the last track leaves the session open and the draft available for saving. Correct or cancel an invalid inspector value before adding or deleting a track.
+
+## Editing waypoints
+
+In **Waypoints**, select a waypoint using its row number or marker. Click the Name, Lat, or Lon cell to edit it. Press **Enter** or move focus away to apply the value. Press **Escape** to cancel. Correct or cancel an invalid cell before using other editing or history controls.
+
+- **Add Waypoint** places and selects a new marker at the map center. The actual name is `Waypoint #n`, where `n` is the current waypoint count plus one. Other optional fields start empty. Near the antimeridian the marker is placed on the visible edge of the base world if needed. If that edge is out of view, the editor moves to the equivalent base-world view.
+- Drag the selected marker to move it. Releasing it records one history operation. Switching tabs or closing the panel cancels an unfinished drag.
+- **Edit** or double-clicking a marker opens the details dialog. Edit the name, latitude, longitude, elevation, local date and time, multiline description, and symbol. **OK** records all changes as one operation. **Cancel**, **Escape**, and closing the panel discard the dialog's pending changes.
+- **Delete** removes the selected waypoint. Undo restores its position in the list and all its attributes. The session stays open after the last waypoint is deleted.
+
+Waypoint coordinate edits accept finite values, with latitude from −90 to 90 and longitude from −180 up to, but excluding, 180. The date/time input uses the browser’s local timezone at one-second resolution. Existing timestamps keep their millisecond precision when the time field is left unchanged.
 
 ## Editing individual points
 
@@ -131,7 +142,7 @@ When a cell is not being edited, the inspector displays rounded coordinates and 
 
 ## Undo and Redo
 
-Undo and Redo cover point movement, insertion, individual deletion, inspector changes, and deletion of selected points throughout the session. Changing the selection or focus is not undoable. Undo/Redo can retain selected points that are still available for editing, but do not restore a cleared selection. Making a new edit after Undo clears the Redo history.
+Undo and Redo cover both Track and Waypoint edits in one chronological history. Changing the selection or focus is not undoable. Undo/Redo can retain selected points that are still available for editing, but do not restore a cleared selection. Making a new edit after Undo clears the Redo history.
 
 Buttons are enabled when the matching operation is available. Shortcuts work while keyboard focus is in the map and outside a form input:
 
@@ -149,7 +160,7 @@ Buttons are enabled when the matching operation is available. Shortcuts work whi
 
 The draft preserves the fields supported by Tilia's GPX model. Arbitrary XML extensions and unsupported fields are outside that model. Export and reimport also follow the existing XML rules, including limits of 20 routes per file and 100 points per route when importing, and XML-valid text and ISO-representable timestamps when exporting.
 
-Saving does not modify or recreate the source. If saving fails, the draft remains available. Check the status message or browser console for details. You can resume editing by clicking a draft line or single-point circle, or retry Save Copy. During a pending save, editing, Undo/Redo, and another save are disabled; **Cancel** remains available.
+Saving does not modify or recreate the source. If saving fails, the draft remains available. Check the status message or browser console for details. You can resume editing in either tab or retry Save Copy. During a pending save, editing, Undo/Redo, and another save are disabled; **Cancel** remains available.
 
 **Cancel** ends the session and discards the draft. It never restores an earlier version of the source or recreates a deleted source. If a save is pending, cancelling before the new entry is added prevents its creation; cancelling after it has been added does not remove it.
 
@@ -165,7 +176,7 @@ and its 0BSD license. It resolves the host's single Leaflet module (currently
 ## Scope and limitations
 
 - Designed for local corrections and cleanup, not comprehensive long-track authoring.
-- Editing covers tracks and their points.
+- Editing covers tracks, their points, and waypoints.
 - Editing markers and rectangle selection are limited to one segment at a time; `editablePointRadius` determines how many neighboring points are available.
 - No bulk value assignment, automatic elevation recovery, or timestamp interpolation.
 - Save creates an application entry; download requires the separate export plugin.

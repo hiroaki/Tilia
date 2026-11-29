@@ -746,7 +746,7 @@ for (const canvas of [false, true]) {
     }, id);
     const inspect = () => page.evaluate(() => {
       const { app, map } = window.editorHarness;
-      const result = { tracks: [], singletons: 0, routes: [], routePoints: [], waypoints: 0, interactivePassiveLayers: 0, originals: [], leases: app.rendering.getSuppressionSnapshot().map(lease => ({ entryId: lease.entryId, ref: lease.ref })) };
+      const result = { tracks: [], singletons: 0, routes: [], routePoints: [], waypoints: 0, interactiveWaypoints: 0, interactiveRoutes: 0, originals: [], leases: app.rendering.getSuppressionSnapshot().map(lease => ({ entryId: lease.entryId, ref: lease.ref })) };
       map.eachLayer(layer => {
         if (!layer.getLatLngs && !layer.getLatLng) return;
         const options = layer.options;
@@ -754,10 +754,15 @@ for (const canvas of [false, true]) {
           if (options.className === "tilia-track-editor-draft") result.tracks.push(layer.getLatLngs().length);
           else if (options.className === "tilia-track-editor-single-point") result.singletons++;
           else {
-            if (options.interactive !== false || (layer.getIcon && options.keyboard !== false)) result.interactivePassiveLayers++;
-            if (options.className === "tilia-track-editor-draft-route") result.routes.push([layer.getLatLngs().length, options.dashArray]);
-            else if (options.icon?.options.className === "tilia-route-point-marker") result.routePoints.push(options.icon.options.html);
-            else if (layer.getIcon) result.waypoints++;
+            const interactive = options.interactive !== false || (layer.getIcon && options.keyboard !== false);
+            if (layer.getElement?.()?.classList.contains("tilia-waypoint-marker")) {
+              result.waypoints++;
+              if (interactive) result.interactiveWaypoints++;
+            } else {
+              if (interactive) result.interactiveRoutes++;
+              if (options.className === "tilia-track-editor-draft-route") result.routes.push([layer.getLatLngs().length, options.dashArray]);
+              else if (options.icon?.options.className === "tilia-route-point-marker") result.routePoints.push(options.icon.options.html);
+            }
           }
         } else if (layer.options.title) result.originals.push(layer.options.title);
       });
@@ -782,7 +787,7 @@ for (const canvas of [false, true]) {
 
     const draft = {
       tracks: [2, 1, 2], singletons: 1, routes: [[2, "8 6"]], routePoints: ["1", "2", "1"],
-      waypoints: 1, interactivePassiveLayers: 0, originals: ["Other waypoint"],
+      waypoints: 1, interactiveWaypoints: 0, interactiveRoutes: 0, originals: ["Other waypoint"],
       leases: [{ entryId: ids.source, ref: { kind: "document" } }],
     };
     expect(await inspect()).toEqual(draft);
@@ -794,7 +799,7 @@ for (const canvas of [false, true]) {
     await page.getByRole("spinbutton", { name: "Lat value" }).fill("35.6801");
     await page.getByRole("tab", { name: "Waypoints" }).click();
     await expect(page.locator(vertex)).toHaveCount(0);
-    expect(await inspect()).toEqual(draft);
+    expect(await inspect()).toEqual({ ...draft, interactiveWaypoints: 1 });
     await click(page, 35.68, 139.76);
     await expect(page.locator(vertex)).toHaveCount(0);
 
@@ -817,6 +822,7 @@ for (const canvas of [false, true]) {
     await expect.poll(inspect).toEqual(draft);
     await editor.click();
     await expect(page.getByRole("tabpanel", { name: "Waypoints" })).toBeVisible();
+    expect(await inspect()).toEqual({ ...draft, interactiveWaypoints: 1 });
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect.poll(inspect).toEqual({ ...draft, tracks: [], singletons: 0, routes: [], routePoints: [], waypoints: 0, leases: [] });
     await layers.click();

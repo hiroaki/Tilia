@@ -14,6 +14,16 @@ import { createEditorSession } from "./session.js";
 import { mountEditorPanel } from "./panel.js";
 import { createDraftTrackLayers } from "./editing-layers.js";
 import { mountDraftFeatureLayers } from "./draft-feature-layers.js";
+import { createWaypointLayers } from "./waypoint-layers.js";
+import { createWaypointPanel, openWaypointDialog, readWaypointCell } from "./waypoint-panel.js";
+import { initialWaypointPosition } from "./waypoint-placement.js";
+import {
+  applyWaypointOperation,
+  createWaypointDeleteOperation,
+  createWaypointInsertOperation,
+  createWaypointPatchOperation,
+  findDraftWaypoint,
+} from "./waypoint-operations.js";
 import { initialTrackCoordinates } from "./track-placement.js";
 import {
   createPointInspector,
@@ -23,7 +33,7 @@ import {
   showInspectorInputError,
 } from "./form.js";
 import {
-  applyOperation,
+  applyOperation as applyTrackOperation,
   createPointPatchOperation,
   createPointsDeleteOperation,
   createTrackDeleteOperation,
@@ -73,7 +83,7 @@ export const trackEditorPlugin = {
     context.styles.use({ id: "tilia-gpx", href: new URL("../../src/gpx/styles.css", import.meta.url).href });
     context.styles.use({ id: "x-track-editor", href: new URL("./styles.css", import.meta.url).href });
     context.styles.use({ id: "x-track-editor-vendor", href: new URL("./vendor/leaflet-partially-editable-polyline.css", import.meta.url).href });
-    let mount, panelContent, commonControls, trackHeader, rows, gestureContainer;
+    let mount, panelContent, commonControls, trackHeader, waypointPanel, rows, gestureContainer;
     const openPanel = createOwnedPanelOpener(context.scope, panel, report);
     context.ui.mountSurface({ id: "editor-gestures", surface: "floating", ariaLabel: "Track editor gestures",
       mount({ container }) {
@@ -86,7 +96,7 @@ export const trackEditorPlugin = {
     let activeTab = "tracks";
 
     function setStatus(message) {
-      if (context.scope.alive) { try { status?.set(`Track editor: ${message}`); } catch (error) { report(error); } }
+      if (scopeIsOperational(context.scope)) { try { status?.set(`Track editor: ${message}`); } catch (error) { report(error); } }
     }
 
     function getEntry(entryId) {
@@ -117,12 +127,24 @@ export const trackEditorPlugin = {
       }
     }
 
+    function isCurrentSession(current) {
+      return current != null && session === current && scopeIsOperational(current.scope);
+    }
+
     function renderPanel() {
-      if (!context.scope.alive || !mount?.scope.alive) return;
-      const old = rows; rows = mount.scope.child({ label: "editor-form-rows" });
+      const panelMount = mount;
+      if (!scopeIsOperational(context.scope) || !scopeIsOperational(panelMount?.scope)) return;
+      const old = rows; rows = panelMount.scope.child({ label: "editor-form-rows" });
       void old?.dispose().catch(report);
       commonControls.update();
       trackHeader.update();
+      waypointPanel.update({
+        points: session?.draft.waypoints ?? [],
+        selected: session?.selectedWaypointId,
+        cell: session?.waypointCell,
+        enabled: Boolean(canEditWaypoints()),
+      });
+      if (mount !== panelMount || !scopeIsOperational(panelMount.scope)) return;
       panelContent.update({
         activeTab,
         editing: session != null,
@@ -133,23 +155,27 @@ export const trackEditorPlugin = {
     function selectTab(tab) {
       if (tab === activeTab) return true;
       if (session?.buildingTracks) return false;
-      if (activeTab === "tracks" && !commitInspectorCell()) return false;
+      if (!commitActiveInput()) return false;
 
       activeTab = tab;
       if (session) {
+        const current = session;
+        syncWaypointMode();
+        if (!isCurrentSession(current)) return false;
         detachLocalEditing();
         clearSelection();
         cancelRectangleSelection();
-        const current = session;
+        if (!isCurrentSession(current)) return false;
         current.buildingTracks = true;
         try {
           for (const track of current.draft.tracks) {
-            if (!current.scope.alive) break;
+            if (!isCurrentSession(current)) return false;
             current.layersByTrackId.get(track.id)?.setEditable(activeTab === "tracks", track);
           }
         } finally {
           current.buildingTracks = false;
         }
+        if (!isCurrentSession(current)) return false;
         restoreSinglePointOrder();
         syncSelectionPresentation();
       } else {
@@ -381,13 +407,20 @@ export const trackEditorPlugin = {
         scope,
         source,
         copyName: view ? undefined : source.name,
-        applyOperation,
+        applyOperation(draft, operation, direction) {
+          const apply = operation.waypointId ? applyWaypointOperation : applyTrackOperation;
+          apply(draft, operation, direction);
+        },
         createEntry: (output, options) => gpx.create(output, options),
         report,
       });
       session = Object.assign(initialized, {
         selection: createEmptySelection(),
         selectedTrackId: null,
+        selectedWaypointId: null,
+        waypointCell: null,
+        waypointDialog: null,
+        waypointLayers: null,
         layersByTrackId: new Map(),
         buildingTracks: true,
         draftPane: null,
@@ -398,7 +431,7 @@ export const trackEditorPlugin = {
         inspector: { focusedPointId: null, editingCell: null, scrollTop: 0 },
       });
       scope.defer(() => { if (session === initialized) session = null; }, { label: "draft-authority", retry: "safe" });
-      const isCurrent = () => session === initialized && scopeIsOperational(scope);
+      const isCurrent = () => isCurrentSession(initialized);
       try {
         const paneScope = scope.child({ label: "editor-panes" });
         let draftPane, handlesPane;
@@ -457,13 +490,30 @@ export const trackEditorPlugin = {
         }
         if (!isCurrent()) return;
         mountDraftFeatureLayers({ draft: initialized.draft, map, pane: draftPane.name, scope: scope.child({ label: "draft-features" }), report });
+        initialized.waypointLayers = createWaypointLayers({
+          draft: initialized.draft, map, pane: draftPane.name,
+          scope: scope.child({ label: "draft-waypoints" }), report,
+          isActive: () => isCurrent() && canEditWaypoints(),
+          onSelect: selectWaypoint,
+          onEdit: editWaypoint,
+          onMove(id, position) {
+            changeWaypoint(createWaypointPatchOperation(initialized.draft, id, position));
+          },
+        });
+        for (const point of initialized.draft.waypoints) {
+          if (!isCurrent()) return;
+          initialized.waypointLayers.sync(point.id, point);
+        }
         for (const draftTrack of initialized.draft.tracks) {
           if (!isCurrent()) return;
           createTrackLayers(draftTrack);
         }
         if (!isCurrent()) return;
         initialized.buildingTracks = false;
+        syncWaypointMode();
+        if (!isCurrent()) return;
         restoreSinglePointOrder();
+        if (!isCurrent()) return;
       } catch (error) {
         const interrupted = !isCurrent();
         const cancelled = interrupted && error instanceof RenderingError && error.cause === undefined &&
@@ -493,12 +543,15 @@ export const trackEditorPlugin = {
         setStatus("discarded draft"); renderPanel(); return closing;
       }
       if (finished.saving) return finished.saving;
-      if (finished.buildingTracks || !commitInspectorCell()) return Promise.resolve();
+      if (finished.buildingTracks || !commitActiveInput()) return Promise.resolve();
+      finished.waypointLayers.cancelDrag();
+      if (!isCurrentSession(finished)) return Promise.resolve();
       finished.rectangleSelection.cancel();
       detachLocalEditing();
+      if (!isCurrentSession(finished)) return Promise.resolve();
       const saving = finished.saveCopy({
         onSaved() {
-          if (session !== finished) return;
+          if (!isCurrentSession(finished)) return;
           session = null;
           void finished.scope.dispose().catch(report);
           setStatus("saved draft as a new layer");
@@ -506,11 +559,14 @@ export const trackEditorPlugin = {
         },
         onError(error) {
           if (session !== finished) return;
-          setStatus(`save failed: ${error.message}`);
           report(error);
+          if (!isCurrentSession(finished)) return;
+          syncWaypointMode();
+          setStatus(`save failed: ${error.message}`);
           renderPanel();
         },
       });
+      syncWaypointMode();
       renderPanel(); return saving;
     }
 
@@ -607,13 +663,145 @@ export const trackEditorPlugin = {
     }
 
     function applyHistory(direction) {
-      if (!session || session.saving || !commitInspectorCell()) return;
+      const current = session;
+      if (!isCurrentSession(current) || current.saving || current.buildingTracks || !commitActiveInput()) return;
+      current.waypointLayers.cancelDrag();
+      if (!isCurrentSession(current)) return;
       const restoreHint = captureRestoreHint();
-      const operation = direction === "undo" ? session.history.undo() : session.history.redo();
+      const operation = direction === "undo" ? current.history.undo() : current.history.redo();
       if (!operation) {
         return;
       }
-      syncTrackLayers(operation.trackId, restoreHint);
+      if (operation.waypointId) syncWaypoint(operation.waypointId);
+      else syncTrackLayers(operation.trackId, restoreHint);
+    }
+
+    function commitActiveInput() {
+      const current = session;
+      if (!current) return true;
+      if (!isCurrentSession(current)) return false;
+      const committed = activeTab === "tracks" ? commitInspectorCell() : !current.waypointDialog && commitWaypointCell();
+      return committed && isCurrentSession(current);
+    }
+
+    function canEditWaypoints() {
+      return activeTab === "waypoints" && mount && scopeIsOperational(mount.scope) &&
+        isCurrentSession(session) && !session.buildingTracks && !session.saving;
+    }
+
+    function syncWaypointMode() {
+      const current = session;
+      if (!isCurrentSession(current)) return;
+      current.waypointLayers?.updateMode({
+        selected: current.selectedWaypointId,
+        active: Boolean(canEditWaypoints()) && !current.waypointDialog,
+        allowDrag: !current.waypointCell,
+      });
+    }
+
+    function syncWaypoint(id) {
+      const current = session;
+      if (!isCurrentSession(current)) return;
+      const point = findDraftWaypoint(current.draft, id);
+      current.waypointLayers.sync(id, point);
+      if (!isCurrentSession(current)) return;
+      if (current.selectedWaypointId === id && !point) current.selectedWaypointId = null;
+      syncWaypointMode();
+      renderPanel();
+    }
+
+    function changeWaypoint(operation) {
+      if (!isCurrentSession(session)) return;
+      if (session.edit(operation)) syncWaypoint(operation.waypointId);
+      else {
+        syncWaypointMode();
+        renderPanel();
+      }
+    }
+
+    function commitWaypointCell() {
+      const cell = session?.waypointCell;
+      if (!cell) return true;
+      if (!canEditWaypoints() || session.waypointDialog) return false;
+      const result = readWaypointCell(cell);
+      if (result.error) {
+        cell.error = result.error;
+        waypointPanel.showError(result.error, true);
+        return false;
+      }
+      session.waypointCell = null;
+      const operation = Object.hasOwn(result, "value") ?
+        createWaypointPatchOperation(session.draft, cell.id, { [cell.property]: result.value }) : null;
+      changeWaypoint(operation);
+      return true;
+    }
+
+    function selectWaypoint(id) {
+      if (!canEditWaypoints() || !commitActiveInput() || !findDraftWaypoint(session.draft, id)) return;
+      session.selectedWaypointId = id;
+      syncWaypointMode();
+      renderPanel();
+    }
+
+    function addWaypoint() {
+      if (!canEditWaypoints() || !commitActiveInput()) return;
+      const current = session;
+      current.waypointLayers.cancelDrag();
+      if (!isCurrentSession(current)) return;
+      const position = initialWaypointPosition(map);
+      if (!position || session !== current || !canEditWaypoints()) return;
+      const operation = createWaypointInsertOperation(current.draft, position);
+      current.selectedWaypointId = operation.waypointId;
+      changeWaypoint(operation);
+      if (isCurrentSession(current) && canEditWaypoints()) waypointPanel.focusAdd();
+    }
+
+    function deleteWaypoint() {
+      if (!canEditWaypoints() || !commitActiveInput()) return;
+      const current = session;
+      current.waypointLayers.cancelDrag();
+      if (!isCurrentSession(current)) return;
+      changeWaypoint(createWaypointDeleteOperation(current.draft, current.selectedWaypointId));
+      if (isCurrentSession(current) && canEditWaypoints()) waypointPanel.focusAdd();
+    }
+
+    function closeWaypointDialog(current, { restoreFocus = false } = {}) {
+      const dialog = current?.waypointDialog;
+      if (!dialog) return;
+      current.waypointDialog = null;
+      void dialog.dispose().catch(report);
+      if (!isCurrentSession(current)) return;
+      syncWaypointMode();
+      if (restoreFocus && isCurrentSession(current) && canEditWaypoints()) waypointPanel.focusEdit();
+    }
+
+    function editWaypoint(id = session?.selectedWaypointId) {
+      if (!canEditWaypoints() || !commitActiveInput()) return;
+      const current = session;
+      const point = findDraftWaypoint(current.draft, id);
+      if (!point) return;
+      current.selectedWaypointId = id;
+      const panelMount = mount;
+      const dialogScope = current.scope.child({ label: "waypoint-details" });
+      current.waypointDialog = dialogScope;
+      syncWaypointMode();
+      renderPanel();
+      if (!isCurrentSession(current) || mount !== panelMount || !scopeIsOperational(dialogScope)) return;
+      const close = () => closeWaypointDialog(current, { restoreFocus: true });
+      try {
+        openWaypointDialog({
+          container: panelMount.container, scope: dialogScope, point, report, onClose: close,
+          onCommit(patch) {
+            close();
+            if (session === current && canEditWaypoints()) {
+              changeWaypoint(createWaypointPatchOperation(current.draft, id, patch));
+            }
+          },
+        });
+      } catch (error) {
+        close();
+        throw error;
+      }
     }
 
     function canEditTracks() {
@@ -858,20 +1046,57 @@ export const trackEditorPlugin = {
         if (panel.isOpen("track-editor")) return panel.close("track-editor");
         openPanel({ id: "track-editor", title: "Track Editor", mount(value) {
           mount = value;
+          const preserveWaypointInput = value.scope.guard(event => {
+            if (event.button === 0 && session?.waypointCell &&
+                event.target.closest?.(".tilia-track-editor-control, .tilia-side-panel-close")) {
+              // Let the close click revoke the panel scope before focus leaves the cell.
+              event.preventDefault();
+            }
+          });
+          const mapContainer = map.getContainer();
+          mapContainer.addEventListener("mousedown", preserveWaypointInput, true);
+          value.scope.defer(() => mapContainer.removeEventListener("mousedown", preserveWaypointInput, true), { retry: "safe" });
           if (!session) activeTab = "tracks";
           commonControls = createCommonControls(value.scope);
           trackHeader = createTrackHeader(value.scope);
+          waypointPanel = createWaypointPanel(value, {
+            add: addWaypoint,
+            edit: () => editWaypoint(),
+            remove: deleteWaypoint,
+            select: selectWaypoint,
+            commit: commitWaypointCell,
+            beginCell(cell) {
+              if (!canEditWaypoints() || !commitActiveInput()) return;
+              session.selectedWaypointId = cell.id;
+              session.waypointCell = cell;
+              syncWaypointMode();
+              renderPanel();
+            },
+            cancelCell() {
+              if (!canEditWaypoints()) return;
+              session.waypointCell = null;
+              syncWaypointMode();
+              renderPanel();
+            },
+          }, report);
           panelContent = mountEditorPanel(value, {
             common: commonControls.root,
             trackHeader: trackHeader.root,
+            waypointPanel: waypointPanel.root,
             selectTab,
-            hasPendingInput: () => Boolean(session?.inspector.editingCell),
+            hasPendingInput: () => Boolean(session?.inspector.editingCell || session?.waypointCell),
             report,
           });
+          value.scope.signal.addEventListener("abort", () => {
+            if (mount !== value) return;
+            if (session?.waypointDialog) closeWaypointDialog(session);
+            else syncWaypointMode();
+          }, { once: true });
           value.scope.defer(() => {
             if (mount !== value) return;
-            mount = panelContent = commonControls = trackHeader = rows = null;
+            mount = panelContent = commonControls = trackHeader = waypointPanel = rows = null;
           }, { retry: "safe" });
+          syncWaypointMode();
           renderPanel();
         } });
       } });

@@ -3,7 +3,7 @@ import { listen } from "../../src/ui/scoped-dom.js";
 
 let nextPanelId = 0;
 
-export function mountEditorPanel({ container, scope }, { common, trackHeader, selectTab, hasPendingInput, report }) {
+export function mountEditorPanel({ container, scope }, { common, trackHeader, waypointPanel, selectTab, hasPendingInput, report }) {
   const document = container.ownerDocument;
   const prefix = `tilia-track-editor-${++nextPanelId}`;
   const root = document.createElement("div");
@@ -34,10 +34,7 @@ export function mountEditorPanel({ container, scope }, { common, trackHeader, se
   trackLayout.className = "tilia-track-editor-tracks";
   trackLayout.append(trackHeader, trackRows);
   tracks.content.appendChild(trackLayout);
-  const placeholder = document.createElement("p");
-  placeholder.className = "tilia-track-editor-intro";
-  placeholder.textContent = "Waypoint editing is not available yet.";
-  waypoints.content.appendChild(placeholder);
+  waypoints.content.appendChild(waypointPanel);
 
   let selectedId;
   function updateTabStops(focusedElement) {

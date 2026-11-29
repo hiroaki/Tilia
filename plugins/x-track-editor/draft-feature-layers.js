@@ -26,8 +26,4 @@ export function mountDraftFeatureLayers({ draft, map, pane, scope, report }) {
       attach(new Marker(position(point), { ...passive, icon: createRoutePointIcon(index, color) }));
     }
   }
-  for (const point of draft.waypoints) {
-    if (!scope.alive) return;
-    attach(new Marker(position(point), { ...passive, alt: "" }));
-  }
 }
