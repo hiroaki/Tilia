@@ -6,10 +6,13 @@ import { statusServiceKey } from "../../src/plugins/contracts/status.js";
 import { listen, reportError } from "../../src/ui/scoped-dom.js";
 import { registerLauncher } from "../../src/ui/toolbar-launcher.js";
 import { createButton, createSelect } from "../../src/map/controls.js";
+import { scopeIsOperational } from "../../src/ownership/scope.js";
+import { RenderingError, renderingErrorCodes } from "../../src/rendering/errors.js";
 import { findDraftSegment } from "./draft.js";
 import { createEditorSession } from "./session.js";
 import { mountEditorPanel } from "./panel.js";
 import { createDraftTrackLayers } from "./editing-layers.js";
+import { mountDraftFeatureLayers } from "./draft-feature-layers.js";
 import {
   createPointInspector,
   describePointSelection,
@@ -63,6 +66,7 @@ export const trackEditorPlugin = {
     const status = context.services.optional(statusServiceKey);
     const map = context.map.advancedLeafletMap();
     const report = error => reportError(context, error);
+    context.styles.use({ id: "tilia-gpx", href: new URL("../../src/gpx/styles.css", import.meta.url).href });
     context.styles.use({ id: "x-track-editor", href: new URL("./styles.css", import.meta.url).href });
     context.styles.use({ id: "x-track-editor-vendor", href: new URL("./vendor/leaflet-partially-editable-polyline.css", import.meta.url).href });
     let mount, panelContent, commonControls, rows, gestureContainer;
@@ -123,6 +127,7 @@ export const trackEditorPlugin = {
 
     function selectTab(tab) {
       if (tab === activeTab) return true;
+      if (session?.buildingTracks) return false;
       if (activeTab === "tracks" && !commitInspectorCell()) return false;
 
       activeTab = tab;
@@ -130,9 +135,18 @@ export const trackEditorPlugin = {
         detachLocalEditing();
         clearSelection();
         cancelRectangleSelection();
-        for (const controller of session.layersByTrackId.values()) {
-          controller.setEditable(activeTab === "tracks");
+        const current = session;
+        const tracks = new Map(current.draft.tracks.map(track => [track.id, track]));
+        current.buildingTracks = true;
+        try {
+          for (const [id, controller] of current.layersByTrackId) {
+            if (!current.scope.alive) break;
+            controller.setEditable(activeTab === "tracks", tracks.get(id) ?? null);
+          }
+        } finally {
+          current.buildingTracks = false;
         }
+        restoreSinglePointOrder();
         syncSelectionPresentation();
       } else {
         renderPanel();
@@ -141,7 +155,7 @@ export const trackEditorPlugin = {
     }
 
     function cancelRectangleSelection() {
-      session?.rectangleSelection.cancel();
+      session?.rectangleSelection?.cancel();
     }
 
     function syncSelectionPresentation() {
@@ -266,23 +280,24 @@ export const trackEditorPlugin = {
     }
 
     function restoreSinglePointOrder(raiseChangedTrack) {
-      if (!session?.scope.alive) return;
+      if (!session?.scope.alive || session.buildingTracks) return;
       for (const layers of session.layersByTrackId.values()) {
         if (layers.bringSinglePointsToFront !== raiseChangedTrack) layers.bringSinglePointsToFront();
       }
       // Includes the initial controller before it has been registered in the session.
-      raiseChangedTrack();
+      raiseChangedTrack?.();
     }
 
     function createTrackLayers(draftTrack) {
+      const current = session;
       const controller = createDraftTrackLayers({
         map,
-        scope: session.scope.child({ label: `draft-track:${draftTrack.id}` }),
+        scope: current.scope.child({ label: `draft-track:${draftTrack.id}` }),
         report,
-        draft: session.draft,
-        trackId: draftTrack.id,
+        draft: current.draft,
+        initialTrack: draftTrack,
         editable: activeTab === "tracks",
-        options: { editablePointRadius, pane: session.draftPane.name, handlePane: session.handlesPane.name },
+        options: { editablePointRadius, pane: current.draftPane.name, handlePane: current.handlesPane.name },
         onOperation(operation, context) {
           if (activeTab !== "tracks" || !session?.edit(operation)) return false;
           if (context.type === "pointdelete"
@@ -312,7 +327,7 @@ export const trackEditorPlugin = {
           }
         },
       });
-      session.layersByTrackId.set(draftTrack.id, controller);
+      if (current.scope.alive) current.layersByTrackId.set(draftTrack.id, controller);
     }
 
     function startEditing() {
@@ -322,10 +337,26 @@ export const trackEditorPlugin = {
         setStatus("select a GPX layer first");
         return;
       }
-      startSession(gpx.get(entry.id));
+      return startSession(gpx.get(entry.id));
     }
 
-    function startSession(view = null) {
+    function suppressSource(view, scope) {
+      const entryId = view.entry.id;
+      let revision = view.revision;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return context.rendering.suppress({ entryId, domain: gpxDomainKey,
+            target: { kind: "document" }, expectedRevision: revision, scope });
+        } catch (error) {
+          if (!context.entries.get(entryId)) throw error;
+          const latest = gpx.get(entryId).revision;
+          if (attempt > 0 || latest === revision) throw error;
+          revision = latest;
+        }
+      }
+    }
+
+    async function startSession(view = null) {
       if (session) return;
       const source = view ? view.snapshot.data : normalizeGpxDocument({ name: "Untitled.gpx" });
       const scope = context.scope.child({ label: "editor-session" });
@@ -340,7 +371,7 @@ export const trackEditorPlugin = {
       session = Object.assign(initialized, {
         selection: createEmptySelection(),
         layersByTrackId: new Map(),
-        suppression: [],
+        buildingTracks: true,
         draftPane: null,
         handlesPane: null,
         localEditing: null,
@@ -349,12 +380,14 @@ export const trackEditorPlugin = {
         inspector: { focusedPointId: null, editingCell: null, scrollTop: 0 },
       });
       scope.defer(() => { if (session === initialized) session = null; }, { label: "draft-authority", retry: "safe" });
+      const isCurrent = () => session === initialized && scopeIsOperational(scope);
       try {
+        const paneScope = scope.child({ label: "editor-panes" });
         let draftPane, handlesPane;
-        scope.defer(() => draftPane?.dispose(), { label: "editor-draft-pane", retry: "safe" });
+        paneScope.defer(() => draftPane?.dispose(), { label: "editor-draft-pane", retry: "safe" });
         draftPane = context.map.createPane({ name: "editor-draft", band: "modal" });
         initialized.draftPane = draftPane;
-        scope.defer(() => handlesPane?.dispose(), { label: "editor-handles-pane", retry: "safe" });
+        paneScope.defer(() => handlesPane?.dispose(), { label: "editor-handles-pane", retry: "safe" });
         handlesPane = context.map.createPane({ name: "editor-handles", band: "modal" });
         initialized.handlesPane = handlesPane;
         const handleElement = map.getPane?.(handlesPane.name);
@@ -371,7 +404,7 @@ export const trackEditorPlugin = {
           });
           for (const type of ["pointerdown", "contextmenu", "keydown"]) {
             handleElement.addEventListener(type, guardHandleGesture, true);
-            scope.defer(() => handleElement.removeEventListener(type, guardHandleGesture, true), { retry: "safe" });
+            paneScope.defer(() => handleElement.removeEventListener(type, guardHandleGesture, true), { retry: "safe" });
           }
         }
         session.rectangleSelection = createRectangleSelection({
@@ -400,24 +433,29 @@ export const trackEditorPlugin = {
             if (activeTab === "tracks") renderPanel();
           },
         });
+        if (view) {
+          // Child scopes withdraw layers and panes before the session releases the lease.
+          await suppressSource(view, scope).applied;
+        }
+        if (!isCurrent()) return;
+        mountDraftFeatureLayers({ draft: initialized.draft, map, pane: draftPane.name, scope: scope.child({ label: "draft-features" }), report });
         for (const draftTrack of initialized.draft.tracks) {
-          if (!view?.entry.visible) break;
-          const trackIndex = draftTrack.originalTrackIndex, preferences = view.snapshot.preferences;
-          if (!preferences.tracksVisible || preferences.trackVisibility[trackIndex] === false) continue;
-          try {
-            initialized.suppression.push(context.rendering.suppress({ entryId: view.entry.id, domain: gpxDomainKey,
-              target: { kind: "track", trackIndex }, expectedRevision: view.revision, scope }));
-          } catch (error) {
-            // Source presentation admission is optional after draft initialization.
-            // Source disappearance/revision changes cannot revoke draft authority.
-            report(error);
-          }
-          if (!scope.alive || session !== initialized) break;
+          if (!isCurrent()) return;
           createTrackLayers(draftTrack);
         }
+        if (!isCurrent()) return;
+        initialized.buildingTracks = false;
+        restoreSinglePointOrder();
       } catch (error) {
+        const interrupted = !isCurrent();
+        const cancelled = interrupted && error instanceof RenderingError && error.cause === undefined &&
+          (error.code === renderingErrorCodes.terminated || error.code === renderingErrorCodes.stale);
         if (session === initialized) session = null;
-        void scope.dispose().catch(report); report(error); renderPanel(); return;
+        void scope.dispose().catch(report);
+        if (!cancelled) report(error);
+        if (interrupted || !scopeIsOperational(context.scope)) return;
+        setStatus(`could not start session: ${error.message}`);
+        renderPanel(); return;
       }
       let message = "session started";
       if (initialized.layersByTrackId.size > 0) {
@@ -437,7 +475,7 @@ export const trackEditorPlugin = {
         setStatus("discarded draft"); renderPanel(); return closing;
       }
       if (finished.saving) return finished.saving;
-      if (!commitInspectorCell()) return Promise.resolve();
+      if (finished.buildingTracks || !commitInspectorCell()) return Promise.resolve();
       finished.rectangleSelection.cancel();
       detachLocalEditing();
       const saving = finished.saveCopy({
@@ -608,7 +646,7 @@ export const trackEditorPlugin = {
           const saving = Boolean(session?.saving);
           start.disabled = session != null || !selectedEntry;
           create.disabled = session != null;
-          save.disabled = !session || saving;
+          save.disabled = !session || session.buildingTracks || saving;
           cancel.disabled = !session;
           undo.disabled = !session?.history.canUndo() || saving;
           redo.disabled = !session?.history.canRedo() || saving;
@@ -635,7 +673,7 @@ export const trackEditorPlugin = {
       const selectionActions = document.createElement("div");
       selectionActions.className = "tilia-track-editor-actions tilia-track-editor-actions-selection";
       const selectArea = createButton("Select area", "tilia-track-editor-action tilia-track-editor-select-area");
-      const rectangleSelectionActive = session?.rectangleSelection.isActive() === true;
+      const rectangleSelectionActive = session?.rectangleSelection?.isActive() === true;
       selectArea.disabled = !session?.localEditing || Boolean(session.saving);
       selectArea.classList.toggle("tilia-track-editor-select-area-active", rectangleSelectionActive);
       selectArea.setAttribute("aria-pressed", String(rectangleSelectionActive));

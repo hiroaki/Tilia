@@ -40,7 +40,7 @@ Set `editablePointRadius` to a nonnegative integer or `Infinity`. The default va
 
 ## Basic workflow
 
-1. Load a GPX file and make the track you want to edit visible.
+1. Load a GPX file.
 2. Open **Track editor**, choose the GPX source, and select **Start Edit**.
 3. In **Tracks**, click a draft track line (or the circle for a single-point segment) near the correction to show point markers for editing.
 4. Change point positions/values or select points for deletion. Use **Undo** and **Redo** as needed.
@@ -51,7 +51,9 @@ Set `editablePointRadius` to a nonnegative integer or `Infinity`. The default va
 
 Before a session starts, selecting a GPX document or one of its features on the map or in Layers selects that document as the editor source. During a session, the source list is disabled and ordinary selections leave the draft in place.
 
-**Start Edit** copies the entire supported GPX document into an independent draft. You can start from any GPX entry, including an empty document or a document without tracks. Tracks visible at that moment are shown as editable drafts, while their original map display is temporarily hidden. This does not change the source entry's visibility or track preferences. Hidden source tracks are also copied into the draft and saved output, but are not shown for editing in that session. Show the tracks you want to edit before starting.
+**Start Edit** copies the entire supported GPX document into an independent draft. The editor temporarily suppresses the source document’s map drawing, including its selection presentation and distance markers. It draws every track segment with points, waypoint, and route from the draft, including features hidden in the source. Segments stay separate. Waypoints appear as markers, and routes use numbered points and dashed lines where they have multiple points. Draft waypoints and routes are read-only in both tabs.
+
+Layers continues to manage the registered GPX entries. Changes to source visibility or data apply when its drawing is restored after the session. The draft keeps its own data and map layers through source changes, renderer changes, and panel closure.
 
 **Create new GPX** opens an empty draft, even when no GPX entries are loaded. **Save Copy** registers it as `Untitled.gpx`. **Cancel** discards the draft before any entry is created. The editor currently supports editing existing track points.
 
@@ -63,7 +65,7 @@ A segment containing only one point is displayed as a filled circle. Clicking th
 
 ## Switching editor tabs
 
-**Tracks** is the initial tab. **Waypoints** is a placeholder. In Waypoints, the map shows the current draft geometry for the tracks admitted when editing started. Track lines and single-point circles are read-only. Return to Tracks and click a draft segment to select points and resume editing.
+**Tracks** is the initial tab. **Waypoints** is a placeholder. The map shows the full draft in both tabs. Track lines and single-point circles are editable from Tracks and read-only from Waypoints. Return to Tracks and click a draft segment to select points and resume editing.
 
 Switching from Tracks applies a valid inspector value using the normal commit rules. An invalid value keeps Tracks open and the field focused until you correct it or press **Escape**. Switching clears the local track-point selection and removes editing handles. An unfinished handle drag or area selection is cancelled.
 

@@ -19,6 +19,9 @@ export function createGeneration({
   report,
   lateResidual,
   resourceOwners,
+  onClosed = () => {},
+  onDrawingWithdrawalFailure = () => {},
+  isDocumentVisible = () => true,
   isTargetVisible = () => true,
 }) {
   const lifetime = controller.createChildController({
@@ -39,6 +42,7 @@ export function createGeneration({
   let closePromise = null;
   const generation = {
     token,
+    hasDrawing: () => effects.some(effect => effect.visibility && effect.attempted),
     isTargetVisible: ref => isTargetVisible(ref, generation.revision),
     revision,
     snapshot,
@@ -120,24 +124,34 @@ export function createGeneration({
         if (candidate) assertCandidate();
         if (!validate())
           throw renderingError(codes.stale, "Visibility authority changed");
-        // Ungrouped listener effects mount once; grouped layers follow current target gates.
-        for (const effect of effects) {
-          if (effect.disposed) continue;
-          const expose = (visible || !effect.visibility) && groupVisible(effect.group);
-          if (expose && !effect.attempted) {
-            effect.attempted = true;
-            synchronous(effect.definition.mount);
-          } else if (!expose && effect.attempted) {
-            synchronous(effect.definition.withdraw);
-            effect.attempted = false;
+        // Ungrouped listeners stay registered but require current interaction authority.
+        const canExpose = effect =>
+          (!effect.visibility || (visible && isDocumentVisible())) && groupVisible(effect.group);
+        let documentVisible;
+        do {
+          documentVisible = isDocumentVisible();
+          for (const effect of effects) {
+            if (effect.disposed) continue;
+            if (canExpose(effect) && !effect.attempted) {
+              effect.attempted = true;
+              try {
+                synchronous(effect.definition.mount);
+              } finally {
+                // A reentrant withdrawal may run before the mount actually
+                // attaches its drawing. The outer pass still owns the attempt.
+                if (effect.visibility) effect.attempted = true;
+              }
+            }
+            // Layer callbacks can change suppression without changing the semantic revision.
+            if (candidate) assertCandidate();
+            if (!validate()) throw renderingError(codes.stale, "Visibility authority changed");
+            if (effect.attempted && !canExpose(effect)) {
+              withdrawEffect(effect);
+              if (candidate) assertCandidate();
+              if (!validate()) throw renderingError(codes.stale, "Visibility authority changed");
+            }
           }
-          if (candidate) assertCandidate();
-          if (!validate()) throw renderingError(codes.stale, "Visibility authority changed");
-          // A mount callback may acquire suppression without changing entry revision.
-          if (effect.attempted && !groupVisible(effect.group)) {
-            synchronous(effect.definition.withdraw); effect.attempted = false;
-          }
-        }
+        } while (documentVisible !== isDocumentVisible());
         generation.displayed = visible;
       });
     },
@@ -149,8 +163,7 @@ export function createGeneration({
         for (const effect of [...effects].reverse()) {
           if (!effect.attempted) continue;
           try {
-            synchronous(effect.definition.withdraw);
-            effect.attempted = false;
+            withdrawEffect(effect);
           } catch (error) {
             errors.push(error);
             report(error);
@@ -165,7 +178,7 @@ export function createGeneration({
         if (lifetime.snapshot().state === "cleanup-failed") {
           closePromise = lifetime.retryCleanup();
           closePromise.then(
-            () => registration.generations.delete(generation),
+            closed,
             () => {},
           );
         }
@@ -180,7 +193,7 @@ export function createGeneration({
       }
       closePromise = lifetime.close();
       closePromise.then(
-        () => registration.generations.delete(generation),
+        closed,
         () => {},
       );
       return closePromise;
@@ -198,9 +211,22 @@ export function createGeneration({
     },
     { once: true },
   );
+  function closed() {
+    registration.generations.delete(generation);
+    onClosed(generation);
+  }
   function assertCandidate() {
     if (!generation.candidateCurrent())
       throw renderingError(codes.stale, "Candidate lost publication authority");
+  }
+  function withdrawEffect(effect) {
+    try {
+      synchronous(effect.definition.withdraw);
+      effect.attempted = false;
+    } catch (error) {
+      if (effect.visibility) onDrawingWithdrawalFailure(error);
+      throw error;
+    }
   }
   function remember(value) {
     if (value && (typeof value === "object" || typeof value === "function")) {
@@ -239,8 +265,7 @@ export function createGeneration({
         const failures = [];
         if (effect.attempted) {
           try {
-            host.withPublication(() => synchronous(effect.definition.withdraw));
-            effect.attempted = false;
+            host.withPublication(() => withdrawEffect(effect));
           } catch (error) {
             failures.push(error);
           }

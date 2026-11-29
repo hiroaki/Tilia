@@ -1,5 +1,6 @@
 import { CircleMarker, LatLng, Polyline } from "leaflet";
 import { PartiallyEditablePolyline } from "./vendor/leaflet-partially-editable-polyline.js";
+import { withdrawLayerOnAbort } from "./layer-withdrawal.js";
 import {
   createInsertedDraftPoint,
   findDraftPoint,
@@ -22,7 +23,7 @@ export function createDraftTrackLayers({
   scope,
   report = () => {},
   draft,
-  trackId,
+  initialTrack,
   editable = true,
   onOperation,
   onPointSelect,
@@ -31,6 +32,7 @@ export function createDraftTrackLayers({
   onLayersChanged,
   options = {},
 }) {
+  const trackId = initialTrack.id;
   let layerRecords = [];
   let building = false;
 
@@ -50,22 +52,22 @@ export function createDraftTrackLayers({
     return work;
   }
 
-  function build() {
+  function build(track = findDraftTrack(draft, trackId)) {
     if (!scope.alive) return;
     building = true;
-    try { buildLayers(); }
+    try { buildLayers(track); }
     finally { building = false; }
     restoreMarkerOrder();
   }
 
-  function buildLayers() {
+  function buildLayers(track) {
     clear();
-    const track = findDraftTrack(draft, trackId);
     if (!track) {
       return;
     }
 
     for (const segment of track.segments) {
+      if (!scope.alive) return;
       if (segment.points.length === 0) {
         continue;
       }
@@ -73,10 +75,6 @@ export function createDraftTrackLayers({
       const SegmentLayer = editable ? PartiallyEditablePolyline : Polyline;
       const layer = new SegmentLayer(toDraftCoordinates(segment), {
         ...options, interactive: editable, className: "tilia-track-editor-draft",
-      });
-      child.defer(() => layer.remove(), {
-        label: editable ? "vendor-composite-remove" : "draft-segment-remove",
-        retry: editable ? "never" : "safe",
       });
       let terminated = false;
       if (editable) {
@@ -91,6 +89,10 @@ export function createDraftTrackLayers({
         child.signal.addEventListener("abort", terminate, { once: true });
         child.defer(() => child.signal.removeEventListener("abort", terminate), { retry: "safe" });
       }
+      withdrawLayerOnAbort(child, () => layer.remove(), {
+        label: editable ? "vendor-composite-remove" : "draft-segment-remove",
+        retry: editable ? "never" : "safe",
+      }, report);
       const bind = (type, callback, target = layer) => {
         const guarded = child.guard(callback);
         child.defer(() => target.off(type, guarded), { retry: "safe" });
@@ -104,12 +106,11 @@ export function createDraftTrackLayers({
       });
       function syncSinglePointMarker() {
         if (!child.alive || terminated) return;
-        const current = findDraftSegment(draft, trackId, segment.id);
-        if (!attached || editing || current?.points.length !== 1) {
+        if (!attached || editing || segment.points.length !== 1) {
           singlePointMarker?.remove();
           return;
         }
-        const point = current.points[0];
+        const point = segment.points[0];
         if (!singlePointMarker) {
           // Share the draft renderer to keep singleton and line ordering consistent.
           singlePointMarker = new CircleMarker([point.lat, point.lon], {
@@ -120,7 +121,7 @@ export function createDraftTrackLayers({
             className: "tilia-track-editor-single-point",
           });
           const marker = singlePointMarker;
-          child.defer(() => marker.remove(), { label: "single-point-marker", retry: "safe" });
+          withdrawLayerOnAbort(child, () => marker.remove(), { label: "single-point-marker", retry: "safe" }, report);
           if (editable) bind("click", requestEditing, marker);
         }
         singlePointMarker.setLatLng([point.lat, point.lon]);
@@ -239,10 +240,10 @@ export function createDraftTrackLayers({
     build();
   }
 
-  function setEditable(value) {
+  function setEditable(value, track) {
     if (editable === value) return;
     editable = value;
-    build();
+    build(track);
   }
 
   let notifySelectionOnEditingStart = true;
@@ -275,6 +276,6 @@ export function createDraftTrackLayers({
     }
   }
 
-  build();
+  build(initialTrack);
   return { destroy, endEditing, sync, setEditable, startEditingPoint, bringSinglePointsToFront };
 }

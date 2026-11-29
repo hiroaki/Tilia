@@ -105,7 +105,7 @@ Coverage includes:
 
 - Viewer/embed startup, file/URL/drop input, Photo GPS/inference, base-map selection, settings, and elevation.
 - Semantic selection, rendering replacement, interaction, and owned UI resources.
-- Editor dragging, rectangle selection, independent drafts, Save Copy, export, and temporary track suppression.
+- Editor dragging, rectangle selection, independent draft drawing, Save Copy, export, and temporary GPX document suppression.
 - Public application destruction and same-container recreation with SVG/Canvas, pending route/input work, preview URLs, styles, and listener cleanup.
 
 Some file/page names retain `phase-4*` labels from implementation work. They are regression suites for current contracts, not a public API version scheme. Several older fixtures inject an internal composition or Map to isolate infrastructure. Supported host construction remains `createDefaultTiliaApp`; the [application lifecycle tests](../tests/smoke/application-lifecycle.spec.js) exercise that public boundary. Leaflet's shared document listeners and unrelated page-owned resources must be distinguished from app-owned listeners when testing cleanup.

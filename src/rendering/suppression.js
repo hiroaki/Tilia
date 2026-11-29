@@ -1,13 +1,14 @@
 import { isScopeWithin } from "../ownership/scope.js";
 import { cloneAndFreezePlainData } from "../domains/immutable.js";
 import { gpxDomainKey } from "../domains/keys.js";
+import { renderingError, renderingErrorCodes as codes } from "./errors.js";
 
 // Logical semantic-target state has no renderer registration/generation owner.
-export function createSuppressionState({ getSemantics, assertAlive, onChange, report }) {
-  const leases = new Set(), subscribers = new Set(), queue = [];
+export function createSuppressionState({ getSemantics, assertAlive, assertDocumentWithdrawn, onChange, report }) {
+  const leasesByEntry = new Map(), subscribers = new Set(), queue = [];
   let last = Object.freeze([]), delivering = false;
   const target = lease => {
-    if (!lease.active || !lease.scope.alive) return null;
+    if (!lease.active || (lease.ref.kind === "track" && !lease.scope.alive)) return null;
     try {
       const value = getSemantics().entries.getSemanticTarget(lease.entryId, lease.domain);
       if (value.providerRegistration !== lease.provider || !value.providerRegistration.owner.alive) return null;
@@ -19,10 +20,12 @@ export function createSuppressionState({ getSemantics, assertAlive, onChange, re
     && left.ref.kind === right.ref.kind && left.ref.trackIndex === right.ref.trackIndex && left.ref.revision === right.ref.revision;
   function snapshot() {
     const values = [];
-    for (const lease of leases) {
-      if (!target(lease)) continue;
-      const value = Object.freeze({ entryId: lease.entryId, domain: lease.domain, ref: lease.ref });
-      if (!values.some(existing => sameRecord(existing, value))) values.push(value);
+    for (const leases of leasesByEntry.values()) {
+      for (const lease of leases) {
+        if (!target(lease)) continue;
+        const value = Object.freeze({ entryId: lease.entryId, domain: lease.domain, ref: lease.ref });
+        if (!values.some(existing => sameRecord(existing, value))) values.push(value);
+      }
     }
     return Object.freeze(values);
   }
@@ -53,11 +56,20 @@ export function createSuppressionState({ getSemantics, assertAlive, onChange, re
     queue.push({ snapshot: next, subscribers: [...subscribers], changed: true, entryIds });
     drain();
   }
+  function forget(lease) {
+    const leases = leasesByEntry.get(lease.entryId);
+    leases.delete(lease);
+    if (!leases.size) leasesByEntry.delete(lease.entryId);
+    if (lease.abort) lease.scope.signal.removeEventListener("abort", lease.abort);
+    lease.application?.reject(renderingError(codes.stale, "Suppression lease ended before application"));
+    lease.application = null;
+    Object.assign(lease, { active: false, scope: null, provider: null, abort: null });
+  }
   function release(lease) {
-    if (!lease.active) return Promise.resolve();
-    lease.active = false; leases.delete(lease);
-    lease.scope.signal.removeEventListener("abort", lease.abort);
-    publish();
+    if (lease.active) {
+      forget(lease);
+      publish();
+    }
     return Promise.resolve();
   }
   function facade(consumer) {
@@ -66,7 +78,9 @@ export function createSuppressionState({ getSemantics, assertAlive, onChange, re
         assertAlive(); consumer.assertAlive();
         if (!scope || !isScopeWithin(scope, consumer)) throw new TypeError("Suppression scope must belong to its consumer");
         scope.assertAlive();
-        if (domain !== gpxDomainKey || requested?.kind !== "track") throw new TypeError("Phase 4J suppression requires a GPX track target");
+        if (domain !== gpxDomainKey || !["document", "track"].includes(requested?.kind)) {
+          throw new TypeError("Suppression requires a GPX document or track target");
+        }
         const value = getSemantics().entries.getSemanticTarget(entryId, domain);
         if (value.revision !== expectedRevision) throw new TypeError("Suppression requires the current semantic revision");
         const adapter = value.providerRegistration.provider.selection;
@@ -74,11 +88,40 @@ export function createSuppressionState({ getSemantics, assertAlive, onChange, re
         if (adapter.resolve({ instance: value.instance, revision: value.revision, ref }) === null) throw new TypeError("Suppression target is unavailable");
         scope.assertAlive(); consumer.assertAlive();
         const lease = { entryId, domain, ref, scope, provider: value.providerRegistration, active: true };
-        lease.abort = () => { void release(lease); };
+        // A document can stay suppressed while its owner withdraws replacement
+        // drawing in child scopes. Track leases retain their abort semantics.
         scope.defer(() => release(lease), { label: "presentation-suppression", retry: "safe" });
-        scope.signal.addEventListener("abort", lease.abort, { once: true });
-        leases.add(lease); publish();
-        return Object.freeze({ dispose: () => release(lease) });
+        if (ref.kind === "track") {
+          lease.abort = () => { void release(lease); };
+          scope.signal.addEventListener("abort", lease.abort, { once: true });
+        }
+        let applied;
+        if (ref.kind === "document") {
+          applied = new Promise((resolve, reject) => { lease.application = { resolve, reject }; });
+          // Existing lease consumers can ignore completion, including failures.
+          void applied.catch(() => {});
+        }
+        let leases = leasesByEntry.get(entryId);
+        if (!leases) leasesByEntry.set(entryId, leases = new Set());
+        leases.add(lease);
+        publish();
+        if (applied) {
+          // Check after synchronous visibility and publication callbacks unwind.
+          queueMicrotask(() => {
+            const application = lease.application;
+            if (!application) return;
+            lease.application = null;
+            try {
+              assertAlive();
+              if (!scope.alive || !target(lease)) throw renderingError(codes.stale, "Suppression lease is no longer available");
+              assertDocumentWithdrawn(entryId);
+              application.resolve();
+            } catch (error) {
+              application.reject(error);
+            }
+          });
+        }
+        return Object.freeze({ dispose: () => release(lease), ...(applied ? { applied } : {}) });
       },
       getSuppressionSnapshot() { assertAlive(); consumer.assertAlive(); return snapshot(); },
       subscribeSuppression(listener, { scope = consumer, emitCurrent = true } = {}) {
@@ -96,8 +139,7 @@ export function createSuppressionState({ getSemantics, assertAlive, onChange, re
   }
   function prepare({ record, prepared, command, nextRevision }) {
     const effects = [];
-    for (const lease of leases) {
-      if (!lease.active || lease.entryId !== record.id) continue;
+    for (const lease of leasesByEntry.get(record.id) ?? []) {
       const adapter = record.providerRegistration.provider.selection;
       const result = adapter.reconcile({ previousInstance: record.instance, nextInstance: prepared.nextInstance,
         previousRevision: record.revision, nextRevision, command, change: prepared.change, ref: lease.ref });
@@ -110,18 +152,32 @@ export function createSuppressionState({ getSemantics, assertAlive, onChange, re
     return Object.freeze({ commit() {
       for (const effect of effects) {
         if (!effect.lease.active) continue;
-        if (effect.invalid) { effect.lease.active = false; leases.delete(effect.lease); effect.lease.scope.signal.removeEventListener("abort", effect.lease.abort); }
+        if (effect.invalid) forget(effect.lease);
         else effect.lease.ref = effect.ref;
       }
     }, notify: publish });
   }
   function remove(entryId, { notify = true } = {}) {
-    for (const lease of [...leases]) if (lease.entryId === entryId) {
-      lease.active = false; leases.delete(lease); lease.scope.signal.removeEventListener("abort", lease.abort);
-    }
+    for (const lease of leasesByEntry.get(entryId) ?? []) forget(lease);
     if (notify) publish();
   }
-  return Object.freeze({ facade, prepare, remove, publish, isSuppressed(entryId, ref, revision) {
-    return snapshot().some(value => value.entryId === entryId && value.ref.trackIndex === ref.trackIndex && value.ref.revision === revision);
+  return Object.freeze({ facade, prepare, remove, publish, drawingWithdrawalFailed(entryId, error) {
+    for (const lease of leasesByEntry.get(entryId) ?? []) {
+      if (!lease.application) continue;
+      lease.application.reject(error);
+      lease.application = null;
+    }
+  }, isDocumentSuppressed(entryId) {
+    // Document refs are revision-independent. Entry removal drops the whole
+    // bucket, so each layer can check its gate without resolving GPX data.
+    for (const lease of leasesByEntry.get(entryId) ?? []) {
+      if (lease.ref.kind === "document" && lease.provider.owner.alive) return true;
+    }
+    return false;
+  }, isTrackSuppressed(entryId, trackIndex, revision) {
+    for (const lease of leasesByEntry.get(entryId) ?? []) {
+      if (lease.ref.kind === "track" && lease.ref.trackIndex === trackIndex && lease.ref.revision === revision && target(lease)) return true;
+    }
+    return false;
   } });
 }

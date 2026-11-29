@@ -101,7 +101,7 @@ await app.unuse("x-distance-markers");
 
 | ID | 必須依存先 | 動作 |
 | --- | --- | --- |
-| `x-track-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | 独立したGPXトラックの下書きを編集し、新しいエントリーとして保存 |
+| `x-track-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | 独立した GPX の下書きを描画し、トラックの点を編集して新規エントリーとして保存 |
 | `x-gpx-export` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | 選んだGPXエントリーを`.gpx`ファイルでダウンロード |
 | `x-route-search` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Phloemで検索し、Start／Via／Goalウェイポイント付きのトラックとして取り込む |
 | `x-milestone` | `tilia-gpx-domain` | 非推奨。後継は `x-distance-markers` |
@@ -283,7 +283,9 @@ GPXビューアに`x-track-editor`または`x-gpx-export`、あるいは両方�
 
 **Track Editor** では、任意の GPX エントリーから **Start Edit** で独立した下書きを開けます。開始前に GPX 文書やその地理オブジェクトを通常選択すると、編集元の候補に反映されます。**Create new GPX** は、登録済み GPX がゼロ件でも空の下書きを開きます。**Save Copy** は、新規作成した下書きを `Untitled.gpx` として、既存 GPX からの下書きを元の名前に ` (edited)` を付けて新規登録します。**Cancel** は下書きを破棄し、元データに一時的な表示抑制があれば解放します。元の変更・削除や GPX レンダラーの解除後も下書きは保持されます。アプリケーションまたはエディタの破棄でセッションは終了します。
 
-初期タブは **Tracks** です。下書きトラックのセグメントをクリックすると近くの点を編集できます。**Waypoints** は暫定タブで、下書きトラックを地図に閲覧表示します。GPX の選択と開始、Save Copy、Cancel、Undo／Redo は共通です。タブを切り替えても下書きと履歴は保持され、どちらのタブでも Undo／Redo の結果が地図に反映されます。
+編集中は原本 GPX の地図表示を一時的に抑止し、原本で非表示の要素を含む下書き全体を描画します。Layers は引き続き登録済みエントリーを管理します。セッション終了後、原本の描画は最新のデータと可視性設定に従って再開します。
+
+初期タブは **Tracks** です。下書きトラックのセグメントをクリックすると近くの点を編集できます。**Waypoints** は暫定タブです。下書き全体は両方のタブで表示されます。トラックは Waypoints タブでは閲覧専用で、下書きのウェイポイントとルートは両方のタブで閲覧専用です。GPX の選択と開始、Save Copy、Cancel、Undo／Redo は共通です。タブを切り替えても下書きと履歴は保持され、どちらのタブでも Undo／Redo の結果が地図に反映されます。
 
 編集対象はトラックの点です。**Save Copy** は対応済みのメタデータ、ウェイポイント、ルート、トラックをすべて保存します。非表示の要素や、モデルが保持できる空のトラック・セグメント・ルートも含みます。
 

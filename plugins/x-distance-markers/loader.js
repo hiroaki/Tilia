@@ -36,7 +36,7 @@ export default Object.freeze({
       const view = gpx.get(entryId), preferences = view.snapshot.preferences;
       if (ref.revision !== view.revision || !view.entry.visible || !preferences.tracksVisible || preferences.trackVisibility[ref.trackIndex] === false
           || context.rendering.getSuppressionSnapshot().some(s => s.entryId === entryId && s.domain === gpxDomainKey
-            && s.ref.revision === view.revision && s.ref.trackIndex === ref.trackIndex)) return null;
+            && (s.ref.kind === "document" || (s.ref.revision === view.revision && s.ref.trackIndex === ref.trackIndex)))) return null;
       return { entryId, ref, trackIndex: ref.trackIndex, view };
     }
     function current(record, ref) {

@@ -148,6 +148,13 @@ test("uses normal GPX selection as the source and keeps the active draft when se
     await start.click();
     await expect(source).toBeDisabled();
     await expect(save).toBeEnabled();
+    expect(await page.evaluate(() => {
+      let count = 0;
+      window.phase4j.map.eachLayer(layer => {
+        if (layer.options.pane?.includes("editor-draft") && (layer.getLatLng || layer.getLatLngs)) count++;
+      });
+      return count;
+    })).toBe([2, 1, 1, 4, 0, 0][index]);
     if (index < cases.length - 1) await cancel.click();
   }
 
@@ -196,7 +203,8 @@ test("Save Copy exports and reimports the full GPX document", async ({ page }) =
   const save = page.getByRole("button", { name: "Save Copy", exact: true });
   await editor.click();
   await page.getByRole("button", { name: "Start Edit", exact: true }).click();
-  await expect(page.locator(".tilia-track-editor-draft")).toHaveCount(1);
+  await expect(page.locator(".tilia-track-editor-draft")).toHaveCount(2);
+  await expect(page.locator(".tilia-track-editor-single-point")).toHaveCount(1);
   await editor.click();
   await expect(save).toHaveCount(0);
   await editor.click();

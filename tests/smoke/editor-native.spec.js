@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { instrumentPointerListeners, pointerBaseline } from "../helpers/pointer-listeners.js";
 const vertex = '.leaflet-partially-editable-polyline-point';
 const midpoint = '.leaflet-partially-editable-polyline-new-point';
 async function point(page, lat, lon) {
@@ -701,6 +702,442 @@ for (const canvas of [false, true]) {
       await expect.poll(center).toBeGreaterThan(beforePan);
     } finally {
       await page.evaluate(() => window.editorHarness.destroy());
+    }
+  });
+}
+
+for (const canvas of [false, true]) {
+  test(`mixed draft drawing stays independent from the source and renderer (${canvas ? "Canvas" : "SVG"})`, async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(`/tests/fixtures/editor.html?renderer=${canvas ? "canvas" : "svg"}`);
+    await page.waitForFunction(() => !!window.editorHarness);
+    const ids = await page.evaluate(async () => {
+      const { app, map } = window.editorHarness;
+      const p = (lat, lon) => ({ lat, lon });
+      const source = await app.domains.gpx.create({
+        data: {
+          name: "Mixed.gpx",
+          tracks: [
+            { segments: [
+              { points: [p(35.68, 139.758), p(35.68, 139.762)] },
+              { points: [p(35.678, 139.758)] },
+              { points: [] },
+              { points: [p(35.676, 139.758), p(35.676, 139.762)] },
+            ] },
+            { segments: [] },
+          ],
+          routes: [
+            { points: [p(35.684, 139.758), p(35.684, 139.762)] },
+            { points: [p(35.685, 139.758)] },
+            { points: [] },
+          ],
+          waypoints: [{ ...p(35.682, 139.758), name: "Source waypoint" }],
+        },
+        preferences: { routesVisible: false, trackVisibility: { 0: false } },
+      });
+      const other = await app.domains.gpx.create({ name: "Other.gpx", waypoints: [{ ...p(35.68, 139.752), name: "Other waypoint" }] });
+      map.setView([35.68, 139.76], 16, { animate: false });
+      return { source: source.id, other: other.id };
+    });
+    const select = id => page.evaluate(id => {
+      const { app } = window.editorHarness;
+      return app.selection.request(app.domains.gpx.selection.createCandidate(id, { kind: "waypoint", waypointIndex: 0 }));
+    }, id);
+    const inspect = () => page.evaluate(() => {
+      const { app, map } = window.editorHarness;
+      const result = { tracks: [], singletons: 0, routes: [], routePoints: [], waypoints: 0, interactivePassiveLayers: 0, originals: [], leases: app.rendering.getSuppressionSnapshot().map(lease => ({ entryId: lease.entryId, ref: lease.ref })) };
+      map.eachLayer(layer => {
+        if (!layer.getLatLngs && !layer.getLatLng) return;
+        const options = layer.options;
+        if (options.pane?.includes("editor-draft")) {
+          if (options.className === "tilia-track-editor-draft") result.tracks.push(layer.getLatLngs().length);
+          else if (options.className === "tilia-track-editor-single-point") result.singletons++;
+          else {
+            if (options.interactive !== false || (layer.getIcon && options.keyboard !== false)) result.interactivePassiveLayers++;
+            if (options.className === "tilia-track-editor-draft-route") result.routes.push([layer.getLatLngs().length, options.dashArray]);
+            else if (options.icon?.options.className === "tilia-route-point-marker") result.routePoints.push(options.icon.options.html);
+            else if (layer.getIcon) result.waypoints++;
+          }
+        } else if (layer.options.title) result.originals.push(layer.options.title);
+      });
+      return result;
+    });
+
+    await select(ids.source);
+    await expect(page.locator(".leaflet-popup")).toContainText("Source waypoint");
+    await expect(page.locator(".tilia-selection-crosshair")).toHaveCount(1);
+    const editor = page.getByRole("button", { name: "Track editor", exact: true });
+    const save = page.getByRole("button", { name: "Save Copy", exact: true });
+    await editor.click();
+    await page.getByRole("button", { name: "Start Edit", exact: true }).click();
+    await expect(save).toBeEnabled();
+    await expect(page.locator(".leaflet-popup, .tilia-selection-crosshair")).toHaveCount(0);
+    expect(await page.evaluate(() => window.editorHarness.app.selection.getCurrent().ref.kind)).toBe("waypoint");
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.locator(".leaflet-popup")).toContainText("Source waypoint");
+    await expect(page.locator(".tilia-selection-crosshair")).toHaveCount(1);
+    await page.getByRole("button", { name: "Start Edit", exact: true }).click();
+    await expect(page.locator(".leaflet-popup, .tilia-selection-crosshair")).toHaveCount(0);
+
+    const draft = {
+      tracks: [2, 1, 2], singletons: 1, routes: [[2, "8 6"]], routePoints: ["1", "2", "1"],
+      waypoints: 1, interactivePassiveLayers: 0, originals: ["Other waypoint"],
+      leases: [{ entryId: ids.source, ref: { kind: "document" } }],
+    };
+    expect(await inspect()).toEqual(draft);
+    await click(page, 35.684, 139.758);
+    await expect(page.locator(".leaflet-popup, .tilia-selection-crosshair")).toHaveCount(0);
+    await click(page, 35.68, 139.758);
+    await expect(page.locator(vertex)).toHaveCount(2);
+    await page.getByRole("button", { name: /Edit Lat:/ }).click();
+    await page.getByRole("spinbutton", { name: "Lat value" }).fill("35.6801");
+    await page.getByRole("tab", { name: "Waypoints" }).click();
+    await expect(page.locator(vertex)).toHaveCount(0);
+    expect(await inspect()).toEqual(draft);
+    await click(page, 35.68, 139.76);
+    await expect(page.locator(vertex)).toHaveCount(0);
+
+    await select(ids.other);
+    await expect(page.locator(".leaflet-popup")).toContainText("Other waypoint");
+    const layers = page.getByRole("button", { name: "Layers", exact: true });
+    await layers.click();
+    await expect(page.getByRole("button", { name: "Mixed.gpx", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Fit Mixed.gpx", exact: true })).toBeEnabled();
+    await page.getByRole("checkbox", { name: "Mixed.gpx waypoints" }).uncheck();
+    await page.evaluate(async id => {
+      const { app } = window.editorHarness;
+      const gpx = app.domains.gpx;
+      await gpx.replaceData(id, { name: "Mixed.gpx", waypoints: [{ lat: 35.682, lon: 139.754, name: "Latest waypoint" }] },
+        { expectedRevision: gpx.get(id).revision });
+      await app.unuse("tilia-gpx-renderer");
+    }, ids.source);
+    expect(await inspect()).toEqual({ ...draft, originals: [] });
+    await page.evaluate(() => window.editorHarness.app.use("tilia-gpx-renderer"));
+    await expect.poll(inspect).toEqual(draft);
+    await editor.click();
+    await expect(page.getByRole("tabpanel", { name: "Waypoints" })).toBeVisible();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect.poll(inspect).toEqual({ ...draft, tracks: [], singletons: 0, routes: [], routePoints: [], waypoints: 0, leases: [] });
+    await layers.click();
+    await page.getByRole("checkbox", { name: "Mixed.gpx waypoints" }).check();
+    await expect.poll(async () => (await inspect()).originals.sort()).toEqual(["Latest waypoint", "Other waypoint"]);
+    expect(errors).toEqual([]);
+    await page.evaluate(() => window.editorHarness.destroy());
+  });
+}
+
+test("document suppression withdraws both distance overlays and the elevation map hover", async ({ page }) => {
+  await page.goto("/tests/fixtures/phase-4j/");
+  await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
+  await page.evaluate(async () => {
+    const { app, map } = window.phase4j;
+    const { default: distanceMarkers } = await import("/plugins/x-distance-markers/loader.js");
+    await app.use(distanceMarkers);
+    await app.use("tilia-elevation");
+    map.setMaxZoom(20);
+    map.setView([35.68, 139.761], 20, { animate: false });
+    const entry = await app.domains.gpx.create({ name: "Profile.gpx", tracks: [{ segments: [{ points: [
+      { lat: 35.68, lon: 139.76, elevation: 20 },
+      { lat: 35.68, lon: 139.761, elevation: 30 },
+      { lat: 35.68, lon: 139.762, elevation: 40 },
+    ] }] }] });
+    await app.selection.request(app.domains.gpx.selection.createCandidate(entry.id, { kind: "track", trackIndex: 0 }));
+  });
+  const milestone = page.locator(".tilia-milestone");
+  const distance = page.locator(".x-distance-marker");
+  await expect.poll(() => milestone.count()).toBeGreaterThan(0);
+  await expect.poll(() => distance.count()).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Elevation", exact: true }).click();
+  const chart = page.locator(".tilia-elevation-chart");
+  const counts = () => page.evaluate(() => {
+    let markers = 0;
+    window.phase4j.map.eachLayer(layer => { if (layer.options.radius === 7 && layer.options.color === "#0f766e") markers++; });
+    return markers;
+  });
+  await chart.focus();
+  await chart.press("ArrowRight");
+  await expect.poll(counts).toBe(1);
+  await page.evaluate(() => {
+    const { app, context } = window.phase4j;
+    const entry = app.entries.list()[0];
+    window.profileSuppression = context.rendering.suppress({ entryId: entry.id, domain: entry.domain,
+      target: { kind: "document" }, expectedRevision: app.domains.gpx.get(entry.id).revision, scope: context.scope });
+  });
+  await expect(milestone).toHaveCount(0);
+  await expect(distance).toHaveCount(0);
+  await expect.poll(counts).toBe(0);
+  await expect(chart).toBeVisible();
+  await chart.focus();
+  await chart.press("ArrowRight");
+  await expect(page.locator(".tilia-elevation-guide-marker")).toBeVisible();
+  expect(await counts()).toBe(0);
+
+  await page.evaluate(() => window.profileSuppression.dispose());
+  await expect.poll(() => milestone.count()).toBeGreaterThan(0);
+  await expect.poll(() => distance.count()).toBeGreaterThan(0);
+  await chart.focus();
+  await chart.press("ArrowLeft");
+  await expect.poll(counts).toBe(1);
+
+  await page.getByRole("button", { name: "Track editor", exact: true }).click();
+  await page.getByRole("button", { name: "Start Edit", exact: true }).click();
+  await expect(milestone).toHaveCount(0);
+  await expect(distance).toHaveCount(0);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect.poll(() => milestone.count()).toBeGreaterThan(0);
+  await expect.poll(() => distance.count()).toBeGreaterThan(0);
+});
+
+test("large hidden mixed GPX uses one lease and reuses passive layers through edits and restarts", async ({ page }, testInfo) => {
+  await instrumentPointerListeners(page);
+  await page.goto("/tests/fixtures/editor.html?renderer=canvas");
+  await page.waitForFunction(() => !!window.editorHarness);
+  await page.evaluate(async () => {
+    const { app, map } = window.editorHarness;
+    const p = (row, col) => ({ lat: 35.68 + row * 0.00005, lon: 139.752 + col * 0.00003 });
+    await app.domains.gpx.create({
+      name: "Large hidden.gpx",
+      tracks: Array.from({ length: 20 }, (_, row) =>
+        ({ segments: [{ points: Array.from({ length: 400 }, (_, col) => p(row, col)) }] })),
+      routes: Array.from({ length: 12 }, (_, row) => ({ points: Array.from({ length: 14 }, (_, col) => p(row + 40, col * 7)) })),
+      waypoints: Array.from({ length: 150 }, (_, index) => p(60 + index % 15, Math.floor(index / 15) * 12)),
+    }, { visible: false });
+    map.setView([35.68, 139.758], 15, { animate: false });
+    const geometry = layer => layer.options.pane?.includes("editor-draft") && (layer.getLatLng || layer.getLatLngs);
+    const track = layer => layer.options.className === "tilia-track-editor-draft";
+    const isPassive = layer => geometry(layer) && !track(layer);
+    const draftLayers = () => {
+      const layers = [];
+      map.eachLayer(layer => { if (geometry(layer)) layers.push(layer); });
+      return layers;
+    };
+    window.largeDraft = {
+      passiveAdds: 0,
+      times: [],
+      snapshot: () => ({
+        tracks: draftLayers().filter(track).length,
+        passive: draftLayers().filter(isPassive).length,
+        leases: app.rendering.getSuppressionSnapshot().length,
+      }),
+      edit() {
+        const line = draftLayers().find(track);
+        line.fire("click", { latlng: line.getLatLngs()[0] });
+        line.fire("pointchange", { index: 0, latlng: { lat: 35.681, lng: 139.752 } });
+      },
+    };
+    map.on("layeradd", ({ layer }) => {
+      if (isPassive(layer)) window.largeDraft.passiveAdds++;
+    });
+  });
+  const snapshot = () => page.evaluate(() => window.largeDraft.snapshot());
+  await page.getByRole("button", { name: "Track editor", exact: true }).click();
+  const start = page.getByRole("button", { name: "Start Edit", exact: true });
+  const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+  const baseline = await pointerBaseline(page);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const timing = await start.evaluate(async button => {
+      const begin = performance.now();
+      button.click();
+      await Promise.resolve();
+      return performance.now() - begin;
+    });
+    await expect.poll(snapshot).toEqual({ tracks: 20, passive: 330, leases: 1 });
+    await page.evaluate(() => window.largeDraft.edit());
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    expect(await page.evaluate(() => window.largeDraft.passiveAdds)).toBe(330 * (attempt + 1));
+    await cancel.click();
+    await expect.poll(snapshot).toEqual({ tracks: 0, passive: 0, leases: 0 });
+    expect(await page.evaluate(() => window.nativePointerCount())).toBe(baseline);
+    await page.evaluate(timing => window.largeDraft.times.push(timing), timing);
+  }
+  const times = await page.evaluate(() => window.largeDraft.times);
+  await testInfo.attach("draft-start-ms", { body: JSON.stringify(times), contentType: "application/json" });
+});
+
+for (const canvas of [false, true]) {
+  for (const fault of ["none", "reentrant lease release", "transient withdrawal failure"]) {
+    test(`editor unuse withdraws draft before restoring source (${canvas ? "Canvas" : "SVG"}, ${fault})`, async ({ page }) => {
+      await setup(page, canvas, [{ segments: [{ points: [p(35.68, 139.758), p(35.68, 139.762)] }] }], {
+        waypoints: [{ ...p(35.681, 139.76), name: "Original waypoint" }],
+      });
+      await expect(page.getByRole("button", { name: "Save Copy", exact: true })).toBeEnabled();
+      const result = await page.evaluate(async fault => {
+        const { app, map } = window.editorHarness;
+        const draftLayers = () => {
+          const layers = [];
+          map.eachLayer(layer => {
+            if (layer.options.pane?.includes("editor-draft") && (layer.getLatLng || layer.getLatLngs)) layers.push(layer);
+          });
+          return layers;
+        };
+        const before = draftLayers();
+        const marker = before.find(layer => !layer.getLatLngs);
+        const editorPanes = [...map.getContainer().querySelectorAll(".leaflet-pane")]
+          .filter(pane => pane.className.includes("editor-draft") || pane.className.includes("editor-handles"));
+        let triggered = false;
+        let lease;
+        const onRemove = ({ layer }) => {
+          if (layer !== marker) return;
+          triggered = true;
+          void lease.dispose();
+        };
+        if (fault === "reentrant lease release") {
+          await app.use({ id: "x-other-suppression", setup(context) {
+            const entry = context.entries.list()[0];
+            lease = context.rendering.suppress({ entryId: entry.id, domain: entry.domain,
+              target: { kind: "track", trackIndex: 0 }, expectedRevision: 1, scope: context.scope });
+          } });
+          map.on("layerremove", onRemove);
+        } else if (fault === "transient withdrawal failure") {
+          const remove = marker.remove;
+          marker.remove = function () {
+            marker.remove = remove;
+            triggered = true;
+            throw new Error("injected transient draft withdrawal failure");
+          };
+        }
+        const during = [];
+        const onAdd = ({ layer }) => {
+          const band = map.getPane(layer.options.pane)?.dataset.tiliaMapBand;
+          if (["geometry", "markers"].includes(band) && (layer.getLatLng || layer.getLatLngs)) during.push(draftLayers().length);
+        };
+        map.on("layeradd", onAdd);
+        await app.unuse("x-track-editor");
+        map.off("layeradd", onAdd);
+        map.off("layerremove", onRemove);
+        return {
+          before: before.length, during, after: draftLayers().length,
+          leases: app.rendering.getSuppressionSnapshot().length,
+          remainingPanes: editorPanes.filter(pane => pane.isConnected).length,
+          triggered,
+        };
+      }, fault);
+      expect(result).toEqual({
+        before: 2, during: [0, 0], after: 0, leases: 0, remainingPanes: 0, triggered: fault !== "none",
+      });
+    });
+  }
+}
+
+for (const canvas of [false, true]) {
+  test(`presentation abort retry withdraws the source before draft publication (${canvas ? "Canvas" : "SVG"})`, async ({ page }) => {
+    await page.goto(`/tests/fixtures/editor.html?renderer=${canvas ? "canvas" : "svg"}`);
+    await page.waitForFunction(() => !!window.editorHarness);
+    await page.evaluate(async () => {
+      const { app, map } = window.editorHarness;
+      const { createGpxRenderer } = await import("/src/gpx/renderer.js");
+      const { gpxDomainKey } = await import("/src/domains/keys.js");
+      await app.unuse("tilia-gpx-renderer");
+      let observer;
+      let builds = 0;
+      const renderer = createGpxRenderer();
+      const probe = window.withdrawalProbe = { overlaps: [], additions: 0 };
+      await app.use({ id: "x-withdrawal-probe", setup(context) {
+        observer = context;
+        context.renderers.register(gpxDomainKey, { build(input) {
+          const descriptor = renderer.build(input);
+          if (++builds === 1) return descriptor;
+          return new Promise(resolve => { probe.finishBuild = () => resolve(descriptor); });
+        } });
+      } });
+      const { id } = await app.domains.gpx.create({
+        name: "Source.gpx", waypoints: [{ name: "Original waypoint", lat: 35.68, lon: 139.76 }],
+      });
+      probe.arm = () => {
+        const handle = observer.presentation.resolve(id, { kind: "document" });
+        if (!handle?.anchor) return false;
+        probe.original = null;
+        map.eachLayer(layer => { if (layer.options.title === "Original waypoint") probe.original = layer; });
+        handle.signal.addEventListener("abort", () => { probe.retry = app.rendering.retry(id); }, { once: true });
+        map.on("layeradd", ({ layer }) => {
+          if (!layer.options.pane?.includes("editor-draft") || !layer.getLatLng) return;
+          probe.additions++;
+          probe.overlaps.push(map.hasLayer(probe.original));
+        });
+        return !!probe.original;
+      };
+      probe.read = () => {
+        const status = app.rendering.getStatus(id);
+        let currentWaypoint;
+        map.eachLayer(layer => { if (layer.options.title === "Original waypoint") currentWaypoint = layer; });
+        return {
+          overlaps: probe.overlaps, additions: probe.additions, held: !!probe.finishBuild,
+          pendingPreserved: !!probe.retry && status.pendingToken === probe.retry.pendingToken,
+          retryPublished: !!probe.retry && status.currentToken === probe.retry.pendingToken,
+          oldMounted: map.hasLayer(probe.original), latestMounted: !!currentWaypoint && currentWaypoint !== probe.original,
+        };
+      };
+    });
+    await expect.poll(() => page.evaluate(() => window.withdrawalProbe.arm())).toBe(true);
+    await page.getByRole("button", { name: "Track editor", exact: true }).click();
+    await page.getByRole("button", { name: "Start Edit", exact: true }).click();
+    const read = () => page.evaluate(() => window.withdrawalProbe.read());
+    await expect.poll(read).toMatchObject({ held: true, pendingPreserved: true, additions: 1, overlaps: [false], oldMounted: false });
+    await page.evaluate(() => window.withdrawalProbe.finishBuild());
+    await expect.poll(read).toMatchObject({ retryPublished: true, latestMounted: false });
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect.poll(read).toMatchObject({ retryPublished: true, latestMounted: true, overlaps: [false] });
+  });
+}
+
+for (const failWithdrawal of [false, true]) {
+  test(`same-turn editor start and application shutdown (${failWithdrawal ? "withdrawal error" : "normal"})`, async ({ page }) => {
+    await page.goto("/tests/fixtures/editor.html");
+    await page.waitForFunction(() => !!window.editorHarness);
+    await page.evaluate(async () => {
+      const { app } = window.editorHarness;
+      await app.unuse("x-track-editor");
+      const leases = window.shutdownProbeLeases = [];
+      await app.use({ id: "x-shutdown-probe", setup(context) {
+        context.rendering.subscribeSuppression(records => leases.push(records.length));
+      } });
+      await app.use("x-track-editor");
+      await app.domains.gpx.create({
+        name: "Shutdown source.gpx", waypoints: [{ name: "Original waypoint", lat: 35.68, lon: 139.76 }],
+      });
+    });
+    await expect(page.locator('img[title="Original waypoint"]')).toHaveCount(1);
+    await page.getByRole("button", { name: "Track editor", exact: true }).click();
+    const result = await page.getByRole("button", { name: "Start Edit", exact: true }).evaluate(async (button, failWithdrawal) => {
+      const { app, map } = window.editorHarness;
+      if (failWithdrawal) {
+        map.eachLayer(layer => {
+          if (layer.options.title !== "Original waypoint") return;
+          const remove = layer.remove;
+          layer.remove = function () {
+            layer.remove = remove;
+            throw new Error("injected source withdrawal failure");
+          };
+        });
+      }
+      let draftAdds = 0;
+      const isDraft = layer => layer.options.pane?.includes("editor-draft") && (layer.getLatLng || layer.getLatLngs);
+      map.on("layeradd", ({ layer }) => { if (isDraft(layer)) draftAdds++; });
+      button.click();
+      const panes = [...map.getContainer().querySelectorAll(".leaflet-pane")]
+        .filter(pane => pane.className.includes("editor-draft") || pane.className.includes("editor-handles"));
+      let failure = null;
+      try {
+        await app.destroy();
+      } catch (error) {
+        failure = {
+          code: error.code,
+          diagnostics: error.details?.failures.map(({ cause }) => cause.code ?? cause.message),
+        };
+      }
+      let remainingDrafts = 0;
+      map.eachLayer(layer => { if (isDraft(layer)) remainingDrafts++; });
+      return {
+        failure, draftAdds, remainingDrafts, leases: window.shutdownProbeLeases,
+        openedPanes: panes.length, remainingPanes: panes.filter(pane => pane.isConnected).length,
+      };
+    }, failWithdrawal);
+    expect(result).toMatchObject({ draftAdds: 0, remainingDrafts: 0, leases: [0, 1, 0], openedPanes: 2, remainingPanes: 0 });
+    if (failWithdrawal) {
+      expect(result.failure).toEqual({ code: "APP_CLEANUP_FAILED", diagnostics: ["injected source withdrawal failure"] });
+    } else {
+      expect(result.failure).toBeNull();
     }
   });
 }

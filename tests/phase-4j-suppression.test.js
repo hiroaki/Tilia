@@ -3,9 +3,11 @@ vi.mock("leaflet", () => import("./helpers/leaflet-ui.js"));
 import { uiFixture, settle } from "./helpers/production-ui.js";
 import { gpxDomainKey } from "../src/domains/keys.js";
 import { Layer } from "./helpers/leaflet-ui.js";
+import { createGpxRenderer } from "../src/gpx/renderer.js";
 let f;
 afterEach(async () => { vi.restoreAllMocks(); await f?.close(); f = null; });
 const data = { name: "source", tracks: [{ segments: [{ points: [{ lat:0,lon:0 },{lat:1,lon:1}] }] }, { segments: [{ points: [{lat:2,lon:2},{lat:3,lon:3}] }] }] };
+const mixed = { ...data, routes: [{ points: [{ lat: 4, lon: 4 }, { lat: 5, lon: 5 }] }], waypoints: [{ lat: 6, lon: 6 }] };
 async function setup(renderer = false) {
   f = await uiFixture(["tilia-gpx-domain", ...(renderer ? ["tilia-gpx-renderer"] : [])]);
   const entry = await f.app.domains.gpx.create(data); await settle();
@@ -14,6 +16,8 @@ async function setup(renderer = false) {
 const suppress = (entry, scope, trackIndex = 0, expectedRevision = f.app.domains.gpx.get(entry.id).revision) => f.context.rendering.suppress({
   entryId:entry.id,domain:gpxDomainKey,target:{kind:"track",trackIndex},expectedRevision,scope });
 const snapshot = () => f.context.rendering.getSuppressionSnapshot();
+const suppressDocument = (entry, scope = f.context.scope.child(), expectedRevision = f.app.domains.gpx.get(entry.id).revision) =>
+  f.context.rendering.suppress({ entryId: entry.id, domain: gpxDomainKey, target: { kind: "document" }, scope, expectedRevision });
 describe("approved 4J-A temporary presentation suppression contract", () => {
   it("reads without renderer and emits only first/final overlap transitions, with frozen canonical refs", async () => {
     const entry = await setup(), events = [], a = f.context.scope.child(), b = f.context.scope.child();
@@ -142,4 +146,245 @@ describe("approved 4J-A temporary presentation suppression contract", () => {
     expect(f.app.domains.gpx.get(entry.id).snapshot.preferences.tracksVisible).toBe(false);
   });
 
+});
+
+const drawings = () => [...f.map.layers].filter(layer => Array.isArray(layer.point) || Number.isFinite(layer.point?.lat));
+
+describe("GPX document suppression", () => {
+  it("confirms withdrawal of renderer-managed drawing while leaving independent overlays mounted", async () => {
+    const entry = await setup(true);
+    const overlay = new Layer([4, 5]);
+    f.context.map.attachLayer(overlay);
+    const lease = suppressDocument(entry);
+    await expect(lease.applied).resolves.toBeUndefined();
+    expect(drawings()).toEqual([overlay]);
+    await lease.dispose();
+    expect(drawings()).toHaveLength(3);
+  });
+
+  it("rejects application on a transient withdrawal error even when the lease remains active", async () => {
+    const entry = await setup(true);
+    const failure = new Error("transient drawing withdrawal failure");
+    vi.spyOn(drawings()[0], "remove").mockImplementationOnce(() => { throw failure; });
+    const lease = suppressDocument(entry);
+    await expect(lease.applied).rejects.toBe(failure);
+    expect(snapshot()).toMatchObject([{ entryId: entry.id, ref: { kind: "document" } }]);
+    await lease.dispose();
+    await vi.waitFor(() => expect(drawings()).toHaveLength(2));
+  });
+
+  it.each(["lease disposal", "Scope closure", "entry removal"])("rejects unfinished application on %s", async cause => {
+    const entry = await setup(true);
+    const owner = f.context.scope.child();
+    const removal = cause === "entry removal" ? f.app.entries.remove(entry.id) : null;
+    const lease = suppressDocument(entry, owner);
+    const ending = removal ?? (cause === "Scope closure" ? owner.dispose() : lease.dispose());
+    await expect(lease.applied).rejects.toMatchObject({ code: "RENDERING_STALE" });
+    await ending;
+    expect(snapshot()).toEqual([]);
+  });
+
+  it("composes with overlapping document and track leases and gates all presentation refs", async () => {
+    f = await uiFixture(["tilia-gpx-renderer"]);
+    const entry = await f.app.domains.gpx.create(mixed);
+    const other = await f.app.domains.gpx.create({ waypoints: [{ lat: 9, lon: 9 }] });
+    await settle();
+    const refs = [
+      { kind: "document" },
+      { kind: "track", trackIndex: 0, revision: 1 },
+      { kind: "segment", trackIndex: 0, segmentIndex: 0, revision: 1 },
+      { kind: "track-point", trackIndex: 0, segmentIndex: 0, pointIndex: 0, revision: 1 },
+      { kind: "route", routeIndex: 0, revision: 1 },
+      { kind: "route-point", routeIndex: 0, pointIndex: 0, revision: 1 },
+      { kind: "waypoint", waypointIndex: 0, revision: 1 },
+    ];
+    const resolve = (ref, id = entry.id) => f.context.presentation.resolve(id, ref);
+    const handles = refs.map(ref => resolve(ref));
+    expect(handles.every(handle => handle?.isCurrent() && handle.anchor && handle.bounds)).toBe(true);
+    const otherHandle = resolve(refs.at(-1), other.id);
+    const selection = await f.app.selection.request(f.app.domains.gpx.selection.createCandidate(entry.id, { kind: "waypoint", waypointIndex: 0 }));
+    expect(drawings().length).toBe(7);
+
+    expect(() => suppressDocument(entry, f.context.scope.child(), 2)).toThrow(/current semantic revision/);
+    const track = suppress(entry, f.context.scope.child());
+    const document = suppressDocument(entry);
+    const overlap = f.context.scope.child();
+    const overlappingLease = suppressDocument(entry, overlap);
+    expect(snapshot()).toMatchObject([
+      { entryId: entry.id, ref: { kind: "track", trackIndex: 0, revision: 1 } },
+      { entryId: entry.id, ref: { kind: "document" } },
+    ]);
+    expect(handles.every(handle => handle.signal.aborted)).toBe(true);
+    expect(refs.map(ref => resolve(ref))).toEqual(refs.map(() => null));
+    expect(f.app.selection.getCurrent()).toBe(selection);
+    expect(otherHandle.isCurrent()).toBe(true);
+    expect(drawings().length).toBe(1);
+    await document.dispose();
+    expect(drawings().length).toBe(1);
+    await overlap.dispose();
+    expect(drawings().length).toBe(6);
+    expect(resolve(refs[1])).toBeNull();
+    expect(resolve(refs.at(-1)).anchor).toEqual({ lat: 6, lng: 6 });
+    await overlappingLease.dispose();
+    await track.dispose();
+    expect(drawings().length).toBe(7);
+  });
+
+  it("retains document suppression across visibility, revision, replacement and renderer changes", async () => {
+    f = await uiFixture(["tilia-gpx-renderer"]);
+    const gpx = f.app.domains.gpx, entry = await gpx.create(mixed);
+    const document = suppressDocument(entry), track = suppress(entry, f.context.scope.child());
+    await f.app.entries.setVisible(entry.id, false);
+    await gpx.setStylePreset(entry.id, "indigo", { expectedRevision: gpx.get(entry.id).revision });
+    const replacement = { ...mixed, waypoints: [{ lat: 12, lon: 13 }] };
+    await gpx.replaceData(entry.id, replacement, { expectedRevision: gpx.get(entry.id).revision });
+    await gpx.setCategoryVisibility(entry.id, { category: "routes", visible: false }, { expectedRevision: gpx.get(entry.id).revision });
+    await f.app.entries.setVisible(entry.id, true);
+    expect(snapshot()).toMatchObject([{ entryId: entry.id, ref: { kind: "document" } }]);
+    await track.dispose();
+    await f.app.unuse("tilia-gpx-renderer");
+    await f.app.use("tilia-gpx-renderer");
+    await settle();
+    expect(drawings().length).toBe(0);
+    await document.dispose();
+    expect(drawings().length).toBe(3);
+    expect([...f.map.layers].some(layer => layer.point?.lat === 12)).toBe(true);
+
+    const scope = f.context.scope.child();
+    const removed = suppressDocument(entry, scope);
+    await f.app.entries.remove(entry.id);
+    expect(scope.alive).toBe(true);
+    expect(snapshot()).toEqual([]);
+    await removed.dispose();
+    expect(drawings().length).toBe(0);
+  });
+
+  it("retires suppressed stale fallback and uses the latest lease when a pending generation publishes", async () => {
+    const entry = await setup();
+    const renderer = createGpxRenderer();
+    let resume;
+    const published = [];
+    await f.app.use({ id: "x-delayed-gpx-renderer", setup(context) {
+      context.renderers.register(gpxDomainKey, { build(input) {
+        if (input.semanticRevision === 1) return renderer.build(input);
+        return new Promise(resolve => {
+          resume = () => { published.push(input.semanticRevision); resolve(renderer.build(input)); };
+        });
+      } });
+    } });
+    await settle();
+    expect(drawings().length).toBe(2);
+    const gpx = f.app.domains.gpx;
+    await gpx.replaceData(entry.id, mixed, { expectedRevision: 1 });
+    await settle();
+    expect(f.app.rendering.getStatus(entry.id)).toMatchObject({ fallbackRevision: 1, fallbackDisplayed: true });
+    const lease = suppressDocument(entry);
+    expect(drawings().length).toBe(0);
+    await lease.dispose();
+    expect(drawings().length).toBe(0);
+    const latest = suppressDocument(entry);
+    resume();
+    await settle();
+    expect(published).toEqual([2]);
+    expect(f.app.rendering.getStatus(entry.id)).toMatchObject({ state: "active", currentRevision: 2, fallbackRevision: null });
+    expect(drawings().length).toBe(0);
+    await latest.dispose();
+    expect(drawings().length).toBe(6);
+  });
+
+  it("reconciles document acquisition during attachment and release during withdrawal", async () => {
+    f = await uiFixture(["tilia-gpx-domain"]);
+    const entry = await f.app.domains.gpx.create(mixed);
+    let lease, added = 0;
+    const add = Layer.prototype.addTo;
+    vi.spyOn(Layer.prototype, "addTo").mockImplementation(function(map) {
+      const result = add.call(this, map);
+      if (++added === 4) lease = suppressDocument(entry);
+      return result;
+    });
+    await f.app.use("tilia-gpx-renderer");
+    await settle();
+    expect(added).toBe(4);
+    expect(drawings().length).toBe(0);
+    await lease.dispose();
+    expect(drawings().length).toBe(6);
+
+    let withdrawn;
+    let removeCount = 0;
+    const remove = Layer.prototype.remove;
+    vi.spyOn(Layer.prototype, "remove").mockImplementation(function() {
+      const result = remove.call(this);
+      if (++removeCount === 2) void withdrawn.dispose();
+      return result;
+    });
+    // Acquire during suppression delivery so the lease handle is available to
+    // the layer callback when the queued withdrawal begins.
+    const subscription = f.context.rendering.subscribeSuppression(() => {
+      withdrawn ??= suppressDocument(entry);
+    });
+    subscription.unsubscribe();
+    expect(removeCount).toBe(2);
+    expect(snapshot()).toEqual([]);
+    expect(drawings().length).toBe(6);
+    await withdrawn.dispose();
+    expect(drawings().length).toBe(6);
+  });
+
+  it("holds document suppression until child cleanup completes, including during other lease releases", async () => {
+    const entry = await setup(true);
+    const owner = f.context.scope.child();
+    const track = suppress(entry, f.context.scope.child());
+    suppressDocument(entry, owner);
+    let finishCleanup;
+    owner.child().defer(() => new Promise(resolve => { finishCleanup = resolve; }));
+    const closing = owner.dispose();
+    await settle();
+    try {
+      expect(finishCleanup).toEqual(expect.any(Function));
+      await track.dispose();
+      expect(snapshot()).toMatchObject([{ entryId: entry.id, ref: { kind: "document" } }]);
+      expect(drawings()).toEqual([]);
+    } finally {
+      finishCleanup?.();
+      await closing;
+    }
+    expect(snapshot()).toEqual([]);
+    expect(drawings()).toHaveLength(2);
+  });
+});
+
+it("keeps a reentrant renderer retry when the old suppressed fallback throws on withdrawal", async () => {
+  f = await uiFixture(["tilia-gpx-renderer"]);
+  const entry = await f.app.domains.gpx.create(mixed);
+  await settle();
+  const old = drawings().find(layer => layer.point?.lat === 6);
+  const revision = () => f.app.domains.gpx.get(entry.id).revision;
+  let lease, fallback, retry;
+  const scope = f.context.scope.child();
+  const remove = vi.spyOn(old, "remove").mockImplementationOnce(() => {
+    retry = f.app.rendering.retry(entry.id);
+    throw new Error("old waypoint withdrawal failed");
+  });
+  const subscription = f.context.entries.subscribe(event => {
+    if (event.type !== "domain-changed") return;
+    fallback = f.app.rendering.getStatus(entry.id).fallbackRevision;
+    lease = suppressDocument(entry, scope);
+  }, { emitCurrent: false });
+  try {
+    await f.app.domains.gpx.replaceData(entry.id, { ...mixed, waypoints: [{ lat: 12, lon: 13 }] }, { expectedRevision: revision() });
+    await settle();
+    expect(fallback).toBe(1);
+    expect(retry).toMatchObject({ pendingRevision: 2 });
+    expect(remove).toHaveBeenCalled();
+    expect(drawings()).toEqual([]);
+    expect(snapshot()).toMatchObject([{ entryId: entry.id, ref: { kind: "document" } }]);
+    expect(f.app.rendering.getStatus(entry.id)).toMatchObject({ state: "active", currentToken: retry.pendingToken, currentRevision: 2, cleanupResidualCount: 0 });
+    await lease.dispose();
+    expect(drawings().filter(layer => layer.point?.lat === 12)).toHaveLength(1);
+    expect(f.app.rendering.getStatus(entry.id).state).toBe("active");
+  } finally {
+    subscription.unsubscribe();
+    remove.mockRestore();
+    await scope.dispose();
+  }
 });

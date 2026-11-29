@@ -193,6 +193,8 @@ Selection and map presentation have different lifetimes:
 
 Visibility also has separate layers: whole-entry visibility, domain child/category preferences, current renderer availability, and temporary presentation suppression. Editor suppression composes with existing visibility rather than overwriting the user's settings. Releasing it follows the current preferences.
 
+A GPX document suppression lease gates all map layers and presentation for its entry. The rendering coordinator applies the gate to current and pending generations and withdraws stale fallback drawings so they cannot reappear after release. A track suppression lease still gates the corresponding visibility group within the entry.
+
 ## UI, overlays, and session state
 
 UI hosts own placement, layout, ordering, outer containers, and mount lifetimes. Contributors own behavior and resources within their assigned subtrees. Narrow contributions provide toolbar items, domain layer rows, and popup content. Host-defined groups, rank, and stable IDs determine ordering rather than installation timing.
