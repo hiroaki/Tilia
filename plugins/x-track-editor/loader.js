@@ -18,7 +18,6 @@ import { createWaypointLayers } from "./waypoint-layers.js";
 import { createWaypointPanel, openWaypointDialog, readWaypointCell } from "./waypoint-panel.js";
 import { initialWaypointPosition } from "./waypoint-placement.js";
 import {
-  applyWaypointOperation,
   createWaypointDeleteOperation,
   createWaypointInsertOperation,
   createWaypointPatchOperation,
@@ -33,7 +32,6 @@ import {
   showInspectorInputError,
 } from "./form.js";
 import {
-  applyOperation as applyTrackOperation,
   createPointPatchOperation,
   createPointsDeleteOperation,
   createTrackDeleteOperation,
@@ -402,15 +400,13 @@ export const trackEditorPlugin = {
     async function startSession(view = null) {
       if (session) return;
       const source = view ? view.snapshot.data : normalizeGpxDocument({ name: "Untitled.gpx" });
+      const advisoryLimits = gpx.getAdvisoryLimits();
       const scope = context.scope.child({ label: "editor-session" });
       const initialized = createEditorSession({
         scope,
         source,
         copyName: view ? undefined : source.name,
-        applyOperation(draft, operation, direction) {
-          const apply = operation.waypointId ? applyWaypointOperation : applyTrackOperation;
-          apply(draft, operation, direction);
-        },
+        advisoryLimits,
         createEntry: (output, options) => gpx.create(output, options),
         report,
       });
@@ -673,7 +669,8 @@ export const trackEditorPlugin = {
         return;
       }
       if (operation.waypointId) syncWaypoint(operation.waypointId);
-      else syncTrackLayers(operation.trackId, restoreHint);
+      else if (operation.trackId) syncTrackLayers(operation.trackId, restoreHint);
+      else renderPanel();
     }
 
     function commitActiveInput() {

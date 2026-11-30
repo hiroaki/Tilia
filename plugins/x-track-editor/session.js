@@ -1,5 +1,8 @@
 import { createDraftDocument, toGpxSource } from "./draft.js";
 import { createHistory } from "./history.js";
+import { applyRouteOperation, prepareRouteOperation } from "./route-operations.js";
+import { applyOperation as applyTrackOperation } from "./track-operations.js";
+import { applyWaypointOperation } from "./waypoint-operations.js";
 
 function editedName(name) {
   const suffix = " (edited)";
@@ -8,11 +11,20 @@ function editedName(name) {
     : `${name}${suffix}`;
 }
 
-export function createEditorSession({ scope, source, copyName = editedName(source.name), applyOperation, createEntry, report }) {
+export function createEditorSession({ scope, source, copyName = editedName(source.name), advisoryLimits, createEntry, report }) {
   const draft = createDraftDocument(source);
-  const apply = (operation, direction) => applyOperation(draft, operation, direction);
+  function apply(operation, direction) {
+    if (operation.routeId) return applyRouteOperation(draft, operation, direction);
+    if (operation.waypointId) return applyWaypointOperation(draft, operation, direction);
+    return applyTrackOperation(draft, operation, direction);
+  }
   const history = createHistory(apply);
   let saving = null;
+
+  function recordEdit(operation) {
+    if (!operation || saving || !scope.alive || apply(operation, "forward") === false) return false;
+    return history.record(operation);
+  }
 
   return {
     scope,
@@ -20,9 +32,13 @@ export function createEditorSession({ scope, source, copyName = editedName(sourc
     history,
     get saving() { return saving; },
     edit(operation) {
-      if (!operation || saving || !scope.alive) return false;
-      apply(operation, "forward");
-      return history.record(operation);
+      return !operation?.routeId && recordEdit(operation);
+    },
+    editRoute(command) {
+      if (saving || !scope.alive) return { applied: false, error: null };
+      const { operation, error } = prepareRouteOperation(draft, command, advisoryLimits);
+      if (!recordEdit(operation)) return { applied: false, error };
+      return { applied: true, routeId: operation.routeId, pointId: operation.pointId };
     },
     saveCopy({ onSaved, onError }) {
       if (saving) return saving;
