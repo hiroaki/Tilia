@@ -51,7 +51,7 @@ Set `editablePointRadius` to a nonnegative integer or `Infinity`. The default va
 
 Before a session starts, selecting a GPX document or one of its features on the map or in Layers selects that document as the editor source. During a session, the source list is disabled and ordinary selections leave the draft in place.
 
-**Start Edit** copies the entire supported GPX document into an independent draft. The editor temporarily suppresses the source document’s map drawing, including its selection presentation and distance markers. It draws every track segment with points, waypoint, and route from the draft, including features hidden in the source. Segments stay separate. Waypoints appear as markers, and routes use numbered points and dashed lines where they have multiple points. Draft tracks and waypoints are editable from their own tabs. Routes are read-only.
+**Start Edit** copies the entire supported GPX document into an independent draft. The editor temporarily suppresses the source document’s map drawing, including its selection presentation and distance markers. It draws every track segment with points, waypoint, and route from the draft, including features hidden in the source. Segments stay separate. Waypoints appear as markers, and routes use numbered points and dashed lines where they have multiple points. Draft tracks and waypoints are editable from their own tabs. **Routes** lets you select a draft route and its numbered points.
 
 Layers continues to manage the registered GPX entries. Changes to source visibility or data apply when its drawing is restored after the session. The draft keeps its own data and map layers through source changes, renderer changes, and panel closure.
 
@@ -65,11 +65,13 @@ A segment containing only one point is displayed as a filled circle. Clicking th
 
 ## Switching editor tabs
 
-**Tracks** is the initial tab. The map shows the full draft in both tabs. Return to Tracks and click a draft segment to select points and resume editing.
+**Tracks** is the initial tab. The map shows the full draft in all three tabs. Return to Tracks and click a draft segment to select points and resume editing.
 
 Switching tabs applies a valid pending cell edit. An invalid value keeps the current tab open and the field focused until you correct it or press **Escape**. Switching clears the local track-point selection and ends unfinished map gestures.
 
-The GPX source menu, **Start Edit**, **Create new GPX**, **Save Copy**, **Cancel**, **Undo**, and **Redo** are shared. The tabs use one draft and one history. Undo and Redo update the shape on the map from either tab and keep the active tab. Closing and reopening the panel during a session keeps the active tab.
+The GPX source menu, **Start Edit**, **Create new GPX**, **Save Copy**, **Cancel**, **Undo**, and **Redo** are shared. The tabs use one draft and one history. Undo and Redo update the shape on the map from any tab and keep the active tab. Closing and reopening the panel during a session keeps the active tab and Route selection.
+
+In **Routes**, choose a route in **Draft route**, then select one of its numbered markers on the map. A route with no points appears in the selector. Route markers accept selection while their route is selected and the Routes panel is open.
 
 ## Adding and deleting tracks
 
@@ -160,7 +162,7 @@ Buttons are enabled when the matching operation is available. Shortcuts work whi
 
 The draft preserves the fields supported by Tilia's GPX model. Arbitrary XML extensions and unsupported fields are outside that model. Export requires XML-valid text and ISO-representable timestamps. A saved or exported copy is subject to the [configured GPX input limits](../../docs/API.md#gpx-input-limits) if imported again.
 
-Saving does not modify or recreate the source. If saving fails, the draft remains available. Check the status message or browser console for details. You can resume editing in either tab or retry Save Copy. During a pending save, editing, Undo/Redo, and another save are disabled; **Cancel** remains available.
+Saving does not modify or recreate the source. If saving fails, the draft remains available. Check the status message or browser console for details. You can resume editing or retry Save Copy. During a pending save, editing, Undo/Redo, and another save are disabled; **Cancel** remains available.
 
 **Cancel** ends the session and discards the draft. It never restores an earlier version of the source or recreates a deleted source. If a save is pending, cancelling before the new entry is added prevents its creation; cancelling after it has been added does not remove it.
 

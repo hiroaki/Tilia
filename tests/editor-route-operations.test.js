@@ -320,6 +320,20 @@ describe("Route Advisory Limits", () => {
 });
 
 describe("editor session integration", () => {
+  it("notifies the presentation only after recording each applied Route edit", () => {
+    const changes = [];
+    const { draft, edit, history } = fixture({}, { limits: { maxRoutes: 1 }, session: {
+      onRouteEdit(operation) {
+        changes.push({ type: operation.type, routeId: operation.routeId, undo: history.canUndo(),
+          routes: draft.routes.length });
+      },
+    } });
+    const { routeId } = expectApplied(edit("route-insert", { position }));
+    expect(edit("route-patch", { routeId, patch: { name: "Route #1" } })).toEqual(noChange);
+    expect(edit("route-insert", { position }).error.code).toBe("advisory-limit");
+    expect(changes).toEqual([{ type: "route-insert", routeId, undo: true, routes: 1 }]);
+  });
+
   it("uses one history for Track, Waypoint and Route and invalidates redo only on a real edit", () => {
     const { session, draft, edit, history } = fixture();
     const route = expectApplied(edit("route-insert", { position }));

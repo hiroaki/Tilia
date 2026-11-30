@@ -375,7 +375,7 @@ for (const canvas of [false, true]) {
       await expect(page.locator(vertex)).toHaveCount(2);
       await expect(page.getByRole("button", { name: /Edit Lat: 35\.6802/ })).toBeVisible();
       await waypoints.click();
-      await expect(page.getByRole("tab")).toHaveCount(2);
+      await expect(page.getByRole("tab")).toHaveCount(3);
       await save.click();
       await expect.poll(() => draftPresentation(page)).toEqual([]);
       const documents = await page.evaluate(() => {
@@ -568,8 +568,10 @@ for (const backwards of [false, true]) {
     await setup(page, false, [{ segments: [{ points: [p(35.68, 139.758), p(35.68, 139.762)] }] }]);
     const tracks = page.getByRole("tab", { name: "Tracks" });
     const waypoints = page.getByRole("tab", { name: "Waypoints" });
+    const routes = page.getByRole("tab", { name: "Routes" });
     const tracksPanel = page.getByRole("tabpanel", { name: "Tracks" });
     const waypointPanel = page.getByRole("tabpanel", { name: "Waypoints" });
+    const routesPanel = page.getByRole("tabpanel", { name: "Routes" });
     const cancel = page.getByRole("button", { name: "Cancel", exact: true });
     const selected = backwards ? tracks : waypoints;
     const unselected = backwards ? waypoints : tracks;
@@ -587,12 +589,13 @@ for (const backwards of [false, true]) {
       await expect(selected).toBeFocused();
 
       await page.keyboard.press(backwards ? "End" : "Home");
-      await expect(unselected).toBeFocused();
+      const edgeTab = backwards ? routes : tracks;
+      await expect(edgeTab).toBeFocused();
       await expect(selected).toHaveAttribute("aria-selected", "true");
       await page.keyboard.press(backwards ? "Space" : "Enter");
-      await expect(unselected).toBeFocused();
-      await expect(unselected).toHaveAttribute("aria-selected", "true");
-      await expect(backwards ? waypointPanel : tracksPanel).toBeVisible();
+      await expect(edgeTab).toBeFocused();
+      await expect(edgeTab).toHaveAttribute("aria-selected", "true");
+      await expect(backwards ? routesPanel : tracksPanel).toBeVisible();
 
       if (!backwards) {
         await click(page, 35.68, 139.758);

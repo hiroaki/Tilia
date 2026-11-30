@@ -253,6 +253,15 @@
   border-radius: 4px;
 }
 
+.tilia-route-point-marker.tilia-route-point-active {
+  box-shadow: 0 0 0 1px #173d80, 0 0 0 2px #fff;
+}
+
+.tilia-route-point-marker:is(.tilia-route-point-selected, .tilia-route-point-active:focus-visible) {
+  outline: 2px solid #173d80;
+  outline-offset: 2px;
+}
+
 .tilia-waypoint-dialog {
   width: min(27rem, 90vw);
   max-height: 85dvh;

@@ -261,7 +261,7 @@ Editing temporarily suppresses the source GPX’s map presentation and draws all
 
 **Tracks** is the initial tab. Click a draft track segment to edit nearby points. In **Waypoints**, select a list row or marker, change Name, Latitude, or Longitude inline, and drag the selected marker to move it. **Edit** opens the details dialog to change all seven supported waypoint fields. **Add Waypoint** creates a marker near the map center. **Delete** removes the selected waypoint.
 
-The full draft remains visible in both tabs. Tracks and waypoints are editable from their own tabs, and routes are read-only. Save Copy and Cancel apply to the whole document. Undo and Redo share one chronological history and keep the current tab.
+The full draft remains visible in all three tabs. Tracks and waypoints are editable from their own tabs. In **Routes**, choose a draft route and select its points on the map. Save Copy and Cancel apply to the whole document. Undo and Redo share one chronological history and keep the current tab.
 
 In **Tracks**, **Add Track** creates a two-point segment near the map center. **Delete Track** removes the track selected on the map or in **Draft track**, including all its segments and points. Both actions share the point-editing Undo/Redo history. **Save Copy** includes all supported metadata, waypoints, routes, and tracks, including hidden features and model-supported empty structures. The GPX model's field coverage and the XML export rules apply. A saved or exported copy is subject to the configured GPX input limits if imported again.
 

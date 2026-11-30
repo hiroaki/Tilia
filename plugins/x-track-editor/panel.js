@@ -1,9 +1,10 @@
-import { createButton } from "../../src/map/controls.js";
+import { createButton, createSelect } from "../../src/map/controls.js";
 import { listen } from "../../src/ui/scoped-dom.js";
+import { scopeIsOperational } from "../../src/ownership/scope.js";
 
 let nextPanelId = 0;
 
-export function mountEditorPanel({ container, scope }, { common, trackHeader, waypointPanel, selectTab, hasPendingInput, report }) {
+export function mountEditorPanel({ container, scope }, { common, trackHeader, waypointPanel, routePanel, selectTab, hasPendingInput, report }) {
   const document = container.ownerDocument;
   const prefix = `tilia-track-editor-${++nextPanelId}`;
   const root = document.createElement("div");
@@ -16,6 +17,7 @@ export function mountEditorPanel({ container, scope }, { common, trackHeader, wa
   const tabs = [
     ["tracks", "Tracks"],
     ["waypoints", "Waypoints"],
+    ["routes", "Routes"],
   ].map(([id, label]) => {
     const button = createButton(label, "tilia-track-editor-tab");
     button.id = `${prefix}-${id}-tab`;
@@ -28,13 +30,14 @@ export function mountEditorPanel({ container, scope }, { common, trackHeader, wa
     tabList.appendChild(button);
     return { id, button, content };
   });
-  const [tracks, waypoints] = tabs;
+  const [tracks, waypoints, routes] = tabs;
   const trackLayout = document.createElement("div");
   const trackRows = document.createElement("div");
   trackLayout.className = "tilia-track-editor-tracks";
   trackLayout.append(trackHeader, trackRows);
   tracks.content.appendChild(trackLayout);
   waypoints.content.appendChild(waypointPanel);
+  routes.content.appendChild(routePanel);
 
   let selectedId;
   function updateTabStops(focusedElement) {
@@ -50,7 +53,7 @@ export function mountEditorPanel({ container, scope }, { common, trackHeader, wa
       if (event.button === 0 && hasPendingInput()) event.preventDefault();
     }, report);
     listen(scope, button, "click", () => {
-      if (selectTab(id)) button.focus();
+      if (selectTab(id) && scopeIsOperational(scope)) button.focus();
     }, report);
     listen(scope, button, "keydown", event => {
       let next;
@@ -80,6 +83,42 @@ export function mountEditorPanel({ container, scope }, { common, trackHeader, wa
         content.hidden = !selected;
         content.tabIndex = selected ? 0 : -1;
       }
+    },
+  };
+}
+
+export function createRoutePanel({ container, scope }, selectRoute, report) {
+  const document = container.ownerDocument;
+  const root = document.createElement("div");
+  root.className = "tilia-track-editor-tracks";
+  const message = document.createElement("p");
+  message.className = "tilia-track-editor-intro";
+  const picker = createSelect([], "tilia-track-editor-select");
+  picker.setAttribute("aria-label", "Draft route");
+  root.append(message, picker);
+  listen(scope, picker, "change", () => selectRoute(picker.value), report);
+
+  return {
+    root,
+    update({ routes, selected, editing, enabled }) {
+      message.textContent = routes.length ? "" : editing ? "This GPX has no routes." : "Start a session to select draft routes.";
+      message.hidden = routes.length > 0;
+      picker.hidden = routes.length === 0;
+      picker.disabled = !enabled;
+      const current = picker.options;
+      const labels = routes.map(({ name }, index) => {
+        const ordinal = `Route #${index + 1}`;
+        return name && name !== ordinal ? `${ordinal} — ${name}` : ordinal;
+      });
+      if (current.length !== routes.length || routes.some(({ id }, index) => current[index].value !== id || current[index].textContent !== labels[index])) {
+        picker.replaceChildren(...routes.map(({ id }, index) => {
+          const option = document.createElement("option");
+          option.value = id;
+          option.textContent = labels[index];
+          return option;
+        }));
+      }
+      if (picker.value !== (selected ?? "")) picker.value = selected ?? "";
     },
   };
 }

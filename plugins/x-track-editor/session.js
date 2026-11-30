@@ -11,7 +11,7 @@ function editedName(name) {
     : `${name}${suffix}`;
 }
 
-export function createEditorSession({ scope, source, copyName = editedName(source.name), advisoryLimits, createEntry, report }) {
+export function createEditorSession({ scope, source, copyName = editedName(source.name), advisoryLimits, createEntry, onRouteEdit, report }) {
   const draft = createDraftDocument(source);
   function apply(operation, direction) {
     if (operation.routeId) return applyRouteOperation(draft, operation, direction);
@@ -38,6 +38,7 @@ export function createEditorSession({ scope, source, copyName = editedName(sourc
       if (saving || !scope.alive) return { applied: false, error: null };
       const { operation, error } = prepareRouteOperation(draft, command, advisoryLimits);
       if (!recordEdit(operation)) return { applied: false, error };
+      onRouteEdit?.(operation);
       return { applied: true, routeId: operation.routeId, pointId: operation.pointId };
     },
     saveCopy({ onSaved, onError }) {
