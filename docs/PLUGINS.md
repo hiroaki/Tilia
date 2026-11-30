@@ -191,6 +191,8 @@ The Viewer includes `tilia-settings`. To add the panel to another application, i
 
 `tilia-gpx-input` recognizes `.gpx` names or `application/gpx+xml`; `tilia-jpeg-input` recognizes `.jpg`/`.jpeg` names or `image/jpeg`. `app.load` dispatches a file to installed handlers. A filename extension is useful when a fetched resource has a generic MIME type. These plugins do not accept a URL string as a file: fetch and wrap it as shown in the README, or use a remote input transport.
 
+Configure `advisoryLimits` and `hardLimits` on `tilia-gpx-domain` before listing `tilia-gpx-input` or another dependent plugin. The standard handler reads both settings for every file, including local selections, drops, and remote files dispatched by `app.load` or a transport. Advisory Limits supply the Route count policy. Hard Limits protect file reading and XML parsing. See the [GPX input limits API](API.md#gpx-input-limits) for defaults, units, getters, and direct parser usage.
+
 | Plugin | Option | Default | Use |
 | --- | --- | --- | --- |
 | `tilia-url-import`, `tilia-query-import` | `timeoutMs` | `15000` | Positive safe integer, at most `2147483647`, in milliseconds |
@@ -199,7 +201,7 @@ The Viewer includes `tilia-settings`. To add the panel to another application, i
 
 For query import, open a viewer page with a URL such as `?gpx=https%3A%2F%2Fexample.com%2Ftrack.gpx`, replacing the illustrative remote URL with a real resource. The plugin reads the first matching parameter and starts once input handlers are available; `app.ready` does not wait for this background import to finish.
 
-Remote transports accept only HTTP/HTTPS. Cross-origin resources require CORS permission. URL and query imports share timeout and response-size checks; these limits do not apply to your own `fetch` calls or local file input. Cancelling a batch or timing out does not remove already committed entries.
+Remote transports accept only HTTP/HTTPS. Cross-origin resources require CORS permission. URL and query imports share a 15-second default timeout and a 10 MiB default response-body limit. Those network limits are independent of the GPX handler's read and parse limits. The transport checks a declared Content-Length and counts delivered bytes from Fetch's decoded response stream. It cancels the reader on overflow. When a stream is unavailable, the transport checks the Blob size after receiving the full body. Your own `fetch` calls need their own network limits. Cancelling a batch or timing out does not remove already committed entries.
 
 The file picker's accepted formats follow installed input handlers. File and drop batches process files sequentially, so importing a matching GPX before a JPEG matters for inference.
 
@@ -261,7 +263,7 @@ Editing temporarily suppresses the source GPX’s map presentation and draws all
 
 The full draft remains visible in both tabs. Tracks and waypoints are editable from their own tabs, and routes are read-only. Save Copy and Cancel apply to the whole document. Undo and Redo share one chronological history and keep the current tab.
 
-In **Tracks**, **Add Track** creates a two-point segment near the map center. **Delete Track** removes the track selected on the map or in **Draft track**, including all its segments and points. Both actions share the point-editing Undo/Redo history. **Save Copy** includes all supported metadata, waypoints, routes, and tracks, including hidden features and model-supported empty structures. The GPX model's field coverage and the existing XML export and import rules apply.
+In **Tracks**, **Add Track** creates a two-point segment near the map center. **Delete Track** removes the track selected on the map or in **Draft track**, including all its segments and points. Both actions share the point-editing Undo/Redo history. **Save Copy** includes all supported metadata, waypoints, routes, and tracks, including hidden features and model-supported empty structures. The GPX model's field coverage and the XML export rules apply. A saved or exported copy is subject to the configured GPX input limits if imported again.
 
 The `editablePointRadius` option defaults to `100` and counts the points on either side of the clicked point. It accepts nonnegative integers and `Infinity`. See the full workflow and limitations in the plugin guide. [Track Editor guide](../plugins/x-track-editor/README.md)
 

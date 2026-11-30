@@ -210,6 +210,54 @@ Point patches use `null` to clear elevation/timestamp; supplied patch values can
 
 Route visibility is `entry.visible && preferences.routesVisible && preferences.routeVisibility[routeIndex] !== false` and applies to its line and every numbered point marker. Read individual preferences through `app.domains.gpx.get(id).snapshot.preferences.routeVisibility`; category/entry toggles leave them intact. `replaceData` retains preferences by index, discards removed indexes, and defaults new indexes to visible. `setRouteVisibility` follows the common revision-checked mutation contract above, as does `setTrackVisibility`. Public visibility mutations retain semantic selection; Layers checkbox hides conditionally clear only selections made invisible by that operation.
 
+### GPX input limits
+
+Configure limits on `tilia-gpx-domain` before any plugin that depends on it. This lets the configured provider initialize before a dependency installs it with defaults.
+
+```js
+const app = createDefaultTiliaApp("map", {
+  plugins: [
+    ["tilia-gpx-domain", {
+      advisoryLimits: { maxRoutes: null, maxRoutePointsPerRoute: 150 },
+      hardLimits: { maxFileBytes: 12 * 1024 * 1024 },
+    }],
+    "tilia-gpx-input",
+  ],
+});
+await app.ready;
+const gpx = app.domains.gpx;
+const advisory = gpx.getAdvisoryLimits();
+const hard = gpx.getHardLimits();
+```
+
+Advisory Limits are GPX-domain reference values. Each consumer decides how to apply them. Standard GPX Input uses them for Route counts.
+
+| Advisory field | Default | Unit |
+| --- | ---: | --- |
+| `maxRoutes` | 20 | Routes per GPX document |
+| `maxRoutePointsPerRoute` | 100 | Points per Route |
+
+Advisory fields accept nonnegative safe integers or `null` for an unlimited individual field. A value of `0` permits zero occurrences. Hard Limits are mandatory at the XML input boundary.
+
+| Hard field | Default | Unit |
+| --- | ---: | --- |
+| `maxFileBytes` | 10,485,760 (10 MiB) | File or Blob bytes, checked before reading |
+| `maxXmlCodeUnits` | 10,485,760 | UTF-16 code units (`String.length`) before the XML scan |
+| `maxXmlElements` | 400,000 | All XML elements, including extensions and foreign namespaces |
+| `maxXmlDepth` | 256 | XML element depth, with the root at 1 |
+| `maxXmlAttributesPerElement` | 256 | Attributes on each element, including namespace declarations |
+| `maxTotalPoints` | 100,000 | Adopted `wpt`, `rtept`, and `trkpt` combined across the document |
+
+Hard fields require positive safe integers. A trusted host can raise them to larger finite values. Defaults are operational settings. Both option objects accept partial values and use the defaults for omitted or `undefined` fields. A whole-object `null`, unknown fields, and invalid values produce a `TypeError` as the cause of the existing plugin setup error.
+
+The getters return frozen, fully resolved values accessible to the host and dependent plugins while their scopes and the provider are active. Values belong to the provider and are copied at initialization. A custom GPX provider without these settings yields the defaults. The settings live outside entry snapshots and revisions.
+
+Direct callers can import `parseGpxFile(file, options)` or `parseGpxText(xml, options)` from `src/gpx/parse.js`. Pass `routeLimits` for Advisory overrides and `hardLimits` for Hard overrides. Both default to the tables above. `enforceImportLimits: false` takes precedence over `routeLimits` and disables only the two Route count checks. `createDomParser` can supply an XML parser factory.
+
+File parsing checks cancellation, then file bytes before creating a FileReader. Text parsing checks UTF-16 length, then scans XML markup for DOCTYPE and the three XML structure limits before invoking DOMParser. After the XML and GPX root checks, it counts the adopted points before canonical conversion. Route count checks and coordinate validation run in the usual conversion path. Exceeding a Hard Limit rejects the input at the corresponding stage. The standard handler creates an entry only after parsing succeeds.
+
+These limits govern XML import. Canonical normalization, `gpx.create()`, `replaceData()`, Editor operations, Undo/Redo, Save Copy and Export can produce data outside the import limits. Remote transports have independent [network limits](PLUGINS.md#input-settings).
+
 ### Track presentation mode
 
 The GPX domain starts in `"track"` mode. To configure it, list the domain before plugins that depend on it in the application constructor. This embed uses the API directly.

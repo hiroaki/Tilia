@@ -213,11 +213,15 @@ Viewer は `tilia-settings` を導入しています。別のアプリに追加�
 
 `tilia-gpx-input`は`.gpx`の名前または`application/gpx+xml`、`tilia-jpeg-input`は`.jpg`／`.jpeg`の名前または`image/jpeg`を認識します。`app.load`はファイルを導入済みハンドラーに振り分けます。取得したリソースのMIME型が汎用的な場合は、拡張子が役立ちます。これらはURL文字列をファイルとして受け取りません。READMEのようにfetchしてFileに包むか、リモート入力プラグインを使います。
 
+`advisoryLimits` と `hardLimits` は、`tilia-gpx-input` などの依存プラグインより前に列挙した `tilia-gpx-domain` に設定します。標準 GPX Input は、ファイル選択、ドロップ、`app.load`、リモート取込から渡された各ファイルに対し、両設定を参照します。Advisory Limits はルートの件数制限に使い、Hard Limits はファイル読込と XML 解析を防御します。既定値、単位、getter、直接パーサー呼び出しについては [GPX 入力の制限](API.ja.md#gpx-入力の制限)を参照してください。
+
 | プラグイン | オプション | 標準値 | 用途 |
 | --- | --- | --- | --- |
 | `tilia-url-import`, `tilia-query-import` | `timeoutMs` | `15000` | ミリ秒。正の安全な整数で、上限は`2147483647` |
 | `tilia-url-import`, `tilia-query-import` | `maxBytes` | `10485760`（10 MiB） | 正の安全な整数。リモート応答本文の最大サイズ |
 | `tilia-query-import` | `parameterName` | `"gpx"` | ページのクエリパラメーター名。空でない文字列 |
+
+URL・クエリ取込の transport は、既定 15 秒のタイムアウトと既定 10 MiB の受信制限を GPX の読込・解析制限とは独立して適用します。Content-Length の宣言値と、Fetch が展開して渡すストリームの実測バイト数を確認し、超過時は reader を取り消します。ストリームがない場合は全文取得後に Blob のサイズを確認します。
 
 クエリ読み込みでは、たとえば`?gpx=https%3A%2F%2Fexample.com%2Ftrack.gpx`を付けてビューアを開きます。例示URLは実在するリソースに置き換えてください。最初に一致するパラメーターを読み、入力ハンドラーが使えるようになってから開始します。`app.ready`はこのバックグラウンド読み込みを待ちません。
 
@@ -293,7 +297,7 @@ GPXビューアに`x-track-editor`または`x-gpx-export`、あるいは両方�
 
 **Tracks** の **Add Track** は、地図の中心付近に 2 点のセグメントを持つトラックを作成します。**Delete Track** は、地図または **Draft track** で選んだトラックを、すべてのセグメント・点ごと削除します。追加と削除は点編集と同じ Undo／Redo 履歴を使います。**Save Copy** は対応済みのメタデータ、ウェイポイント、ルート、トラックをすべて保存します。非表示の要素や、モデルが保持できる空のトラック・セグメント・ルートも含みます。
 
-保持範囲は Tilia の GPX モデルが対応する属性です。任意の XML 拡張や未対応の属性は保持対象外です。書き出し・再読込には既存の XML 入出力の制約が適用されます。XML 読込の上限は 1 ファイルあたり 20 ルート、1 ルートあたり 100 点です。
+保持範囲は Tilia の GPX モデルが対応する属性です。任意の XML 拡張や未対応の属性は保持対象外です。書き出しには XML 出力の制約が適用されます。再取込には GPX ドメインで設定した入力制限が適用されます。
 
 `editablePointRadius` の既定値は `100` で、クリックした点の前後にある点数を指定します。非負の整数と `Infinity` に対応します。操作の詳細はプラグインガイドを参照してください。 [Track Editor ガイド（英語）](../plugins/x-track-editor/README.md)
 

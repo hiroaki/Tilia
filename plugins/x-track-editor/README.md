@@ -158,7 +158,7 @@ Buttons are enabled when the matching operation is available. Shortcuts work whi
 
 **Save Copy** includes the entire draft, including hidden features and empty tracks, segments, or routes supported by the GPX model. It preserves document metadata (name, description, and time), track and route names and descriptions, and point coordinates, elevation, time, name, description, and symbol. The new entry uses the GPX provider's default display settings.
 
-The draft preserves the fields supported by Tilia's GPX model. Arbitrary XML extensions and unsupported fields are outside that model. Export and reimport also follow the existing XML rules, including limits of 20 routes per file and 100 points per route when importing, and XML-valid text and ISO-representable timestamps when exporting.
+The draft preserves the fields supported by Tilia's GPX model. Arbitrary XML extensions and unsupported fields are outside that model. Export requires XML-valid text and ISO-representable timestamps. A saved or exported copy is subject to the [configured GPX input limits](../../docs/API.md#gpx-input-limits) if imported again.
 
 Saving does not modify or recreate the source. If saving fails, the draft remains available. Check the status message or browser console for details. You can resume editing in either tab or retry Save Copy. During a pending save, editing, Undo/Redo, and another save are disabled; **Cancel** remains available.
 

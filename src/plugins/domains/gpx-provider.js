@@ -1,6 +1,7 @@
 import { createPresentationSettings } from "../../gpx/presentation-settings.js";
 import { cloneAndFreezePlainData, semanticError, semanticErrorCodes } from "../../domains/index.js";
 import { normalizeGpxDocument, updateGpxPoint } from "../../gpx/document.js";
+import { gpxInputLimits, resolveAdvisoryLimits, resolveHardLimits } from "../../gpx/limits.js";
 import { TRACK_STYLE_PRESETS } from "../../map/track-style-presets.js";
 import { createGpxSelectionAdapter } from "./gpx-selection.js";
 
@@ -63,9 +64,13 @@ function same(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-export function createGpxProvider({ presentationMode = "track" } = {}) {
+export function createGpxProvider({ presentationMode = "track", advisoryLimits, hardLimits } = {}) {
   let nextStyleIndex = 0;
   const provider = Object.freeze({
+    [gpxInputLimits]: Object.freeze({
+      advisoryLimits: resolveAdvisoryLimits(advisoryLimits),
+      hardLimits: resolveHardLimits(hardLimits),
+    }),
     selection: createGpxSelectionAdapter(),
     async prepareCreate({ value }) {
       const data = normalizeGpxDocument(value?.data ?? value);

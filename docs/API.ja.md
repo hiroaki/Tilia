@@ -234,6 +234,54 @@ console.log(updated.revision);
 
 ルートの表示条件は`entry.visible && preferences.routesVisible && preferences.routeVisibility[routeIndex] !== false`で、線と全番号マーカーに適用します。個別設定は`app.domains.gpx.get(id).snapshot.preferences.routeVisibility`で読み取り、種類・エントリー全体の切り替えでは保持します。`replaceData`はインデックスごとに設定を保持し、範囲外の指定を除き、新しいインデックスは表示を標準とします。`setRouteVisibility`は`setTrackVisibility`と同じく、上記のリビジョン検証付き更新の共通契約に従います。公開APIは意味的な選択を維持し、Layersのチェックボックスはその操作で不可視になる選択だけを条件付きで解除します。
 
+### GPX 入力の制限
+
+`tilia-gpx-domain` の初期化オプションで設定します。指定した値で provider を初期化するため、依存プラグインより先に列挙してください。
+
+```js
+const app = createDefaultTiliaApp("map", {
+  plugins: [
+    ["tilia-gpx-domain", {
+      advisoryLimits: { maxRoutes: null, maxRoutePointsPerRoute: 150 },
+      hardLimits: { maxFileBytes: 12 * 1024 * 1024 },
+    }],
+    "tilia-gpx-input",
+  ],
+});
+await app.ready;
+const gpx = app.domains.gpx;
+const advisory = gpx.getAdvisoryLimits();
+const hard = gpx.getHardLimits();
+```
+
+Advisory Limits は GPX ドメインが提供する参照値です。適用方法は各機能が決めます。標準 GPX Input はルートの件数制限に適用します。
+
+| Advisory 項目 | 既定値 | 単位 |
+| --- | ---: | --- |
+| `maxRoutes` | 20 | 1 GPX 文書あたりのルート数 |
+| `maxRoutePointsPerRoute` | 100 | 1 ルートあたりの点数 |
+
+Advisory Limits の各項目には非負の安全な整数、またはその項目を無制限にする `null` を指定できます。`0` は該当要素を 1 つも許容しません。Hard Limits は XML 入力境界で必ず適用します。
+
+| Hard 項目 | 既定値 | 単位 |
+| --- | ---: | --- |
+| `maxFileBytes` | 10,485,760（10 MiB） | 読込前の File／Blob のバイト数 |
+| `maxXmlCodeUnits` | 10,485,760 | XML 事前走査前の UTF-16 コード単位数（`String.length`） |
+| `maxXmlElements` | 400,000 | 拡張や外国名前空間を含む XML 要素の総数 |
+| `maxXmlDepth` | 256 | ルート要素を 1 とする XML 要素の深度 |
+| `maxXmlAttributesPerElement` | 256 | 要素あたりの属性数。名前空間宣言を含む |
+| `maxTotalPoints` | 100,000 | 文書全体で採用する `wpt`・`rtept`・`trkpt` の合計 |
+
+Hard Limits の各項目には正の安全な整数が必要です。信頼されたホストはより大きな有限値に設定できます。既定値は運用上の初期値です。両設定とも部分指定が可能で、省略や `undefined` の項目には既定値を適用します。設定全体の `null`、未知の項目、不正値は既存のプラグイン初期化エラーの原因となる `TypeError` を発生させます。
+
+getter は、読み取り Scope と provider が有効な間、初期化時に確定した値の凍結オブジェクトをホストと依存プラグインに返します。設定は provider ごとに保持します。設定を持たないカスタム GPX provider では既定値を返します。設定はエントリーの snapshot や revision とは独立しています。
+
+直接呼び出す場合は、`src/gpx/parse.js` の `parseGpxFile(file, options)` または `parseGpxText(xml, options)` を利用します。Advisory Limits は `routeLimits`、Hard Limits は `hardLimits` で上書きできます。どちらも既定値は上の表のとおりです。`enforceImportLimits: false` は `routeLimits` に優先し、ルート件数とルートごとの点数の制限のみを無効にします。`createDomParser` で XML パーサーの生成関数を指定できます。
+
+ファイル取込では取消確認後、FileReader の生成前にバイト数を確認します。テキストの UTF-16 コード単位数を確認してから、DOMParser の呼び出し前に DOCTYPE の有無と XML 構造の 3 項目を事前走査します。XML と GPX ルート要素の検証後、canonical 変換前に採用対象の総点数を確認します。ルート件数の判定と座標検証は従来の解析経路で行います。Hard Limits を超える入力は対応する段階で拒否されます。標準 Input は解析に成功してからエントリーを作成します。
+
+これらの制限は XML 取込に適用します。canonical の正規化、`gpx.create()`、`replaceData()`、Editor 操作、Undo/Redo、Save Copy、Export では取込上限を超えるデータも扱えます。リモート取込には独立した[ネットワーク制限](PLUGINS.ja.md#入力設定)があります。
+
 ### トラックの表示モード
 
 GPX Domain の初期値は `"track"` です。初期値を変更するには、コンストラクタの `plugins` で依存側より先に Domain を指定します。次の埋め込み例では、Settings パネルを省略しています。

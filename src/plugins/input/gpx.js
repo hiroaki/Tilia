@@ -10,7 +10,13 @@ export default Object.freeze({ id: "tilia-gpx-input", requires: ["tilia-gpx-doma
       signal.throwIfAborted();
       const readScope = scope.child({ label: "gpx-read" });
       let data, readError, failed = false;
-      try { data = await parseGpxFile(input, { signal, scope: readScope }); }
+      try {
+        data = await parseGpxFile(input, {
+          signal, scope: readScope,
+          routeLimits: gpx.getAdvisoryLimits(),
+          hardLimits: gpx.getHardLimits(),
+        });
+      }
       catch (error) { failed = true; readError = error; }
       try { await readScope.dispose(); }
       catch (error) {
