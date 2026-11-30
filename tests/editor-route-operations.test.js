@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { normalizeGpxDocument } from "../src/gpx/document.js";
 import { resolveAdvisoryLimits } from "../src/gpx/limits.js";
 import { serializeGpxSource } from "../src/gpx/serialize.js";
@@ -8,6 +8,7 @@ import { createApplicationSemanticApi, createSemanticCapabilityFactories } from 
 import { createPluginRuntime } from "../src/plugins/runtime/index.js";
 import { toGpxSource } from "../plugins/x-track-editor/draft.js";
 import { createEditorSession } from "../plugins/x-track-editor/session.js";
+import { getRouteAdditionError, getRoutePointAdditionError, prepareRouteOperation } from "../plugins/x-track-editor/route-operations.js";
 import { createTrackInsertOperation } from "../plugins/x-track-editor/track-operations.js";
 import { createWaypointInsertOperation } from "../plugins/x-track-editor/waypoint-operations.js";
 
@@ -255,6 +256,29 @@ describe("route point operations", () => {
 });
 
 describe("Route Advisory Limits", () => {
+  it.each([
+    { maxRoutes: 0, maxRoutePointsPerRoute: null },
+    { maxRoutes: null, maxRoutePointsPerRoute: 0 },
+    { maxRoutes: null, maxRoutePointsPerRoute: 2 },
+  ])("uses the same side-effect-free eligibility for UI and prepared commands (%j)", options => {
+    const { draft, session, history } = fixture({ routes: [{ points: [point("Existing")] }] }, { limits: options });
+    const [route] = draft.routes;
+    const limits = resolveAdvisoryLimits(options);
+    const createId = vi.spyOn(draft, "createId");
+    const before = toGpxSource(draft);
+    for (let repeat = 0; repeat < 4; repeat += 1) {
+      expect(session.routeAdditionError()).toEqual(getRouteAdditionError(draft, limits));
+      expect(session.routePointAdditionError(route)).toEqual(getRoutePointAdditionError(route, limits));
+    }
+    expect(createId).not.toHaveBeenCalled();
+    expect(toGpxSource(draft)).toEqual(before);
+    expect(history.canUndo()).toBe(false);
+    expect(prepareRouteOperation(draft, { type: "route-insert", position }, limits).error)
+      .toEqual(session.routeAdditionError());
+    expect(prepareRouteOperation(draft, { type: "route-point-insert", position, routeId: route.id }, limits).error)
+      .toEqual(session.routePointAdditionError(route));
+  });
+
   const limitError = (field, limit, attemptedCount) => ({
     applied: false, error: expect.objectContaining({ code: "advisory-limit", field, limit, attemptedCount }),
   });

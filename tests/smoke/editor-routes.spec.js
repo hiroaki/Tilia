@@ -119,7 +119,7 @@ for (const renderer of ["svg", "canvas"]) {
     const singlePoint = (await pointIds(page, single))[0];
     const [first, second] = await pointIds(page, multi);
     await expect(picker(page)).toHaveValue(empty);
-    await expect(picker(page).locator("option")).toHaveText(["Route #1", "Route #2 — Scenic", "Route #3 — Scenic"]);
+    await expect(picker(page).locator("option")).toHaveText(["(Untitled)", "Scenic", "Scenic"]);
     await expect(markers(page)).toHaveCount(4);
     await expect(page.locator(".tilia-route-point-active")).toHaveCount(0);
     expect(await read(page)).toMatchObject({ leases: 1, originals: 0 });
@@ -206,7 +206,7 @@ for (const renderer of ["svg", "canvas"]) {
 
     expect(await command(page, "route-patch", { routeId: multi, patch: { name: "Renamed" } })).toMatchObject({ applied: true });
     expect(await command(page, "route-point-patch", { routeId: multi, pointId: second, patch: { description: "Same geometry" } })).toMatchObject({ applied: true });
-    await expect(picker(page).locator("option:checked")).toHaveText("Route #3 — Renamed");
+    await expect(picker(page).locator("option:checked")).toHaveText("Renamed");
     expect(await calls()).toEqual([]);
     expect((await read(page)).other).toEqual(saved.other);
     expect(await command(page, "route-point-patch", { routeId: multi, pointId: second, patch: { lat: 35.685 } })).toMatchObject({ applied: true });

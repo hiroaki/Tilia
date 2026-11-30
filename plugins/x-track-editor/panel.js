@@ -1,4 +1,4 @@
-import { createButton, createSelect } from "../../src/map/controls.js";
+import { createButton } from "../../src/map/controls.js";
 import { listen } from "../../src/ui/scoped-dom.js";
 import { scopeIsOperational } from "../../src/ownership/scope.js";
 
@@ -83,42 +83,6 @@ export function mountEditorPanel({ container, scope }, { common, trackHeader, wa
         content.hidden = !selected;
         content.tabIndex = selected ? 0 : -1;
       }
-    },
-  };
-}
-
-export function createRoutePanel({ container, scope }, selectRoute, report) {
-  const document = container.ownerDocument;
-  const root = document.createElement("div");
-  root.className = "tilia-track-editor-tracks";
-  const message = document.createElement("p");
-  message.className = "tilia-track-editor-intro";
-  const picker = createSelect([], "tilia-track-editor-select");
-  picker.setAttribute("aria-label", "Draft route");
-  root.append(message, picker);
-  listen(scope, picker, "change", () => selectRoute(picker.value), report);
-
-  return {
-    root,
-    update({ routes, selected, editing, enabled }) {
-      message.textContent = routes.length ? "" : editing ? "This GPX has no routes." : "Start a session to select draft routes.";
-      message.hidden = routes.length > 0;
-      picker.hidden = routes.length === 0;
-      picker.disabled = !enabled;
-      const current = picker.options;
-      const labels = routes.map(({ name }, index) => {
-        const ordinal = `Route #${index + 1}`;
-        return name && name !== ordinal ? `${ordinal} — ${name}` : ordinal;
-      });
-      if (current.length !== routes.length || routes.some(({ id }, index) => current[index].value !== id || current[index].textContent !== labels[index])) {
-        picker.replaceChildren(...routes.map(({ id }, index) => {
-          const option = document.createElement("option");
-          option.value = id;
-          option.textContent = labels[index];
-          return option;
-        }));
-      }
-      if (picker.value !== (selected ?? "")) picker.value = selected ?? "";
     },
   };
 }

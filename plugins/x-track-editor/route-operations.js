@@ -35,8 +35,17 @@ function rejected(code, details) {
 function checkAddition(limits, field, attemptedCount, details) {
   const limit = limits[field];
   return limit !== null && attemptedCount > limit
-    ? rejected("advisory-limit", { ...details, field, limit, attemptedCount })
+    ? { code: "advisory-limit", ...details, field, limit, attemptedCount }
     : null;
+}
+
+export function getRouteAdditionError(draft, limits) {
+  return checkAddition(limits, "maxRoutes", draft.routes.length + 1)
+    ?? checkAddition(limits, "maxRoutePointsPerRoute", 1);
+}
+
+export function getRoutePointAdditionError(route, limits) {
+  return checkAddition(limits, "maxRoutePointsPerRoute", route.points.length + 1, { routeId: route.id });
 }
 
 function createPatch(node, patch, fields, target) {
@@ -79,9 +88,8 @@ export function prepareRouteOperation(draft, command, limits) {
 
   if (type === "route-insert") {
     const index = draft.routes.length;
-    const blocked = checkAddition(limits, "maxRoutes", index + 1)
-      ?? checkAddition(limits, "maxRoutePointsPerRoute", 1);
-    if (blocked) return blocked;
+    const blocked = getRouteAdditionError(draft, limits);
+    if (blocked) return { operation: null, error: blocked };
     const id = draft.createId("route");
     const point = newRoutePoint(draft, position, 0);
     const route = { id, name: `Route #${index + 1}`, points: [point] };
@@ -97,8 +105,8 @@ export function prepareRouteOperation(draft, command, limits) {
   if (type === "route-patch") return createPatch(route, patch, routeFields, { type, routeId });
   if (type === "route-point-insert") {
     const index = route.points.length;
-    const blocked = checkAddition(limits, "maxRoutePointsPerRoute", index + 1, { routeId });
-    if (blocked) return blocked;
+    const blocked = getRoutePointAdditionError(route, limits);
+    if (blocked) return { operation: null, error: blocked };
     const point = newRoutePoint(draft, position, index);
     return prepared({ type, routeId, pointId: point.id, index, point });
   }

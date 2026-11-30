@@ -219,7 +219,7 @@
   content: "";
 }
 
-.tilia-waypoint-panel {
+:is(.tilia-waypoint-panel, .tilia-route-point-list) {
   display: grid;
   gap: 0.35rem;
 }
@@ -229,7 +229,7 @@
   overflow: auto;
 }
 
-.tilia-waypoint-row {
+:is(.tilia-waypoint-row, .tilia-route-point-row) {
   display: grid;
   grid-template-columns: 2rem minmax(0, 1fr) repeat(2, minmax(0, 5rem));
   gap: 0.25rem;
@@ -237,12 +237,12 @@
   padding: 0.125rem;
 }
 
-.tilia-waypoint-row-selected {
+:is(.tilia-waypoint-row-selected, .tilia-route-point-row-selected) {
   outline: 2px solid currentColor;
   outline-offset: -2px;
 }
 
-.tilia-waypoint-row :is(button, input) {
+:is(.tilia-waypoint-row, .tilia-route-point-row) :is(button, input) {
   min-width: 0;
   max-width: 100%;
 }

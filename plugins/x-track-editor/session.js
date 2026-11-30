@@ -1,6 +1,6 @@
 import { createDraftDocument, toGpxSource } from "./draft.js";
 import { createHistory } from "./history.js";
-import { applyRouteOperation, prepareRouteOperation } from "./route-operations.js";
+import { applyRouteOperation, getRouteAdditionError, getRoutePointAdditionError, prepareRouteOperation } from "./route-operations.js";
 import { applyOperation as applyTrackOperation } from "./track-operations.js";
 import { applyWaypointOperation } from "./waypoint-operations.js";
 
@@ -34,6 +34,8 @@ export function createEditorSession({ scope, source, copyName = editedName(sourc
     edit(operation) {
       return !operation?.routeId && recordEdit(operation);
     },
+    routeAdditionError: () => getRouteAdditionError(draft, advisoryLimits),
+    routePointAdditionError: route => getRoutePointAdditionError(route, advisoryLimits),
     editRoute(command) {
       if (saving || !scope.alive) return { applied: false, error: null };
       const { operation, error } = prepareRouteOperation(draft, command, advisoryLimits);

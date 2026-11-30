@@ -63,19 +63,48 @@ export function createWaypointPanel({ container, scope }, callbacks, report) {
   const edit = createButton("Edit", "tilia-track-editor-action");
   const remove = createButton("Delete", "tilia-track-editor-action");
   actions.append(add, edit, remove);
+  const list = createPointRows({ container, scope }, callbacks, report);
+  root.append(actions, list.root);
+
+  listen(scope, add, "click", callbacks.add, report);
+  listen(scope, edit, "click", callbacks.edit, report);
+  listen(scope, remove, "click", callbacks.remove, report);
+  listen(scope, actions, "mousedown", event => {
+    if (event.button === 0 && list.hasPendingInput()) event.preventDefault();
+  }, report);
+  return {
+    root,
+    showError: list.showError,
+    focusAdd: () => add.focus(),
+    focusEdit: () => edit.focus(),
+    update(state) {
+      add.disabled = !state.enabled;
+      edit.disabled = remove.disabled = !state.enabled || state.selected == null;
+      list.update(state);
+    },
+  };
+}
+
+export function createPointRows({ container, scope }, callbacks, report, { routePoints = false } = {}) {
+  const document = container.ownerDocument;
+  const root = document.createElement("div");
+  root.className = routePoints ? "tilia-route-point-list" : "tilia-waypoint-panel";
   const grid = document.createElement("div");
   grid.className = "tilia-waypoint-list";
   const message = document.createElement("div");
   message.className = "tilia-waypoint-error";
   message.setAttribute("role", "alert");
-  root.append(actions, grid, message);
-
-  listen(scope, add, "click", callbacks.add, report);
-  listen(scope, edit, "click", callbacks.edit, report);
-  listen(scope, remove, "click", callbacks.remove, report);
+  root.append(grid, message);
   listen(scope, root, "mousedown", event => {
     if (event.button === 0 && lastCell && event.target.closest("button")) event.preventDefault();
   }, report);
+  const rowClass = routePoints ? "tilia-route-point-row" : "tilia-waypoint-row";
+  const samePoint = (point, previous) => routePoints
+    ? point.id === previous.id && point.name === previous.name && point.lat === previous.lat && point.lon === previous.lon
+    : point === previous;
+  // Route operations patch scalar fields in place. Cache the visible values so
+  // Undo/Redo and modal patches refresh the row even when identity is stable.
+  const snapshot = points => routePoints ? points.map(({ id, name, lat, lon }) => ({ id, name, lat, lon })) : points.slice();
 
   let listScope;
   let lastPoints = [];
@@ -96,7 +125,7 @@ export function createWaypointPanel({ container, scope }, callbacks, report) {
   }
 
   function selectLabel(point, index) {
-    return `Select waypoint ${index + 1}${point.name ? ": " + point.name : ""}`;
+    return `Select ${routePoints ? "route point" : "waypoint"} ${index + 1}${point.name ? ": " + point.name : ""}`;
   }
 
   function createCellButton(point, { property, label }, enabled) {
@@ -116,26 +145,23 @@ export function createWaypointPanel({ container, scope }, callbacks, report) {
   return {
     root,
     showError,
-    focusAdd: () => add.focus(),
-    focusEdit: () => edit.focus(),
+    hasPendingInput: () => Boolean(lastCell),
     update({ points, selected, cell, enabled }) {
-      add.disabled = !enabled;
-      edit.disabled = remove.disabled = !enabled || selected == null;
       if (selected === lastSelected && cell === lastCell && enabled === lastEnabled &&
-          points.length === lastPoints.length && points.every((point, index) => point === lastPoints[index])) return;
+          points.length === lastPoints.length && points.every((point, index) => samePoint(point, lastPoints[index]))) return;
       // When a cell finishes, keep the browser's next/previous focus target
       // connected throughout blur. Replace only the editor input.
       if (activeInput && !cell && enabled === lastEnabled && selected === lastSelected &&
           points.length === lastPoints.length &&
           points.every((point, index) =>
-            point === lastPoints[index] || (point.id === lastCell.id && point.id === lastPoints[index].id))) {
+            samePoint(point, lastPoints[index]) || (point.id === lastCell.id && point.id === lastPoints[index].id))) {
         const index = points.findIndex(point => point.id === lastCell.id);
         const point = points[index];
         const input = activeInput;
         const restoreFocus = input === document.activeElement;
         const field = inlineFields.find(({ property }) => property === lastCell.property);
         lastCell = null;
-        lastPoints = points.slice();
+        lastPoints = snapshot(points);
         activeInput = null;
         void inputScope.dispose().catch(report);
         inputScope = null;
@@ -150,7 +176,7 @@ export function createWaypointPanel({ container, scope }, callbacks, report) {
       const focusedKey = [...focusable].find(([, element]) => element === document.activeElement)?.[0];
       void old?.dispose().catch(report);
       listScope = scope.child({ label: "editor-waypoint-rows" });
-      lastPoints = points.slice();
+      lastPoints = snapshot(points);
       lastSelected = selected;
       lastCell = cell;
       lastEnabled = enabled;
@@ -159,9 +185,9 @@ export function createWaypointPanel({ container, scope }, callbacks, report) {
       const scrollTop = grid.scrollTop;
       const rows = points.map((point, index) => {
         const row = document.createElement("div");
-        row.className = "tilia-waypoint-row";
-        row.dataset.waypointId = point.id;
-        row.classList.toggle("tilia-waypoint-row-selected", point.id === selected);
+        row.className = rowClass;
+        row.dataset[routePoints ? "routePointRowId" : "waypointId"] = point.id;
+        row.classList.toggle(`${rowClass}-selected`, point.id === selected);
         const select = createButton(String(index + 1), "tilia-track-editor-cell");
         select.setAttribute("aria-label", selectLabel(point, index));
         select.setAttribute("aria-pressed", String(point.id === selected));
@@ -211,7 +237,7 @@ export function createWaypointPanel({ container, scope }, callbacks, report) {
       });
       if (points.length > 0) {
         const header = document.createElement("div");
-        header.className = "tilia-waypoint-row tilia-track-editor-inspector-header";
+        header.className = `${rowClass} tilia-track-editor-inspector-header`;
         for (const label of ["#", "Name", "Lat", "Lon"]) {
           const heading = document.createElement("span");
           heading.textContent = label;
@@ -233,17 +259,17 @@ export function createWaypointPanel({ container, scope }, callbacks, report) {
 
 let nextDialogId = 0;
 
-export function openWaypointDialog({ container, scope, point, onClose, onCommit, report }) {
+export function openWaypointDialog({ container, scope, point, onClose, onCommit, report, recordType = "Waypoint" }) {
   const document = container.ownerDocument;
   const dialog = document.createElement("dialog");
   dialog.className = "tilia-waypoint-dialog";
   const title = document.createElement("h2");
   title.id = `tilia-waypoint-dialog-${++nextDialogId}`;
-  title.textContent = "Edit Waypoint";
+  title.textContent = `Edit ${recordType}`;
   dialog.setAttribute("aria-labelledby", title.id);
   const form = document.createElement("form");
   form.noValidate = true;
-  const inputs = fields.map(field => {
+  const inputs = fields.filter(field => recordType !== "Route" || ["name", "description"].includes(field.property)).map(field => {
     const label = document.createElement("label");
     label.textContent = field.label;
     const input = fieldInput(document, field, fieldValue(point, field.property));
@@ -270,6 +296,7 @@ export function openWaypointDialog({ container, scope, point, onClose, onCommit,
     event.preventDefault();
     onClose();
   }, report);
+  listen(scope, dialog, "close", onClose, report);
   listen(scope, form, "submit", event => {
     event.preventDefault();
     const patch = {};

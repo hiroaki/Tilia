@@ -101,7 +101,7 @@ await app.unuse("x-distance-markers");
 
 | ID | 必須依存先 | 動作 |
 | --- | --- | --- |
-| `x-track-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | 独立した GPX の下書きでトラックとウェイポイントを編集し、新規エントリーとして保存 |
+| `x-track-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | 独立した GPX の下書きでトラック、ルート、ウェイポイントを編集し、新規エントリーとして保存 |
 | `x-gpx-export` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | 選んだGPXエントリーを`.gpx`ファイルでダウンロード |
 | `x-route-search` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Phloemで検索し、Start／Via／Goalウェイポイント付きのトラックとして取り込む |
 | `x-milestone` | `tilia-gpx-domain` | 非推奨。後継は `x-distance-markers` |
@@ -293,7 +293,7 @@ GPXビューアに`x-track-editor`または`x-gpx-export`、あるいは両方�
 
 一覧入力は Enter またはフォーカス移動で確定し、Escape で取り消せます。不正な値がある間は別の編集や保存に進めません。詳細ダイアログの OK は全変更を一つの履歴に記録します。日時はブラウザーのローカル時刻を秒単位で入力し、日時を変更しなければ元のミリ秒精度が保持されます。
 
-3つのタブのどれでも下書き全体を表示します。トラックとウェイポイントはそれぞれのタブで編集できます。**Routes** では下書きのルートを選び、地図上でそのルートの点を選択できます。Save Copy と Cancel は文書全体に適用されます。Undo／Redo はトラックとウェイポイントの編集を一つの時系列として扱い、操作時のタブを維持します。
+3つのタブのどれでも下書き全体を表示します。**Routes** では下書きのルートと点を追加・削除し、選択したルートや点の属性を編集できます。点は一覧または地図で選択し、マーカーのドラッグで座標を、**Move Up** と **Move Down** で順序を変更します。新規追加には GPX ドメインの Advisory Limits が適用されます。Save Copy と Cancel は文書全体に適用されます。Undo／Redo はトラック、ウェイポイント、ルートの編集を一つの時系列として扱い、操作時のタブを維持します。
 
 **Tracks** の **Add Track** は、地図の中心付近に 2 点のセグメントを持つトラックを作成します。**Delete Track** は、地図または **Draft track** で選んだトラックを、すべてのセグメント・点ごと削除します。追加と削除は点編集と同じ Undo／Redo 履歴を使います。**Save Copy** は対応済みのメタデータ、ウェイポイント、ルート、トラックをすべて保存します。非表示の要素や、モデルが保持できる空のトラック・セグメント・ルートも含みます。
 

@@ -11,7 +11,8 @@ import { scopeIsOperational } from "../../src/ownership/scope.js";
 import { RenderingError, renderingErrorCodes } from "../../src/rendering/errors.js";
 import { findDraftSegment, findDraftTrack } from "./draft.js";
 import { createEditorSession } from "./session.js";
-import { createRoutePanel, mountEditorPanel } from "./panel.js";
+import { mountEditorPanel } from "./panel.js";
+import { createRoutePanel } from "./route-panel.js";
 import { createDraftTrackLayers } from "./editing-layers.js";
 import { createRouteLayers } from "./route-layers.js";
 import { createWaypointLayers } from "./waypoint-layers.js";
@@ -144,11 +145,16 @@ export const trackEditorPlugin = {
       });
       if (mount !== panelMount || !scopeIsOperational(panelMount.scope)) return;
       if (activeTab === "routes") {
+        const route = selectedRoute(session);
         routePanel.update({
           routes: session?.draft.routes ?? [],
           selected: session?.selectedRouteId,
           editing: session != null,
           enabled: canSelectRoute(session),
+          pointId: session?.selectedRoutePointId,
+          cell: session?.routeCell,
+          routeError: session?.routeAdditionError(),
+          pointError: route && session.routePointAdditionError(route),
         });
       }
       panelContent.update({
@@ -432,6 +438,8 @@ export const trackEditorPlugin = {
         selectedRouteId: null,
         selectedRoutePointId: null,
         routeLayers: null,
+        routeCell: null,
+        routeDialog: null,
         layersByTrackId: new Map(),
         buildingTracks: true,
         draftPane: null,
@@ -502,7 +510,16 @@ export const trackEditorPlugin = {
         if (!isCurrent()) return;
         initialized.routeLayers = createRouteLayers({
           map, pane: draftPane.name, scope: scope.child({ label: "draft-routes" }),
-          isCurrent, onSelect: (routeId, pointId) => selectRoutePoint(initialized, routeId, pointId), report,
+          isCurrent,
+          getRoute: id => initialized.draft.routes.find(route => route.id === id),
+          onSelect: (routeId, pointId) => selectRoutePoint(initialized, routeId, pointId),
+          onMove(routeId, pointId, patch) {
+            if (canSelectRoute(initialized) && !initialized.routeCell &&
+                initialized.selectedRouteId === routeId && initialized.selectedRoutePointId === pointId) {
+              initialized.editRoute({ type: "route-point-patch", routeId, pointId, patch });
+            }
+          },
+          report,
         });
         for (const route of initialized.draft.routes) {
           if (!isCurrent()) return;
@@ -567,6 +584,8 @@ export const trackEditorPlugin = {
       if (finished.saving) return finished.saving;
       if (finished.buildingTracks || !commitActiveInput()) return Promise.resolve();
       finished.waypointLayers.cancelDrag();
+      if (!isCurrentSession(finished)) return Promise.resolve();
+      finished.routeLayers.cancelDrag();
       if (!isCurrentSession(finished)) return Promise.resolve();
       finished.rectangleSelection.cancel();
       detachLocalEditing();
@@ -692,6 +711,8 @@ export const trackEditorPlugin = {
       if (!isCurrentSession(current) || current.saving || current.buildingTracks || !commitActiveInput()) return;
       current.waypointLayers.cancelDrag();
       if (!isCurrentSession(current)) return;
+      current.routeLayers.cancelDrag();
+      if (!isCurrentSession(current)) return;
       const restoreHint = captureRestoreHint();
       const operation = direction === "undo" ? current.history.undo() : current.history.redo();
       if (!operation) {
@@ -707,13 +728,18 @@ export const trackEditorPlugin = {
       if (!current) return true;
       if (!isCurrentSession(current)) return false;
       const committed = activeTab === "tracks" ? commitInspectorCell()
-        : activeTab !== "waypoints" || (!current.waypointDialog && commitWaypointCell());
+        : activeTab === "waypoints" ? !current.waypointDialog && commitWaypointCell()
+        : !current.routeDialog && commitRouteCell();
       return committed && isCurrentSession(current);
     }
 
     function canSelectRoute(current) {
       return activeTab === "routes" && scopeIsOperational(mount?.scope) &&
-        isCurrentSession(current) && !current.buildingTracks && !current.saving;
+        isCurrentSession(current) && !current.buildingTracks && !current.saving && !current.routeDialog;
+    }
+
+    function selectedRoute(current) {
+      return current?.draft.routes.find(route => route.id === current.selectedRouteId);
     }
 
     function reconcileRouteSelection(current, operation, selectAdded = false) {
@@ -735,7 +761,8 @@ export const trackEditorPlugin = {
     function syncRouteMode(current) {
       if (!isCurrentSession(current)) return;
       current.routeLayers?.updateMode({
-        routeId: current.selectedRouteId, pointId: current.selectedRoutePointId, active: canSelectRoute(current),
+        routeId: current.selectedRouteId, pointId: current.selectedRoutePointId,
+        active: canSelectRoute(current), allowDrag: !current.routeCell,
       });
     }
 
@@ -745,6 +772,8 @@ export const trackEditorPlugin = {
       const geometryChanged = operation.type !== "route-patch" && (operation.type !== "route-point-patch" ||
         Object.hasOwn(operation.after, "lat") || Object.hasOwn(operation.after, "lon"));
       if (geometryChanged) {
+        current.routeLayers?.cancelDrag();
+        if (!isCurrentSession(current)) return;
         current.routeLayers?.sync(operation.routeId, current.draft.routes.find(route => route.id === operation.routeId));
       }
       if (!isCurrentSession(current)) return;
@@ -754,19 +783,131 @@ export const trackEditorPlugin = {
 
     function selectRoute(routeId) {
       const current = session;
-      if (!canSelectRoute(current) || routeId === current.selectedRouteId ||
-          !current.draft.routes.some(route => route.id === routeId)) return;
+      if (!canSelectRoute(current) || !commitRouteCell() || !canSelectRoute(current) ||
+          !current.draft.routes.some(route => route.id === routeId)) return false;
+      if (routeId === current.selectedRouteId) return true;
       current.selectedRouteId = routeId;
       current.selectedRoutePointId = null;
       syncRouteMode(current);
+      if (isCurrentSession(current)) renderPanel();
+      return true;
     }
 
     function selectRoutePoint(current, routeId, pointId) {
-      if (!canSelectRoute(current) || routeId !== current.selectedRouteId) return;
-      const route = current.draft.routes.find(candidate => candidate.id === routeId);
-      if (!route?.points.some(point => point.id === pointId)) return;
+      if (!canSelectRoute(current) || routeId !== current.selectedRouteId ||
+          !commitRouteCell() || !canSelectRoute(current)) return false;
+      if (!selectedRoute(current)?.points.some(point => point.id === pointId)) return false;
       current.selectedRoutePointId = pointId;
       syncRouteMode(current);
+      if (isCurrentSession(current)) renderPanel();
+      return true;
+    }
+
+    function commitRouteCell() {
+      const current = session;
+      const cell = current?.routeCell;
+      if (!cell) return true;
+      if (!canSelectRoute(current)) return false;
+      const result = readWaypointCell(cell);
+      if (result.error) {
+        cell.error = result.error;
+        routePanel.showError(result.error, true);
+        return false;
+      }
+      current.routeCell = null;
+      if (Object.hasOwn(result, "value")) {
+        const { applied } = current.editRoute({
+          type: "route-point-patch", routeId: current.selectedRouteId, pointId: cell.id,
+          patch: { [cell.property]: result.value },
+        });
+        if (applied) return isCurrentSession(current);
+      }
+      syncRouteMode(current);
+      if (isCurrentSession(current)) renderPanel();
+      return isCurrentSession(current);
+    }
+
+    function beginRouteAction() {
+      const current = session;
+      if (!canSelectRoute(current) || !commitRouteCell() || !canSelectRoute(current)) return null;
+      current.routeLayers.cancelDrag();
+      return canSelectRoute(current) ? current : null;
+    }
+
+    function addRouteItem(asPoint) {
+      const current = beginRouteAction();
+      if (!current) return;
+      const route = selectedRoute(current);
+      if (asPoint ? !route || current.routePointAdditionError(route) : current.routeAdditionError()) return;
+      const position = initialWaypointPosition(map);
+      if (!position || !canSelectRoute(current)) return;
+      current.editRoute({ type: asPoint ? "route-point-insert" : "route-insert", routeId: route?.id, position });
+    }
+
+    function deleteRouteItem(asPoint) {
+      const current = beginRouteAction();
+      if (!current) return;
+      current.editRoute({
+        type: asPoint ? "route-point-delete" : "route-delete",
+        routeId: current.selectedRouteId, pointId: current.selectedRoutePointId,
+      });
+    }
+
+    function moveRoutePoint(offset) {
+      const current = beginRouteAction();
+      if (!current) return;
+      const route = selectedRoute(current);
+      const index = route?.points.findIndex(point => point.id === current.selectedRoutePointId) ?? -1;
+      const toIndex = index + offset;
+      if (index < 0 || toIndex < 0 || toIndex >= route.points.length) return;
+      current.editRoute({ type: "route-point-move", routeId: route.id, pointId: current.selectedRoutePointId, toIndex });
+    }
+
+    function closeRouteDialog(current, { restoreFocus = false } = {}) {
+      const dialog = current?.routeDialog;
+      if (!dialog) return;
+      current.routeDialog = null;
+      void dialog.scope.dispose().catch(report);
+      if (!isCurrentSession(current)) return;
+      syncRouteMode(current);
+      if (!canSelectRoute(current)) return;
+      renderPanel();
+      if (restoreFocus && canSelectRoute(current)) routePanel.focusEdit(dialog.asPoint);
+    }
+
+    function editRouteItem(asPoint) {
+      const current = beginRouteAction();
+      if (!current) return;
+      const route = selectedRoute(current);
+      const record = asPoint ? route?.points.find(point => point.id === current.selectedRoutePointId) : route;
+      if (!record) return;
+      const panelMount = mount;
+      const dialog = current.routeDialog = {
+        scope: current.scope.child({ label: asPoint ? "route-point-details" : "route-details" }),
+        asPoint,
+      };
+      syncRouteMode(current);
+      if (!isCurrentSession(current) || mount !== panelMount || !scopeIsOperational(panelMount.scope) ||
+          !scopeIsOperational(dialog.scope)) return;
+      const close = () => {
+        if (current.routeDialog === dialog) closeRouteDialog(current, { restoreFocus: true });
+      };
+      try {
+        openWaypointDialog({
+          container: panelMount.container, scope: dialog.scope, point: record, report,
+          recordType: asPoint ? "Route Point" : "Route", onClose: close,
+          onCommit(patch) {
+            close();
+            if (canSelectRoute(current)) current.editRoute({
+              type: asPoint ? "route-point-patch" : "route-patch",
+              routeId: route.id, pointId: asPoint ? record.id : undefined, patch,
+            });
+          },
+        });
+      } catch (error) {
+        close();
+        throw error;
+      }
     }
 
     function canEditWaypoints() {
@@ -1131,20 +1272,45 @@ export const trackEditorPlugin = {
         if (panel.isOpen("track-editor")) return panel.close("track-editor");
         openPanel({ id: "track-editor", title: "Track Editor", mount(value) {
           mount = value;
-          const preserveWaypointInput = value.scope.guard(event => {
-            if (event.button === 0 && session?.waypointCell &&
+          const preservePointInput = value.scope.guard(event => {
+            if (event.button === 0 && (session?.waypointCell || session?.routeCell) &&
                 event.target.closest?.(".tilia-track-editor-control, .tilia-side-panel-close")) {
               // Let the close click revoke the panel scope before focus leaves the cell.
               event.preventDefault();
             }
           });
           const mapContainer = map.getContainer();
-          mapContainer.addEventListener("mousedown", preserveWaypointInput, true);
-          value.scope.defer(() => mapContainer.removeEventListener("mousedown", preserveWaypointInput, true), { retry: "safe" });
+          mapContainer.addEventListener("mousedown", preservePointInput, true);
+          value.scope.defer(() => mapContainer.removeEventListener("mousedown", preservePointInput, true), { retry: "safe" });
           if (!session) activeTab = "tracks";
           commonControls = createCommonControls(value.scope);
           trackHeader = createTrackHeader(value.scope);
-          routePanel = createRoutePanel(value, selectRoute, report);
+          routePanel = createRoutePanel(value, {
+            selectRoute,
+            addRoute: () => addRouteItem(false), editRoute: () => editRouteItem(false), deleteRoute: () => deleteRouteItem(false),
+            addPoint: () => addRouteItem(true), editPoint: () => editRouteItem(true), deletePoint: () => deleteRouteItem(true),
+            movePoint: moveRoutePoint,
+            select: id => selectRoutePoint(session, session?.selectedRouteId, id),
+            edit(id) {
+              if (selectRoutePoint(session, session?.selectedRouteId, id)) editRouteItem(true);
+            },
+            commit: commitRouteCell,
+            beginCell(cell) {
+              const current = beginRouteAction();
+              if (!current || !selectedRoute(current)?.points.some(point => point.id === cell.id)) return;
+              current.selectedRoutePointId = cell.id;
+              current.routeCell = cell;
+              syncRouteMode(current);
+              if (isCurrentSession(current)) renderPanel();
+            },
+            cancelCell() {
+              const current = session;
+              if (!canSelectRoute(current)) return;
+              current.routeCell = null;
+              syncRouteMode(current);
+              if (isCurrentSession(current)) renderPanel();
+            },
+          }, report);
           waypointPanel = createWaypointPanel(value, {
             add: addWaypoint,
             edit: () => editWaypoint(),
@@ -1171,14 +1337,15 @@ export const trackEditorPlugin = {
             waypointPanel: waypointPanel.root,
             routePanel: routePanel.root,
             selectTab,
-            hasPendingInput: () => Boolean(session?.inspector.editingCell || session?.waypointCell),
+            hasPendingInput: () => Boolean(session?.inspector.editingCell || session?.waypointCell || session?.routeCell),
             report,
           });
           value.scope.signal.addEventListener("abort", () => {
             if (mount !== value) return;
             if (session?.waypointDialog) closeWaypointDialog(session);
             else syncWaypointMode();
-            syncRouteMode(session);
+            if (session?.routeDialog) closeRouteDialog(session);
+            else syncRouteMode(session);
           }, { once: true });
           value.scope.defer(() => {
             if (mount !== value) return;
