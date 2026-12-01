@@ -43,6 +43,99 @@ async function setup(page, renderer, source = null, { observeLeases = false } = 
   return id;
 }
 
+test("display names survive selection, history, and export without becoming GPX data", async ({ page }) => {
+  const track = (lat, name) => ({ name, segments: [{ points: [{ lat, lon: 139.758 }, { lat, lon: 139.76 }] }] });
+  const sourceId = await setup(page, "svg", {
+    name: "Feature names.gpx",
+    tracks: [track(35.679), track(35.678, "Track #2"), track(35.677, "Track #2"), track(35.676, "")],
+    waypoints: [
+      { lat: 35.681, lon: 139.758 },
+      { lat: 35.682, lon: 139.758, name: "Shared" },
+      { lat: 35.683, lon: 139.758, name: "Shared" },
+      { lat: 35.684, lon: 139.758, name: "" },
+    ],
+    routes: [{ points: [{ lat: 35.685, lon: 139.758 }] }],
+  });
+  const documents = () => page.evaluate(() => {
+    const { app } = window.editorHarness;
+    return app.entries.list().map(({ id }) => app.domains.gpx.getDocument(id).document);
+  });
+  const [before] = await documents();
+  const undo = button(page, "Undo"), redo = button(page, "Redo");
+  const picker = page.getByRole("combobox", { name: "Draft track" });
+  const options = picker.locator('option:not([value=""])');
+  await expect(options).toHaveText(["(Untitled)", "Track #2", "Track #2", "(Untitled)"]);
+  const editedId = await options.nth(1).getAttribute("value");
+  const removedId = await options.nth(2).getAttribute("value");
+  expect(removedId).not.toBe(editedId);
+  await picker.selectOption(editedId);
+  await page.evaluate(() => {
+    window.editorHarness.map.eachLayer(layer => {
+      if (!layer.getEditablePointRange || layer.getLatLngs()[0].lat !== 35.678) return;
+      layer.fire("click", { latlng: layer.getLatLngs()[0] });
+      layer.fire("pointchange", { index: 0, latlng: { lat: 35.6785, lng: 139.758 } });
+    });
+  });
+  await expect(picker).toHaveValue(editedId);
+  await picker.selectOption(removedId);
+  await button(page, "Delete Track").click();
+  await expect(options).toHaveText(["(Untitled)", "Track #2", "(Untitled)"]);
+  await expect(options.nth(1)).toHaveAttribute("value", editedId);
+  await undo.click();
+  await expect(options.nth(2)).toHaveAttribute("value", removedId);
+  await redo.click();
+  await expect(options).toHaveText(["(Untitled)", "Track #2", "(Untitled)"]);
+
+  await tab(page, "Waypoints").click();
+  const nameCells = rows(page).getByRole("button", { name: /^Edit Name:/ });
+  await expect(nameCells).toHaveText(["(Untitled)", "Shared", "Shared", "(Untitled)"]);
+  await expect(button(page, "Select waypoint 1: (Untitled)")).toBeVisible();
+  const waypointIds = await rows(page).evaluateAll(elements => elements.map(row => row.dataset.waypointId));
+  await button(page, "Select waypoint 2: Shared").click();
+  await expect(button(page, "Select waypoint 2: Shared")).toHaveAttribute("aria-pressed", "true");
+  await nameCells.nth(1).click();
+  const name = page.getByRole("textbox", { name: "Name value" });
+  await name.fill("Renamed");
+  await name.press("Enter");
+  await expect(button(page, "Select waypoint 2: Renamed")).toHaveAttribute("aria-pressed", "true");
+  await undo.click();
+  await expect(nameCells).toHaveText(["(Untitled)", "Shared", "Shared", "(Untitled)"]);
+  await redo.click();
+  await expect(nameCells).toHaveText(["(Untitled)", "Renamed", "Shared", "(Untitled)"]);
+  await undo.click();
+  await button(page, "Select waypoint 3: Shared").click();
+  await button(page, "Delete").click();
+  await expect(nameCells).toHaveText(["(Untitled)", "Shared", "(Untitled)"]);
+  await expect(rows(page).nth(1)).toHaveAttribute("data-waypoint-id", waypointIds[1]);
+  await undo.click();
+  await expect(rows(page).nth(2)).toHaveAttribute("data-waypoint-id", waypointIds[2]);
+  await redo.click();
+  await expect(nameCells).toHaveText(["(Untitled)", "Shared", "(Untitled)"]);
+
+  await tab(page, "Routes").click();
+  await expect(page.getByRole("combobox", { name: "Draft route" }).locator("option")).toHaveText(["(Untitled)"]);
+  await tab(page, "Tracks").click();
+  await expect(options).toHaveText(["(Untitled)", "Track #2", "(Untitled)"]);
+  await button(page, "Save Copy").click();
+  await expect(button(page, "Start Edit")).toBeEnabled();
+  const [original, copy] = await documents();
+  expect(original).toEqual(before);
+  expect(copy.tracks.map(({ name }) => name || null)).toEqual([null, "Track #2", null]);
+  expect(copy.tracks.map(({ segments }) => segments[0].points[0].lat)).toEqual([35.679, 35.6785, 35.676]);
+  expect(copy.waypoints).toEqual([before.waypoints[0], before.waypoints[1], before.waypoints[3]]);
+  expect(copy.routes).toEqual(before.routes);
+
+  await page.evaluate(() => window.editorHarness.app.use("x-gpx-export"));
+  await button(page, "GPX export").click();
+  await page.getByRole("combobox", { name: "Layer", exact: true }).selectOption({ label: copy.name });
+  const download = page.waitForEvent("download");
+  await button(page, "Export GPX").click();
+  const xml = await readFile(await (await download).path(), "utf8");
+  expect(xml).not.toContain("(Untitled)");
+  expect(xml).toContain("<name>Track #2</name>");
+  expect(xml).toContain("<name>Shared</name>");
+});
+
 function positions(page, id = null) {
   return page.evaluate(id => {
     const result = [];

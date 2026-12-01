@@ -1,5 +1,6 @@
 import { createButton } from "../../src/map/controls.js";
 import { listen } from "../../src/ui/scoped-dom.js";
+import { getDraftDisplayName } from "./display-name.js";
 import { formatPointProperty, formatPointPropertyForEdit, parsePointProperty, showInspectorInputError } from "./form.js";
 
 const fields = [
@@ -125,11 +126,15 @@ export function createPointRows({ container, scope }, callbacks, report, { route
   }
 
   function selectLabel(point, index) {
-    return `Select ${routePoints ? "route point" : "waypoint"} ${index + 1}${point.name ? ": " + point.name : ""}`;
+    return routePoints
+      ? `Select route point ${index + 1}${point.name ? ": " + point.name : ""}`
+      : `Select waypoint ${index + 1}: ${getDraftDisplayName(point)}`;
   }
 
   function createCellButton(point, { property, label }, enabled) {
-    const value = property === "name" ? point.name || "—" : formatPointProperty(point, property);
+    const value = property === "name"
+      ? (routePoints ? point.name || "—" : getDraftDisplayName(point))
+      : formatPointProperty(point, property);
     const button = createButton(value, "tilia-track-editor-cell");
     button.setAttribute("aria-label", `Edit ${label}: ${value}`);
     button.title = `Edit ${label}`;

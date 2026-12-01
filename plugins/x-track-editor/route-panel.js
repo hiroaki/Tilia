@@ -1,5 +1,6 @@
 import { createButton, createSelect } from "../../src/map/controls.js";
 import { listen } from "../../src/ui/scoped-dom.js";
+import { getDraftDisplayName } from "./display-name.js";
 import { createPointRows } from "./waypoint-panel.js";
 
 export function createRoutePanel({ container, scope }, callbacks, report) {
@@ -78,7 +79,7 @@ export function createRoutePanel({ container, scope }, callbacks, report) {
       picker.hidden = routes.length === 0;
       picker.disabled = !enabled;
       const current = picker.options;
-      const labels = routes.map(({ name }) => name || "(Untitled)");
+      const labels = routes.map(getDraftDisplayName);
       if (current.length !== routes.length || routes.some(({ id }, index) => current[index].value !== id || current[index].textContent !== labels[index])) {
         picker.replaceChildren(...routes.map(({ id }, index) => {
           const option = document.createElement("option");

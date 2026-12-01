@@ -1,7 +1,6 @@
 import { createOwnedPanelOpener } from "../../src/ui/panel-mount.js";
 import { gpxDomainKey } from "../../src/domains/index.js";
 import { normalizeGpxDocument } from "../../src/gpx/document.js";
-import { getTrackDisplayName } from "../../src/gpx/interpretation.js";
 import { panelServiceKey } from "../../src/plugins/contracts/panel.js";
 import { statusServiceKey } from "../../src/plugins/contracts/status.js";
 import { listen, reportError } from "../../src/ui/scoped-dom.js";
@@ -10,6 +9,7 @@ import { createButton, createSelect } from "../../src/map/controls.js";
 import { scopeIsOperational } from "../../src/ownership/scope.js";
 import { RenderingError, renderingErrorCodes } from "../../src/rendering/errors.js";
 import { findDraftSegment, findDraftTrack } from "./draft.js";
+import { getDraftDisplayName } from "./display-name.js";
 import { createEditorSession } from "./session.js";
 import { mountEditorPanel } from "./panel.js";
 import { createRoutePanel } from "./route-panel.js";
@@ -1159,7 +1159,7 @@ export const trackEditorPlugin = {
           intro.textContent = !session ? "Start a session to display editable draft track segments."
             : tracks.length === 0 ? "This GPX has no tracks."
             : "Click a draft track segment to edit its points.";
-          const next = tracks.map((track, index) => ({ id: track.id, label: getTrackDisplayName(track, index) }));
+          const next = tracks.map(track => ({ id: track.id, label: getDraftDisplayName(track) }));
           if (options.length !== next.length || next.some(({ id, label }, index) =>
             id !== options[index].id || label !== options[index].label)) {
             picker.replaceChildren(placeholder, ...next.map(({ id, label }) => {
