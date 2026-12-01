@@ -280,7 +280,7 @@ getter は、読み取り Scope と provider が有効な間、初期化時に�
 
 ファイル取込では取消確認後、FileReader の生成前にバイト数を確認します。テキストの UTF-16 コード単位数を確認してから、DOMParser の呼び出し前に DOCTYPE の有無と XML 構造の 3 項目を事前走査します。XML と GPX ルート要素の検証後、canonical 変換前に採用対象の総点数を確認します。ルート件数の判定と座標検証は従来の解析経路で行います。Hard Limits を超える入力は対応する段階で拒否されます。標準 Input は解析に成功してからエントリーを作成します。
 
-これらの制限は XML 取込に適用します。canonical の正規化、`gpx.create()`、`replaceData()`、Editor 操作、Undo/Redo、Save Copy、Export では取込上限を超えるデータも扱えます。リモート取込には独立した[ネットワーク制限](PLUGINS.ja.md#入力設定)があります。
+Advisory Limits は canonical GPX モデルから独立した設定です。`gpx.create()` と `replaceData()` では、取込上限を超えるデータも登録できます。Editor はルートやルート点の追加時に Advisory Limits を確認します。上限を超える既存データでも、編集、削除、並べ替え、Undo／Redo を行えます。Save Copy と GPX Export は Advisory Limits による警告や拒否を行いません。Import は取込先の Advisory Limits と Hard Limits を適用するため、保存・出力したコピーが拒否される場合があります。リモート取込には独立した[ネットワーク制限](PLUGINS.ja.md#入力設定)があります。
 
 ### トラックの表示モード
 

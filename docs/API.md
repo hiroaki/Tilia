@@ -256,7 +256,7 @@ Direct callers can import `parseGpxFile(file, options)` or `parseGpxText(xml, op
 
 File parsing checks cancellation, then file bytes before creating a FileReader. Text parsing checks UTF-16 length, then scans XML markup for DOCTYPE and the three XML structure limits before invoking DOMParser. After the XML and GPX root checks, it counts the adopted points before canonical conversion. Route count checks and coordinate validation run in the usual conversion path. Exceeding a Hard Limit rejects the input at the corresponding stage. The standard handler creates an entry only after parsing succeeds.
 
-These limits govern XML import. Canonical normalization, `gpx.create()`, `replaceData()`, Editor operations, Undo/Redo, Save Copy and Export can produce data outside the import limits. Remote transports have independent [network limits](PLUGINS.md#input-settings).
+Advisory Limits are independent of the canonical GPX model. `gpx.create()` and `replaceData()` can register data beyond the import limits. The Editor checks Advisory Limits when adding a Route or Route Point. Editing, deleting, reordering, and Undo/Redo remain available for existing data above those limits. Save Copy and GPX Export proceed without Advisory Limit warnings or rejection. Import applies the receiving app's Advisory and Hard Limits, so it may reject a saved or exported copy. Remote transports have independent [network limits](PLUGINS.md#input-settings).
 
 ### Track presentation mode
 

@@ -9,8 +9,9 @@ function escapeXml(value, field) {
       throw new Error(`Invalid XML character in GPX ${field}`);
     }
   }
+  // XML normalizes literal carriage returns before parsing character references.
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+    .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;").replaceAll("\r", "&#xD;");
 }
 
 function formatTimestamp(value, field) {

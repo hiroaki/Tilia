@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { instrumentPointerListeners, pointerBaseline } from "../helpers/pointer-listeners.js";
 
 const button = (page, name) => page.getByRole("button", { name, exact: true });
@@ -209,11 +210,19 @@ for (const renderer of ["svg", "canvas"]) {
     await expect(rows(page).first()).toHaveAttribute("data-route-point-row-id", b);
     await tab(page, "Waypoints").click();
     await expect(tab(page, "Routes")).toHaveAttribute("aria-selected", "true");
+    await button(page, "Save Copy").click();
+    await expect(lon).toHaveAttribute("aria-invalid", "true");
+    expect(await page.evaluate(() => window.editorHarness.app.entries.list().length)).toBe(1);
     await button(page, "Close").click();
     await button(page, "Track editor").click();
     await expect(lon).toBeFocused();
     await expect(lon).toHaveValue("180");
     await lon.fill("139.758");
+    await button(page, "Close").click();
+    expect((await routeDrawing(page)).markers.find(marker => marker.id === a).position).toEqual([35.681, 139.757]);
+    await button(page, "Track editor").click();
+    await expect(lon).toBeFocused();
+    await expect(lon).toHaveValue("139.758");
     await lon.press("Shift+Tab");
     await expect(rowControl(row, /Edit Latitude/)).toBeFocused();
     expect((await routeDrawing(page)).markers.find(marker => marker.id === a).position).toEqual([35.681, 139.758]);
@@ -536,9 +545,15 @@ test.describe("Route touch gestures", () => {
         expect(await page.evaluate(() => window.editorHarness.map.getZoom())).toBeGreaterThan(zoom);
         const center = () => page.evaluate(() => window.editorHarness.map.getCenter());
         const beforePan = await center();
+        await page.evaluate(() => {
+          window.routePanEnded = false;
+          window.editorHarness.map.once("moveend", () => { window.routePanEnded = true; });
+        });
         await send("touchStart", [blank]);
         for (const dx of [18, 36, 64]) await send("touchMove", [shift(blank, dx, -22)]);
         await send("touchEnd", []);
+        // Leaflet can schedule inertial pan after touchEnd returns.
+        await page.waitForFunction(() => window.routePanEnded);
         expect(await center()).not.toEqual(beforePan);
         await page.evaluate(() => window.editorHarness.map.setView([35.68, 139.76], 15, { animate: false }));
         await cancelled();
@@ -555,7 +570,7 @@ test.describe("Route touch gestures", () => {
       });
     }
 
-    for (const group of ["selection", "Cancel", "unuse", "destroy"]) {
+    for (const group of ["selection", "Save Copy", "Cancel", "unuse", "destroy"]) {
       test(`Route touch input is released on ${group} (${renderer})`, async ({ page }) => {
         const errors = [];
         page.on("pageerror", error => errors.push(error.stack));
@@ -563,14 +578,29 @@ test.describe("Route touch gestures", () => {
         for (const preview of [false, true]) {
           await test.step(preview ? "during preview" : "before dragstart", async () => {
             await start(page, renderer);
-            const initial = await routeDrawing(page);
-            const [id, nextId] = initial.markers.map(marker => marker.id);
+            const [id, nextId] = (await routeDrawing(page)).markers.map(marker => marker.id);
             const marker = markerFor(page, id);
             const idleListeners = await pointerBaseline(page);
             const { client, send, contact } = await routeTouch(page);
+            let committedPoint = first;
+            if (group === "Save Copy" && preview) {
+              await marker.tap();
+              const start = await contact(marker);
+              await send("touchStart", [start]);
+              await send("touchMove", [shift(start, 22, -12)]);
+              await send("touchEnd", []);
+              const [lat, lon] = (await routeDrawing(page)).markers.find(marker => marker.id === id).position;
+              expect([lat, lon]).not.toEqual([first.lat, first.lon]);
+              committedPoint = { ...first, lat, lon };
+              await expect(button(page, "Undo")).toBeEnabled();
+              await button(page, "Undo").click();
+              await button(page, "Redo").click();
+            }
+            const initial = await routeDrawing(page);
             const interruptions = group === "selection" ? ["point", "route", "tab", "panel"] : [group];
             for (const end of interruptions) {
-              await marker.tap();
+              await rowControl(rowFor(page, id), /Select route point/).click();
+              await expect(marker).toHaveAttribute("aria-pressed", "true");
               const selectedListeners = await pointerBaseline(page);
               expect(selectedListeners).toBeGreaterThan(idleListeners);
               await page.evaluate(id => {
@@ -591,7 +621,10 @@ test.describe("Route touch gestures", () => {
               else if (end === "route") await picker(page).selectOption({ index: 1 });
               else if (end === "tab") await tab(page, "Waypoints").evaluate(el => el.click());
               else if (end === "panel") await page.evaluate(() => window.closeEditorPanel());
-              else if (end === "Cancel") await button(page, "Cancel").evaluate(el => el.click());
+              else if (end === "Save Copy") {
+                await button(page, "Save Copy").evaluate(el => el.click());
+                await expect(button(page, "Start Edit")).toBeEnabled();
+              } else if (end === "Cancel") await button(page, "Cancel").evaluate(el => el.click());
               else if (end === "unuse") await page.evaluate(() => window.editorHarness.app.unuse("x-track-editor"));
               else await page.evaluate(() => window.editorHarness.destroy());
 
@@ -618,6 +651,15 @@ test.describe("Route touch gestures", () => {
                   expect(await page.evaluate(() => window.editorHarness.app.rendering.getSuppressionSnapshot())).toEqual([]);
                 }
               }
+              if (end === "Save Copy") {
+                const documents = await page.evaluate(() => {
+                  const { app } = window.editorHarness;
+                  return app.entries.list().map(({ id }) => app.domains.gpx.getDocument(id).document);
+                });
+                expect(documents.map(document => document.name)).toEqual(["Route UI.gpx", "Route UI (edited).gpx"]);
+                expect(documents[0].routes[0].points[0]).toEqual(first);
+                expect(documents[1].routes[0].points[0]).toEqual(committedPoint);
+              }
               expect(errors).toEqual([]);
             }
             await client.detach();
@@ -628,23 +670,140 @@ test.describe("Route touch gestures", () => {
   }
 });
 
-test("Route controls use provider limits and retain edits and undo on over-limit data", async ({ page }) => {
-  await start(page, "svg", source, { maxRoutes: 1, maxRoutePointsPerRoute: 1 });
+test("Save Copy distinguishes the last point, the last Route and the last GPX feature", async ({ page }) => {
+  await start(page, "svg", {
+    name: "Deletion.gpx",
+    routes: [{ name: "Last route", points: [first] }],
+    waypoints: source.waypoints,
+  });
+  async function saveCopy() {
+    await button(page, "Save Copy").click();
+    await expect(button(page, "Start Edit")).toBeEnabled();
+    return page.evaluate(() => {
+      const { app } = window.editorHarness;
+      return app.domains.gpx.getDocument(app.entries.list().at(-1).id).document;
+    });
+  }
+  async function editCopy(copy) {
+    await page.getByRole("combobox", { name: "GPX", exact: true }).selectOption({ label: copy.name });
+    await button(page, "Start Edit").click();
+  }
+
+  await rowControl(rows(page).first(), /Select route point 1/).click();
+  await button(page, "Delete Point").click();
+  const emptyRoute = await saveCopy();
+  expect(emptyRoute.routes).toEqual([{ name: "Last route", points: [] }]);
+  expect(emptyRoute.waypoints).toHaveLength(1);
+
+  await editCopy(emptyRoute);
+  await button(page, "Delete Route").click();
+  const withoutRoutes = await saveCopy();
+  expect(withoutRoutes.routes).toEqual([]);
+  expect(withoutRoutes.waypoints).toEqual(emptyRoute.waypoints);
+
+  await editCopy(withoutRoutes);
+  await tab(page, "Waypoints").click();
+  await page.getByRole("button", { name: /Select waypoint 1/ }).click();
+  await button(page, "Delete").click();
+  const empty = await saveCopy();
+  expect(empty).toEqual({
+    name: "Deletion (edited) (edited) (edited).gpx", metadata: { timestamp: null },
+    routes: [], tracks: [], waypoints: [],
+  });
+});
+
+test("over-limit routes remain editable and exportable while standard Input applies its own limits", async ({ page }) => {
+  const routes = [
+    { name: "Long route", points: [first, ...Array.from({ length: 100 }, () => p(35.682, 139.762))] },
+    ...Array.from({ length: 20 }, () => ({ points: [] })),
+  ];
+  const dialogs = [];
+  page.on("dialog", async dialog => {
+    dialogs.push(dialog.message());
+    await dialog.dismiss();
+  });
+  await start(page, "svg", { name: "Over limit.gpx", routes }, { maxRoutes: 20, maxRoutePointsPerRoute: 1 });
   await expect(button(page, "Add Route")).toBeDisabled();
   await expect(button(page, "Add Point")).toBeDisabled();
-  await expect(page.getByText(/limited to 1 routes per GPX/)).toBeVisible();
-  const [a] = (await routeDrawing(page)).markers.map(marker => marker.id);
-  await markerFor(page, a).click();
+  await expect(page.getByText(/limited to 20 routes per GPX/)).toBeVisible();
+  const firstRow = rows(page).first();
+  await rowControl(firstRow, /Select route point 1/).click();
   await button(page, "Move Down").click();
-  await expect(markerFor(page, a)).toHaveText("2");
+  await expect(rowControl(rows(page).nth(1), /Edit Name: First/)).toBeVisible();
   await button(page, "Delete Point").click();
+  await expect(rows(page)).toHaveCount(100);
   await expect(button(page, "Add Point")).toBeDisabled();
   await button(page, "Undo").click();
-  await expect(markerFor(page, a)).toHaveText("2");
+  await expect(rows(page)).toHaveCount(101);
+  await button(page, "Redo").click();
+  await expect(rows(page)).toHaveCount(100);
+  await button(page, "Undo").click();
+
+  await picker(page).selectOption({ index: 1 });
+  await button(page, "Delete Route").click();
+  await expect(picker(page).locator("option")).toHaveCount(20);
+  await button(page, "Undo").click();
+  await expect(picker(page).locator("option")).toHaveCount(21);
   await picker(page).selectOption({ index: 1 });
   await expect(button(page, "Add Point")).toBeEnabled();
   await button(page, "Add Point").click();
   await expect(button(page, "Add Point")).toBeDisabled();
+
+  await picker(page).selectOption({ index: 0 });
+  await rowControl(rows(page).nth(1), /Edit Name/).click();
+  await page.getByRole("textbox", { name: "Name value" }).fill("Edited above the limit");
+  await button(page, "Save Copy").click();
+  await expect(button(page, "Start Edit")).toBeEnabled();
+  const saved = await page.evaluate(() => {
+    const { app } = window.editorHarness;
+    return app.domains.gpx.getDocument(app.entries.list().at(-1).id).document;
+  });
+  expect(saved.name).toBe("Over limit (edited).gpx");
+  expect(saved.routes).toHaveLength(21);
+  expect(saved.routes[0].points).toHaveLength(101);
+  expect(saved.routes[0].points.slice(0, 2)).toEqual([
+    { ...p(35.682, 139.762), name: "", elevation: null, timestamp: null },
+    { ...first, name: "Edited above the limit" },
+  ]);
+  expect(saved.routes[1].points).toHaveLength(1);
+
+  await page.evaluate(() => window.editorHarness.app.use("x-gpx-export"));
+  await button(page, "GPX export").click();
+  await page.getByRole("combobox", { name: "Layer", exact: true }).selectOption({ label: saved.name });
+  const pendingDownload = page.waitForEvent("download");
+  await button(page, "Export GPX").click();
+  const download = await pendingDownload;
+  expect(download.suggestedFilename()).toBe(saved.name);
+  await expect(page.locator(".tilia-gpx-export-message")).toHaveText(`Downloaded ${saved.name}`);
+  expect(dialogs).toEqual([]);
+  const xml = await readFile(await download.path(), "utf8");
+
+  await page.goto("/tests/fixtures/application-lifecycle.html");
+  await page.waitForFunction(() => window.fixtureReady);
+  const attempts = await page.evaluate(async ({ xml, name }) => {
+    const results = [];
+    for (const advisoryLimits of [undefined, { maxRoutes: 21 }, { maxRoutes: 21, maxRoutePointsPerRoute: 101 }]) {
+      const app = window.lifecycle.create({
+        plugins: [["tilia-gpx-domain", { advisoryLimits }], "tilia-gpx-input"],
+      });
+      try {
+        await app.ready;
+        const result = await app.load(new File([xml], name, { type: "application/gpx+xml" })).then(
+          ({ entry }) => ({ document: app.domains.gpx.getDocument(entry.id).document }),
+          error => ({ error: error.details?.handlerError?.message ?? error.message }),
+        );
+        results.push({ ...result, entries: app.entries.list().length });
+      } finally {
+        await app.destroy();
+      }
+    }
+    return results;
+  }, { xml, name: saved.name });
+  expect(attempts).toEqual([
+    { error: expect.stringMatching(/Too many GPX routes.*21 > 20/), entries: 0 },
+    { error: expect.stringMatching(/Too many route points.*101 > 100/), entries: 0 },
+    { document: saved, entries: 1 },
+  ]);
 });
 
 test("Route controls explain zero and allow unlimited route counts", async ({ page }) => {

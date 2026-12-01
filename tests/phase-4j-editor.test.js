@@ -44,8 +44,30 @@ it("retains draft after failed create, then uses caller cancellation as the prec
     if(input.value.name.includes("edited")) { if(fail) throw new Error("save rejected"); if(held) await new Promise(resolve=>release=resolve); }
     return provider.prepareCreate(input);
   }});}}});}}})});
-  await start({builtins}); action("Save Copy"); await settle(); expect(draftLayer()).toBeDefined(); expect(f.app.entries.list()).toHaveLength(1);
-  fail=false; held=true; action("Save Copy"); await settle(); action("Cancel"); await settle(); release(); await settle(); expect(f.app.entries.list()).toHaveLength(1); expect(draftLayer()).toBeUndefined();
+  const entry = await start({ builtins });
+  const gpx = f.app.domains.gpx;
+  const original = gpx.getDocument(entry.id).document;
+  f.map.getCenter = () => ({ lat: 13, lng: 14 });
+  byClass(f.map.container, "tilia-track-editor-tab").find(button => button.textContent === "Routes").click();
+  action("Add Point");
+  action("Save Copy");
+  await settle();
+  expect(draftLayer()).toBeDefined();
+  expect(f.app.entries.list()).toHaveLength(1);
+
+  fail = false;
+  held = true;
+  action("Save Copy");
+  await settle();
+  expect(release).toBeTypeOf("function");
+  action("Cancel");
+  await settle();
+  release();
+  await settle();
+  expect(f.app.entries.list().map(({ id }) => id)).toEqual([entry.id]);
+  expect(gpx.getDocument(entry.id).document).toEqual(original);
+  expect(draftLayer()).toBeUndefined();
+  expect(f.context.rendering.getSuppressionSnapshot()).toEqual([]);
 });
 it("prevents duplicate saves and retains the full draft and history for retry after failure", async () => {
   const attempts = [];
@@ -80,11 +102,14 @@ it("prevents duplicate saves and retains the full draft and history for retry af
   const original = gpx.getDocument(entry.id).document;
   const tab = name => byClass(f.map.container, "tilia-track-editor-tab").find(button => button.textContent === name).click();
   f.map.getCenter = () => ({ lat: 13, lng: 14 });
+  tab("Routes");
+  action("Add Point");
   tab("Waypoints");
   action("Add Waypoint");
   tab("Tracks");
   const expected = structuredClone(original);
   expected.name = "initial (edited).gpx";
+  expected.routes[0].points.push({ lat: 13, lon: 14, name: "Route Point #2", elevation: null, timestamp: null });
   expected.waypoints.push({ lat: 13, lon: 14, name: "Waypoint #2", elevation: null, timestamp: null });
   const layer = draftLayer();
   layer.startEditing();
@@ -103,8 +128,10 @@ it("prevents duplicate saves and retains the full draft and history for retry af
   expect(f.context.rendering.getSuppressionSnapshot()).toMatchObject([{ entryId: entry.id, ref: { kind: "document" } }]);
   expect(draftLayer()).toBeDefined();
 
-  action("Redo");
-  await settle();
+  for (const label of ["Undo", "Undo", "Redo", "Redo", "Redo"]) {
+    action(label);
+    await settle();
+  }
   action("Save Copy");
   await settle();
   expect(attempts).toHaveLength(2);

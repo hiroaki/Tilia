@@ -172,15 +172,26 @@ test("uses normal GPX selection as the source and keeps the active draft when se
   ]);
 });
 
-test("Save Copy exports and reimports the full GPX document", async ({ page }) => {
+test("Save Copy exports and reimports the full GPX document after editing a Route", async ({ page }) => {
+  await page.route("**/plugins/x-track-editor/session.js", async route => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace("export function createEditorSession(", "function createEditorSession(");
+    await route.fulfill({ response, body: body + `
+      export function captureSession(options) {
+        return window.roundTripSession = createEditorSession(options);
+      }
+      export { captureSession as createEditorSession };
+    ` });
+  });
   await page.goto("/tests/fixtures/phase-4j/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
-  const { source, sourceId } = await page.evaluate(async () => {
+  const { source, sourceId, sourceView } = await page.evaluate(async () => {
     const { app } = window.phase4j;
-    const point = { lat: 35.68, lon: 139.76, name: "Start", description: "Notes & details", symbol: "Flag", elevation: 0, timestamp: 0 };
+    const timestamp = Date.parse("2025-01-02T03:04:05.737Z");
+    const point = { lat: 35.68, lon: 139.76, name: "Start", description: "Notes & details", symbol: "Flag", elevation: 0, timestamp };
     const data = {
       name: "Journey.gpx",
-      metadata: { name: "Survey", description: "Field notes", timestamp: 0 },
+      metadata: { name: "Survey", description: "Field notes\r\nSecond line", timestamp: 0 },
       tracks: [
         { name: "Walk", description: "Path", segments: [{ points: [point, { lat: 35.69, lon: 139.77 }] }, { points: [] }] },
         { name: "Hidden walk", segments: [{ points: [{ lat: 35.67, lon: 139.75 }] }] },
@@ -188,7 +199,9 @@ test("Save Copy exports and reimports the full GPX document", async ({ page }) =
       ],
       routes: [
         { name: "Plan", description: "Alternate", points: [point, { lat: 35.70, lon: 139.78 }] },
-        { name: "Empty route", points: [] },
+        { name: "Planned", points: [point] },
+        { name: "Planned", points: [] },
+        { points: [{ lat: 35.72, lon: 139.8 }] },
       ],
       waypoints: [point, { lat: 35.71, lon: 139.79, name: "Finish" }],
     };
@@ -196,7 +209,8 @@ test("Save Copy exports and reimports the full GPX document", async ({ page }) =
     const { id } = await gpx.create(data);
     await gpx.setTrackVisibility(id, { trackIndex: 1, visible: false }, { expectedRevision: gpx.get(id).revision });
     await gpx.setRouteVisibility(id, { routeIndex: 0, visible: false }, { expectedRevision: gpx.get(id).revision });
-    return { source: gpx.getDocument(id).document, sourceId: id };
+    await gpx.setStylePreset(id, "forest", { expectedRevision: gpx.get(id).revision });
+    return { source: gpx.getDocument(id).document, sourceId: id, sourceView: gpx.get(id) };
   });
 
   const editor = page.getByRole("button", { name: "Track editor", exact: true });
@@ -210,8 +224,44 @@ test("Save Copy exports and reimports the full GPX document", async ({ page }) =
   await editor.click();
   await expect(save).toBeEnabled();
 
+  await page.getByRole("tab", { name: "Routes", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Draft route" }).locator("option")).toHaveText([
+    "Plan", "Planned", "Planned", "(Untitled)",
+  ]);
+  const firstRow = page.locator("[data-route-point-row-id]").first();
+  await firstRow.getByRole("button", { name: /Select route point 1/ }).click();
+  await page.getByRole("button", { name: "Move Down", exact: true }).click();
+  await page.getByRole("button", { name: "Edit Route", exact: true }).click();
+  const routeForm = page.getByRole("dialog", { name: "Edit Route", exact: true });
+  await routeForm.getByLabel("Name", { exact: true }).fill("Edited plan");
+  await routeForm.getByLabel("Description", { exact: true }).fill("New & revised");
+  await routeForm.getByRole("button", { name: "OK", exact: true }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Routes", exact: true })).toHaveAttribute("aria-selected", "true");
+
+  const lastRow = page.locator("[data-route-point-row-id]").last();
+  await lastRow.getByRole("button", { name: /Edit Name/ }).click();
+  const input = page.getByRole("textbox", { name: "Name value" });
+  await input.fill("Edited start");
+  await input.press("Enter");
+
   const savedName = "Journey (edited).gpx";
-  const expected = { ...source, name: savedName };
+  const [edited, ...otherRoutes] = source.routes;
+  const [first, second] = edited.points;
+  const expected = {
+    ...source, name: savedName, routes: [
+      { name: "Edited plan", description: "New & revised", points: [second, { ...first, name: "Edited start" }] },
+      ...otherRoutes,
+    ],
+  };
+  const draft = await page.evaluate(async name => {
+    const { toGpxSource } = await import("/plugins/x-track-editor/draft.js");
+    const { draft, scope } = window.roundTripSession;
+    scope.assertAlive();
+    return toGpxSource(draft, name);
+  }, savedName);
+  expect(draft).toEqual(expected);
   await save.click();
   await expect(page.getByRole("button", { name: "Start Edit", exact: true })).toBeEnabled();
   const saved = await page.evaluate(id => {
@@ -219,7 +269,7 @@ test("Save Copy exports and reimports the full GPX document", async ({ page }) =
     const copy = app.entries.list().find(entry => entry.id !== id);
     return app.domains.gpx.getDocument(copy.id).document;
   }, sourceId);
-  expect(saved).toEqual(expected);
+  expect(saved).toEqual(draft);
 
   await page.getByRole("button", { name: "GPX export", exact: true }).click();
   await page.locator(".tilia-gpx-export-select").selectOption({ label: savedName });
@@ -227,20 +277,24 @@ test("Save Copy exports and reimports the full GPX document", async ({ page }) =
   await page.getByRole("button", { name: "Export GPX", exact: true }).click();
   const download = await pendingDownload;
   expect(download.suggestedFilename()).toBe(savedName);
+  const buffer = await readFile(await download.path());
+  const xml = buffer.toString("utf8");
+  expect(xml).not.toContain("(Untitled)");
+  expect(xml).not.toMatch(/\b(?:route-point|route|track-point|track|waypoint|segment)-\d+\b|\sid=/);
   await page.locator('.tilia-file-import-control input[type="file"]').setInputFiles({
     name: savedName,
     mimeType: "application/gpx+xml",
-    buffer: await readFile(await download.path()),
+    buffer,
   });
   await expect.poll(() => page.evaluate(() => window.phase4j.app.entries.list().length)).toBe(3);
   const documents = await page.evaluate(id => {
     const { app } = window.phase4j;
     return {
-      original: app.domains.gpx.getDocument(id).document,
+      original: app.domains.gpx.get(id),
       reimported: app.domains.gpx.getDocument(app.entries.list().at(-1).id).document,
     };
   }, sourceId);
-  expect(documents).toEqual({ original: source, reimported: expected });
+  expect(documents).toEqual({ original: sourceView, reimported: saved });
 });
 
 test("4J-B form, draggable markers and context menu automatically create persistent GPX", async ({ page }) => {
