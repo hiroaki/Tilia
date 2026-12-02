@@ -10,9 +10,12 @@ import {
   createDeleteOperation,
   createInsertOperation,
   createPointPatchOperation,
+  createSegmentDeleteOperation,
+  createSegmentInsertOperation,
   createPointsDeleteOperation,
   createTrackDeleteOperation,
   createTrackInsertOperation,
+  createTrackPatchOperation,
 } from "../plugins/x-track-editor/track-operations.js";
 import { createHistory } from "../plugins/x-track-editor/history.js";
 import { normalizeGpxDocument } from "../src/gpx/document.js";
@@ -170,7 +173,7 @@ describe("x-track-editor draft and history", () => {
     expect(history.canRedo()).toBe(false);
   });
 
-  it("restores an emptied segment and track through undo", () => {
+  it("keeps the parent track and segment in place through deletion and undo", () => {
     const draft = createDraftDocument(createSource());
     const history = createHistory((operation, direction) => applyOperation(draft, operation, direction));
     const track = draft.tracks[0];
@@ -184,16 +187,18 @@ describe("x-track-editor draft and history", () => {
 
     applyOperation(draft, operation);
     history.record(operation);
-    expect(draft.tracks.map((candidate) => candidate.name)).toEqual(["B"]);
+    expect(segment.points).toEqual([]);
+    expect(draft.tracks[0].segments[0]).toBe(segment);
 
     history.undo();
     expect(draft.tracks.map((candidate) => candidate.name)).toEqual(["A", "B"]);
     expect(findDraftSegment(draft, track.id, segment.id)).toEqual(originalTrack.segments[0]);
     expect(draft.tracks[0]).toEqual(originalTrack);
-    expect(draft.tracks[0]).not.toBe(track);
+    expect(draft.tracks[0]).toBe(track);
     expect(draft.tracks[0].segments[0].points[0]).not.toBe(operation.point);
     history.redo();
-    expect(draft.tracks.map((candidate) => candidate.name)).toEqual(["B"]);
+    expect(segment.points).toEqual([]);
+    expect(draft.tracks[0].segments[0]).toBe(segment);
   });
 
   it("atomically deletes and restores multiple points in original order", () => {
@@ -214,14 +219,14 @@ describe("x-track-editor draft and history", () => {
     );
     applyOperation(draft, operation);
     history.record(operation);
-    expect(findDraftSegment(draft, track.id, segment.id)).toBeNull();
+    expect(findDraftSegment(draft, track.id, segment.id)).toMatchObject({ points: [] });
     expect(history.canUndo()).toBe(true);
 
     history.undo();
     expect(findDraftSegment(draft, track.id, segment.id).points).toEqual(originalPoints);
     expect(history.canUndo()).toBe(false);
     history.redo();
-    expect(findDraftSegment(draft, track.id, segment.id)).toBeNull();
+    expect(findDraftSegment(draft, track.id, segment.id)).toMatchObject({ points: [] });
     expect(history.canRedo()).toBe(false);
   });
 
@@ -255,7 +260,7 @@ describe("x-track-editor draft and history", () => {
     expect(segment.points).toEqual([originalPoints[1], originalPoints[3]]);
   });
 
-  it("restores a track removed by one atomic multiple-point deletion", () => {
+  it("keeps a track and its empty segment after atomic multiple-point deletion", () => {
     const draft = createDraftDocument(createSource());
     const history = createHistory((operation, direction) => applyOperation(draft, operation, direction));
     const track = draft.tracks[0];
@@ -269,7 +274,9 @@ describe("x-track-editor draft and history", () => {
 
     applyOperation(draft, operation);
     history.record(operation);
-    expect(draft.tracks.some((candidate) => candidate.id === track.id)).toBe(false);
+    expect(draft.tracks[0]).toBe(track);
+    expect(track.segments[0]).toBe(segment);
+    expect(segment.points).toEqual([]);
     history.undo();
     expect(draft.tracks.find((candidate) => candidate.id === track.id)).toEqual(originalTrack);
   });
@@ -297,4 +304,43 @@ describe("x-track-editor draft and history", () => {
     expect(draft.tracks).toEqual(before);
     expect(history.canUndo()).toBe(false);
   });
+  it("replays segment insertion and deletion with the original IDs, points, and order", () => {
+    const draft = createDraftDocument(createSource());
+    const history = createHistory((operation, direction) => applyOperation(draft, operation, direction));
+    const track = draft.tracks[0];
+    const initialSegment = structuredClone(track.segments[0]);
+    const coordinates = [{ lat: 35, lng: 136 }, { lat: 36, lng: 137 }];
+    const add = createSegmentInsertOperation(draft, track.id, coordinates);
+    expect(applyOperation(draft, add)).toBe(true);
+    history.record(add);
+    expect(track.segments).toEqual([initialSegment, add.segment]);
+    expect(add.segment.points[0]).toMatchObject({ lat: 35, lon: 136, elevation: null, timestamp: null });
+    const remove = createSegmentDeleteOperation(draft, track.id, initialSegment.id);
+    expect(applyOperation(draft, remove)).toBe(true);
+    history.record(remove);
+    expect(track.segments).toEqual([add.segment]);
+    history.undo();
+    history.undo();
+    expect(track.segments).toEqual([initialSegment]);
+    history.redo();
+    history.redo();
+    expect(track.segments).toEqual([add.segment]);
+    expect(track.segments[0]).not.toBe(add.segment);
+  });
+
+  it("applies Track name and description together and restores absent attributes exactly", () => {
+    const draft = createDraftDocument(createSource());
+    const track = draft.tracks[1];
+    const segments = track.segments;
+    const operation = createTrackPatchOperation(draft, track.id, { name: " ", description: " Notes " });
+    expect(applyOperation(draft, operation)).toBe(true);
+    expect(track).not.toHaveProperty("name");
+    expect(track.description).toBe("Notes");
+    expect(createTrackPatchOperation(draft, track.id, { name: "", description: "Notes" })).toBeNull();
+    applyOperation(draft, operation, "reverse");
+    expect(track.name).toBe("B");
+    expect(track).not.toHaveProperty("description");
+    expect(track.segments).toBe(segments);
+  });
+
 });

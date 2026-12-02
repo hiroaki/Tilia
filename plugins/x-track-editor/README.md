@@ -55,7 +55,7 @@ Before a session starts, selecting a GPX document or one of its features on the 
 
 Layers continues to manage the registered GPX entries. Changes to source visibility or data apply when its drawing is restored after the session. The draft keeps its own data and map layers through source changes, renderer changes, and panel closure.
 
-**Create new GPX** opens an empty draft, even when no GPX entries are loaded. **Save Copy** registers a draft started this way as `Untitled.gpx`. **Cancel** discards the draft before any entry is created.
+**Create new GPX** opens an empty draft, even when no GPX entries are loaded. The draft initially has the name `Untitled.gpx`. **Cancel** discards the draft before any entry is created.
 
 Once editing starts, changes to or deletion of the source entry do not change the draft or prevent **Save Copy**. Editing and Undo/Redo remain available even if the GPX renderer plugin is removed. Removing the editor plugin or shutting down the application ends the session. **Close** keeps the session, selected tab, and any pending cell edit so you can continue when you reopen the panel.
 
@@ -65,19 +65,23 @@ A segment containing only one point is displayed as a filled circle. Clicking th
 
 ## Switching editor tabs
 
-**Tracks** is the initial tab. The map shows the full draft in all three tabs. Return to Tracks and click a draft segment to select points and resume editing.
+**Waypoints** is the initial tab. The map shows the full draft in all three tabs. Return to Tracks and click a draft segment to select points and resume editing.
 
 Switching tabs applies a valid pending cell edit. An invalid value keeps the current tab open and the field focused until you correct it or press **Escape**. Switching clears the local track-point selection and ends unfinished map gestures.
 
-The GPX source menu, **Start Edit**, **Create new GPX**, **Save Copy**, **Cancel**, **Undo**, and **Redo** are shared. The tabs use one draft and one history. Undo and Redo update the shape on the map from any tab and keep the active tab. Closing and reopening the panel during a session keeps the active tab and Route selection.
+The GPX source menu, **Start Edit**, **Create new GPX**, **Save Copy**, **Cancel**, **Undo**, and **Redo** are shared. The tabs use one draft and one history. Undo and Redo update the shape on the map from any tab and keep the active tab. Closing and reopening the panel during a session keeps the active tab and Track, Segment, and Route selection.
 
-## Adding and deleting tracks
+## Editing tracks and segments
 
-In **Tracks**, **Add Track** creates a short diagonal near the map center with one segment and two points. The usual span is 64 pixels horizontally and 36 vertically. It shrinks or shifts inward when the visible part of the base world is small or near its edge. The map moves to the equivalent view in the base world only when the current view cannot fit the track there. The new track is selected in **Draft track**. Click its line to edit its points.
+In **Tracks**, **Add Track** creates a short diagonal near the map center with one segment and two points. The usual span is 64 pixels horizontally and 36 vertically. It shrinks or shifts inward when the visible part of the base world is small or near its edge. The map moves to the equivalent view in the base world only when the current view cannot fit the track there. The new track and segment are selected. Click the line to show point editing handles.
 
 The new track name is `Track #n`, where `n` is the current track count plus one. Point elevation and time start unset. Undo and Redo reuse the original name and coordinates.
 
-**Delete Track** removes the selected track and all its segments and points. Select a track in **Draft track** or click a segment on the map. Use the menu to select an empty track. Whole-track changes share the same Undo/Redo history as point edits. Deleting the last track leaves the session open and the draft available for saving. Correct or cancel an invalid inspector value before adding or deleting a track.
+**Edit Track** changes the selected track's name and description together. Blank attributes are omitted and unnamed tracks appear as `(Untitled)` in the selector. **Delete Track** removes the selected track and its segments.
+
+Choose **Draft track** and **Draft segment** to select a segment, including an empty one. The editor displays the total number of points in that segment. Selecting a different track or segment ends local point editing and clears the point selection. Clicking a segment on the map selects it in both menus and opens local point editing.
+
+**Add Segment** appends and selects a segment with the same two-point placement used by **Add Track**. **Delete Segment** removes the segment and its points and selects the next segment, or the previous one if the deleted segment was last. The track remains available when it has no segments. Undo and Redo preserve IDs, attributes, and order.
 
 ## Editing waypoints
 
@@ -110,6 +114,8 @@ The GPX domain's Advisory Limits determine when **Add Route** and **Add Point** 
 | Drag a smaller midpoint marker | Insert a point at the drop location |
 | Right-click a point marker (or use your device’s context-menu gesture) | Delete the point |
 | Click a point marker | Select it and show its inspector values |
+
+**Add Point** below the Tracks table appends one point at the map center to the selected segment, including an empty segment. The editor selects the new point and shows only its row. At a duplicate coordinate, the new point remains editable and deletable in the table even if the map handles represent other points.
 
 Clicking a midpoint alone does not insert or select a point. New points start without elevation or timestamps; enter those values in the inspector if needed. They are not interpolated automatically.
 
@@ -148,13 +154,11 @@ When a cell is not being edited, the inspector displays rounded coordinates and 
 
 ## Deleting selected points
 
-**Delete 1 point** or **Delete N points** deletes the selected points as one undoable action, then clears the selection. If the deletion empties a segment, that segment is removed; if its track has no remaining segments, the track is removed too.
-
-**Undo** restores the complete deletion, including any removed segments and tracks, but does not recreate the cleared selection. After restoring a completely removed segment or track, click its draft line or single-point circle to show editing markers again.
+**Delete 1 point** or **Delete N points** deletes the selected points as one undoable action, then clears the point selection. Right-clicking an editing handle deletes that point. Both operations keep the segment and track, even after their final point is deleted. **Undo** restores the deleted points in their original order. Click a restored line or single-point circle to restart local editing.
 
 ## Undo and Redo
 
-Undo and Redo cover Track, Waypoint, and Route edits in one chronological history. Changing the selection or focus is not undoable. Undo/Redo can retain selected points that are still available for editing, but do not restore a cleared selection. Making a new edit after Undo clears the Redo history.
+Undo and Redo cover GPX entry names and Track, Segment, Point, Waypoint, and Route edits in one chronological history. Changing the selection or focus is not undoable. Undo/Redo can retain selected points that are still available for editing, but do not restore a cleared selection. Making a new edit after Undo clears the Redo history.
 
 Buttons are enabled when the matching operation is available. Shortcuts work while keyboard focus is in the map and outside a form input:
 
@@ -166,7 +170,7 @@ Buttons are enabled when the matching operation is available. Shortcuts work whi
 
 ## Saving or cancelling
 
-**Save Copy** applies any valid unfinished inspector edit, hides the editing markers, and creates a new visible GPX entry in the app. Successful creation ends the session and removes the draft display. You can save an empty draft or a draft without edits. Copies of existing entries receive ` (edited)` before a final `.gpx` extension, for example `walk.gpx` becomes `walk (edited).gpx`.
+**Save Copy** applies any valid unfinished inspector edit, hides the editing markers, and creates a new visible GPX entry in the app. Successful creation ends the session and removes the draft display. You can save an empty draft or a draft without edits. Starting an edit initializes the draft name with ` (edited)` before a final `.gpx` extension, for example `walk (edited).gpx`. An empty draft starts as `Untitled.gpx`. Use the edit icon next to the name to rename the copy. **Save Copy** uses the current draft name exactly. GPX metadata has its own name and remains independent of the entry name.
 
 **Save Copy** includes the entire draft, including hidden features and empty tracks, segments, or routes supported by the GPX model. It preserves document metadata (name, description, and time), track and route names and descriptions, and point coordinates, elevation, time, name, description, and symbol. The new entry uses the GPX provider's default display settings.
 

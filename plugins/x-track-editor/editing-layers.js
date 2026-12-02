@@ -261,5 +261,9 @@ export function createDraftTrackLayers({
   }
 
   build(initialTrack);
-  return { dispose: () => scope.dispose(), sync, setEditable, startEditingPoint, bringSinglePointsToFront };
+  return {
+    dispose: () => scope.dispose(),
+    sync, setEditable, startEditingPoint, bringSinglePointsToFront,
+    findLayer: segmentId => layerRecords.find(record => record.segmentId === segmentId && record.scope.alive)?.layer,
+  };
 }

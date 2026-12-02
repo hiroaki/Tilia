@@ -56,7 +56,7 @@ The inventory below records the consumers before minimization; test titles and a
 - [smoke/editor.spec.js](../smoke/editor.spec.js): deleting selected and unselected points only removes deleted IDs from selection
 - [smoke/editor.spec.js](../smoke/editor.spec.js): area selection replaces selection with one point and restores normal editing
 - [smoke/editor.spec.js](../smoke/editor.spec.js): empty area selection retries, multiple selection succeeds, and Escape cancels
-- [smoke/editor.spec.js](../smoke/editor.spec.js): bulk delete removes and Undo restores the final segment and track
+- [smoke/editor.spec.js](../smoke/editor.spec.js): bulk delete keeps the empty segment and track and Undo restores their points
 - [smoke/editor.spec.js](../smoke/editor.spec.js): editor point deletion retains local editing until the final structure is removed
 - [smoke/editor.spec.js](../smoke/editor.spec.js): clicking a normal track selects its GPX source without starting a session
 - [smoke/editor.spec.js](../smoke/editor.spec.js): displays multiple draft tracks and transfers local editing between segments

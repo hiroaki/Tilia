@@ -8,9 +8,9 @@ import { registerLauncher } from "../../src/ui/toolbar-launcher.js";
 import { createButton, createSelect } from "../../src/map/controls.js";
 import { scopeIsOperational } from "../../src/ownership/scope.js";
 import { RenderingError, renderingErrorCodes } from "../../src/rendering/errors.js";
-import { findDraftSegment, findDraftTrack } from "./draft.js";
+import { createInsertedDraftPoint, findDraftSegment, findDraftTrack } from "./draft.js";
 import { getDraftDisplayName } from "./display-name.js";
-import { createEditorSession } from "./session.js";
+import { createEditorSession, createEntryRenameOperation } from "./session.js";
 import { createPointSelectionFooter, mountEditorPanel } from "./panel.js";
 import { createRoutePanel } from "./route-panel.js";
 import { createDraftTrackLayers } from "./editing-layers.js";
@@ -33,10 +33,14 @@ import {
   readInspectorCell,
 } from "./form.js";
 import {
+  createInsertOperation,
   createPointPatchOperation,
+  createSegmentDeleteOperation,
+  createSegmentInsertOperation,
   createPointsDeleteOperation,
   createTrackDeleteOperation,
   createTrackInsertOperation,
+  createTrackPatchOperation,
 } from "./track-operations.js";
 import {
   createEmptySelection,
@@ -119,6 +123,10 @@ export const trackEditorPlugin = {
     function setPointSelection(selection) {
       if (!session || session.saving) {
         return;
+      }
+      if (selection) {
+        session.selectedTrackId = selection.trackId;
+        session.selectedSegmentId = selection.segmentId;
       }
       session.selection = selection ? createPointSelection({
         trackId: selection.trackId,
@@ -214,7 +222,7 @@ export const trackEditorPlugin = {
       const selectedIds = new Set(selectedPoints.map(({ pointId }) => pointId));
       if (!selectedIds.has(session.inspector.focusedPointId)) session.inspector.focusedPointId = null;
       if (!selectedIds.has(session.inspector.editingCell?.id)) session.inspector.editingCell = null;
-      session.selectionOverlay.sync(session.localEditing ? selectedPoints : [], {
+      session.selectionOverlay.sync(activeTab === "tracks" ? selectedPoints : [], {
         focusedPointId: session.inspector.focusedPointId,
       });
       renderPanel();
@@ -223,7 +231,7 @@ export const trackEditorPlugin = {
     function syncInspectorFocus() {
       if (!session) return;
       const selectedPoints = resolveSelectedPoints(session.draft, session.selection);
-      session.selectionOverlay.sync(session.localEditing ? selectedPoints : [], {
+      session.selectionOverlay.sync(activeTab === "tracks" ? selectedPoints : [], {
         focusedPointId: session.inspector.focusedPointId,
       });
     }
@@ -239,7 +247,7 @@ export const trackEditorPlugin = {
 
     function endUserLocalEditing() {
       cancelRectangleSelection();
-      if (!session?.localEditing) {
+      if (!session || (!session.localEditing && session.selection.pointIds.size === 0)) {
         return;
       }
       detachLocalEditing();
@@ -288,33 +296,47 @@ export const trackEditorPlugin = {
       return segment.points[Math.min(hint.index, segment.points.length - 1)]?.id || null;
     }
 
-    function startLocalEditing({ trackId, segmentId, layer, latlng }) {
-      if (!session || session.saving || activeTab !== "tracks" || !validateInspectorCell().valid) return;
+    function startLocalEditing({ trackId, segmentId, latlng }) {
+      const current = session;
+      if (!canEditTracks() || !commitInspectorCell() || !isCurrentSession(current) || !canEditTracks()) return;
+      const layer = current.layersByTrackId.get(trackId)?.findLayer(segmentId);
+      if (!layer) return;
       cancelRectangleSelection();
-      if (session.localEditing?.layer !== layer) {
-        detachLocalEditing();
-      }
+      if (current.localEditing?.layer !== layer) detachLocalEditing();
+      if (!isCurrentSession(current)) return;
       clearSelection();
-      session.selectedTrackId = trackId;
+      current.selectedTrackId = trackId;
+      current.selectedSegmentId = segmentId;
       layer.startEditing(latlng);
-      session.localEditing = { trackId, segmentId, layer };
+      if (!isCurrentSession(current) || activeTab !== "tracks") return;
+      current.localEditing = { trackId, segmentId, layer };
       syncSelectionPresentation();
     }
 
-    function syncTrackLayers(trackId, restoreHint = null) {
-      const track = findDraftTrack(session.draft, trackId);
-      const controller = session.layersByTrackId.get(trackId);
-      if (session.rectangleSelection.isDragging()) {
-        cancelRectangleSelection();
-      }
-      const restoreLocalEditing = session.localEditing?.trackId === trackId;
-      if (restoreLocalEditing) {
-        detachLocalEditing();
-      }
+    function reconcileTrackSelection(current, operation) {
+      const track = findDraftTrack(current.draft, current.selectedTrackId);
+      if (!track) current.selectedTrackId = null;
+      if (!current.selectedSegmentId || track?.segments.some(({ id }) => id === current.selectedSegmentId)) return;
+      const removedIndex = operation?.segmentId === current.selectedSegmentId ? operation.index : undefined;
+      current.selectedSegmentId = removedIndex === undefined ? null
+        : track?.segments[Math.min(removedIndex, track.segments.length - 1)]?.id ?? null;
+    }
+
+    function syncTrackLayers(trackId, { restoreHint, operation, startAt } = {}) {
+      const current = session;
+      const panelMount = mount;
+      if (!isCurrentSession(current)) return;
+      const track = findDraftTrack(current.draft, trackId);
+      const controller = current.layersByTrackId.get(trackId);
+      if (current.rectangleSelection.isDragging()) cancelRectangleSelection();
+      if (!isCurrentSession(current)) return;
+      const restoreLocalEditing = current.localEditing?.trackId === trackId;
+      if (restoreLocalEditing) detachLocalEditing();
+      if (!isCurrentSession(current)) return;
+      reconcileTrackSelection(current, operation);
       if (!track) {
-        if (session.selectedTrackId === trackId) session.selectedTrackId = null;
         if (controller) {
-          session.layersByTrackId.delete(trackId);
+          current.layersByTrackId.delete(trackId);
           void controller.dispose().catch(report);
         }
       } else if (controller) {
@@ -322,18 +344,30 @@ export const trackEditorPlugin = {
       } else {
         createTrackLayers(track);
       }
-      if (restoreLocalEditing && controller && track) {
-        const pointId = resolveRestorePointId(restoreHint);
-        if (pointId) {
-          session.localEditing = controller.startEditingPoint(pointId, { selectPoint: false });
-          if (session.localEditing) {
-            reconcileSelectionWithRange(
-              session.localEditing,
-              session.localEditing.layer.getEditablePointRange(),
-            );
+      if (!isCurrentSession(current)) return;
+      const hint = startAt ?? (restoreLocalEditing ? restoreHint : null);
+      if (hint) {
+        const owner = current.layersByTrackId.get(trackId);
+        const layer = owner?.findLayer(hint.segmentId);
+        const targetIsCurrent = () => isCurrentSession(current) && canEditTracks() &&
+          current.selectedTrackId === trackId && current.selectedSegmentId === hint.segmentId &&
+          current.layersByTrackId.get(trackId)?.findLayer(hint.segmentId) === layer &&
+          (!startAt || (mount === panelMount && scopeIsOperational(panelMount?.scope) &&
+            current.selection.pointIds.has(startAt.pointId)));
+        if (layer && targetIsCurrent()) {
+          const pointId = startAt ? startAt.pointId : resolveRestorePointId(hint);
+          if (pointId) {
+            const localEditing = owner.startEditingPoint(pointId, { selectPoint: false });
+            if (!isCurrentSession(current)) return;
+            if (localEditing?.layer === layer && targetIsCurrent()) {
+              current.localEditing = localEditing;
+            } else if (startAt && owner.findLayer(hint.segmentId) === layer && current.localEditing?.layer !== layer) {
+              layer.endEditing();
+            }
           }
         }
       }
+      if (!isCurrentSession(current)) return;
       reconcileSelectionWithDraft();
       syncSelectionPresentation();
     }
@@ -358,13 +392,13 @@ export const trackEditorPlugin = {
         editable: activeTab === "tracks",
         options: { editablePointRadius, pane: current.draftPane.name, handlePane: current.handlesPane.name },
         onOperation(operation, context) {
-          if (activeTab !== "tracks" || !session?.edit(operation)) return false;
+          if (activeTab !== "tracks" || !isCurrentSession(current) || current.detailsDialog || !current.edit(operation)) return false;
           if (context.type === "pointdelete"
             && session.selection.trackId === context.trackId
             && session.selection.segmentId === context.segmentId) {
             session.selection.pointIds.delete(context.pointId);
           }
-          if (context.type === "pointdelete" && !findDraftSegment(session.draft, context.trackId, context.segmentId)) {
+          if (context.type === "pointdelete" && findDraftSegment(current.draft, context.trackId, context.segmentId)?.points.length === 0) {
             syncTrackLayers(context.trackId);
             return true;
           }
@@ -375,14 +409,14 @@ export const trackEditorPlugin = {
           return true;
         },
         onPointSelect(selection) {
-          if (!validateInspectorCell().valid) return;
+          if (!isCurrentSession(current) || current.detailsDialog || !validateInspectorCell().valid) return;
           setPointSelection(selection);
           syncSelectionPresentation();
         },
         onLayersChanged: restoreSinglePointOrder,
         onLocalEditingRequest: startLocalEditing,
         onLocalEditingEnd({ layer }) {
-          if (session?.localEditing?.layer === layer) {
+          if (isCurrentSession(current) && current.localEditing?.layer === layer) {
             cancelRectangleSelection();
             session.localEditing = null;
             clearSelection();
@@ -427,7 +461,7 @@ export const trackEditorPlugin = {
       const initialized = createEditorSession({
         scope,
         source,
-        copyName: view ? undefined : source.name,
+        newDocument: !view,
         advisoryLimits,
         createEntry: (output, options) => gpx.create(output, options),
         onRouteEdit: operation => syncRouteChange(initialized, operation, true),
@@ -436,6 +470,8 @@ export const trackEditorPlugin = {
       session = Object.assign(initialized, {
         selection: createEmptySelection(),
         selectedTrackId: null,
+        selectedSegmentId: null,
+        detailsDialog: null,
         selectedWaypointId: null,
         waypointCell: null,
         waypointDialog: null,
@@ -664,7 +700,7 @@ export const trackEditorPlugin = {
         return true;
       }
       current.edit(operation);
-      syncTrackLayers(selection.trackId, captureRestoreHint());
+      syncTrackLayers(selection.trackId, { restoreHint: captureRestoreHint() });
       return isCurrentSession(current);
     }
 
@@ -680,18 +716,16 @@ export const trackEditorPlugin = {
     }
 
     function deleteSelectedPoints() {
-      if (!session || session.saving || session.selection.pointIds.size === 0 || !commitInspectorCell()) return;
+      const current = beginTrackAction();
+      if (!current || current.selection.pointIds.size === 0) return;
       const { trackId, segmentId, pointIds } = session.selection;
-      const localEditing = session.localEditing;
-      if (!localEditing
-        || localEditing.trackId !== trackId
-        || localEditing.segmentId !== segmentId) {
+      if (session.selectedTrackId !== trackId || session.selectedSegmentId !== segmentId) {
         resetAfterSelectionConsistencyFailure({
-          reason: "editing-context-mismatch",
+          reason: "selected-segment-mismatch",
           selectionTrackId: trackId,
           selectionSegmentId: segmentId,
-          editingTrackId: localEditing?.trackId || null,
-          editingSegmentId: localEditing?.segmentId || null,
+          editingTrackId: session.selectedTrackId,
+          editingSegmentId: session.selectedSegmentId,
           expectedCount: pointIds.size,
         });
         return;
@@ -709,9 +743,9 @@ export const trackEditorPlugin = {
 
       const restoreHint = captureRestoreHint();
       cancelRectangleSelection();
-      session.edit(operation);
+      if (!isCurrentSession(current) || !current.edit(operation)) return;
       clearSelection();
-      syncTrackLayers(trackId, restoreHint);
+      syncTrackLayers(trackId, { restoreHint });
     }
 
     function applyHistory(direction) {
@@ -728,13 +762,14 @@ export const trackEditorPlugin = {
       }
       if (operation.routeId) syncRouteChange(current, operation);
       else if (operation.waypointId) syncWaypoint(operation.waypointId);
-      else syncTrackLayers(operation.trackId, restoreHint);
+      else if (operation.type === "entry-rename" || operation.type === "track-patch") renderPanel();
+      else syncTrackLayers(operation.trackId, { restoreHint, operation });
     }
 
     function commitActiveInput() {
       const current = session;
       if (!current) return true;
-      if (!isCurrentSession(current)) return false;
+      if (!isCurrentSession(current) || current.detailsDialog) return false;
       const committed = activeTab === "tracks" ? commitInspectorCell()
         : activeTab === "waypoints" ? !current.waypointDialog && commitWaypointCell()
         : !current.routeDialog && commitRouteCell();
@@ -743,7 +778,7 @@ export const trackEditorPlugin = {
 
     function canSelectRoute(current) {
       return activeTab === "routes" && scopeIsOperational(mount?.scope) &&
-        isCurrentSession(current) && !current.buildingTracks && !current.saving && !current.routeDialog;
+        isCurrentSession(current) && !current.buildingTracks && !current.saving && !current.routeDialog && !current.detailsDialog;
     }
 
     function selectedRoute(current) {
@@ -921,7 +956,7 @@ export const trackEditorPlugin = {
 
     function canEditWaypoints() {
       return activeTab === "waypoints" && mount && scopeIsOperational(mount.scope) &&
-        isCurrentSession(session) && !session.buildingTracks && !session.saving;
+        isCurrentSession(session) && !session.buildingTracks && !session.saving && !session.detailsDialog;
     }
 
     function syncWaypointMode() {
@@ -1041,36 +1076,136 @@ export const trackEditorPlugin = {
     }
 
     function canEditTracks() {
-      return activeTab === "tracks" && session && !session.buildingTracks && !session.saving;
+      return activeTab === "tracks" && isCurrentSession(session) &&
+        !session.buildingTracks && !session.saving && !session.detailsDialog;
     }
 
-    function addTrack() {
-      if (!canEditTracks() || !commitInspectorCell()) return;
+    function beginTrackAction() {
       const current = session;
+      const panelMount = mount;
+      return canEditTracks() && commitInspectorCell() && canEditTracks() &&
+        session === current && mount === panelMount && scopeIsOperational(panelMount?.scope) ? current : null;
+    }
+
+    function changeTrackSelection(current, trackId, segmentId) {
+      cancelRectangleSelection();
+      if (!isCurrentSession(current)) return false;
+      detachLocalEditing();
+      if (!isCurrentSession(current)) return false;
+      clearSelection();
+      current.selectedTrackId = trackId;
+      current.selectedSegmentId = segmentId;
+      return true;
+    }
+
+    function addTrackOrSegment(asSegment) {
+      const current = beginTrackAction();
+      if (!current) return;
+      const panelMount = mount;
+      const trackId = current.selectedTrackId;
+      if (asSegment && !findDraftTrack(current.draft, trackId)) return;
       const coordinates = initialTrackCoordinates(map);
+      if (!isCurrentSession(current) || !canEditTracks() || panelMount !== mount ||
+          !scopeIsOperational(panelMount.scope) || current.selectedTrackId !== trackId) return;
       if (!coordinates) {
-        setStatus("the map is too small to place a track");
+        setStatus(`the map is too small to place a ${asSegment ? "segment" : "track"}`);
         return;
       }
-      if (session !== current || !scopeIsOperational(current.scope)) return;
-      const operation = createTrackInsertOperation(current.draft, coordinates);
-      cancelRectangleSelection();
-      detachLocalEditing();
-      clearSelection();
-      current.edit(operation);
-      current.selectedTrackId = operation.trackId;
+      const operation = asSegment ? createSegmentInsertOperation(current.draft, trackId, coordinates)
+        : createTrackInsertOperation(current.draft, coordinates);
+      const segmentId = asSegment ? operation.segmentId : operation.track.segments[0].id;
+      if (!changeTrackSelection(current, operation.trackId, segmentId) || !current.edit(operation)) return;
       syncTrackLayers(operation.trackId);
-      mount?.container.querySelector?.(".tilia-track-editor-add-track")?.focus();
+      if (mount === panelMount && isCurrentSession(current)) trackPanel.focusAdd(asSegment);
     }
 
-    function deleteTrack() {
-      if (!canEditTracks() || !session.selectedTrackId || !commitInspectorCell()) return;
-      const operation = createTrackDeleteOperation(session.draft, session.selectedTrackId);
+    function deleteTrackOrSegment(asSegment) {
+      const current = beginTrackAction();
+      if (!current) return;
+      const { selectedTrackId, selectedSegmentId } = current;
+      const operation = asSegment ? createSegmentDeleteOperation(current.draft, selectedTrackId, selectedSegmentId)
+        : createTrackDeleteOperation(current.draft, selectedTrackId);
       if (!operation) return;
+      const panelMount = mount;
       cancelRectangleSelection();
-      session.edit(operation);
-      syncTrackLayers(operation.trackId);
-      mount?.container.querySelector?.(".tilia-track-editor-add-track")?.focus();
+      if (!isCurrentSession(current) || !current.edit(operation)) return;
+      syncTrackLayers(operation.trackId, { operation });
+      if (mount === panelMount && isCurrentSession(current)) trackPanel.focusAdd(asSegment);
+    }
+
+    function appendTrackPoint() {
+      const current = beginTrackAction();
+      if (!current) return;
+      const panelMount = mount;
+      const { selectedTrackId: trackId, selectedSegmentId: segmentId } = current;
+      const segment = findDraftSegment(current.draft, trackId, segmentId);
+      if (!segment) return;
+      const position = initialWaypointPosition(map);
+      if (!position || !isCurrentSession(current) || !canEditTracks() || mount !== panelMount ||
+          !scopeIsOperational(panelMount.scope) || current.selectedTrackId !== trackId ||
+          current.selectedSegmentId !== segmentId || findDraftSegment(current.draft, trackId, segmentId) !== segment) return;
+      cancelRectangleSelection();
+      if (!isCurrentSession(current) || current.selectedTrackId !== trackId || current.selectedSegmentId !== segmentId) return;
+      const point = createInsertedDraftPoint(current.draft, { lat: position.lat, lng: position.lon });
+      const operation = createInsertOperation({ trackId, segmentId, index: segment.points.length, point });
+      if (!current.edit(operation)) return;
+      setPointSelection({ trackId, segmentId, pointId: point.id });
+      syncTrackLayers(trackId, { startAt: { segmentId, pointId: point.id } });
+    }
+
+    function closeDetailsDialog(current, restoreFocus = false) {
+      const dialog = current?.detailsDialog;
+      if (!dialog) return;
+      current.detailsDialog = null;
+      void dialog.scope.dispose().catch(report);
+      if (restoreFocus && isCurrentSession(current) && mount === dialog.mount && scopeIsOperational(mount.scope)) {
+        renderPanel();
+        if (mount === dialog.mount && isCurrentSession(current) && scopeIsOperational(mount.scope)) {
+          dialog.invoker.focus({ preventScroll: true });
+        }
+      }
+    }
+
+    function openDetailsDialog(current, record, recordType, invoker, createOperation) {
+      const panelMount = mount;
+      const dialog = current.detailsDialog = {
+        scope: current.scope.child({ label: "editor-details" }),
+        mount: panelMount,
+        invoker,
+      };
+      const close = () => {
+        if (current.detailsDialog === dialog) closeDetailsDialog(current, true);
+      };
+      try {
+        openWaypointDialog({
+          container: panelMount.container, scope: dialog.scope, point: record, recordType, report, onClose: close,
+          onCommit(patch) {
+            if (isCurrentSession(current) && mount === panelMount && scopeIsOperational(panelMount.scope) &&
+                current.detailsDialog === dialog) current.edit(createOperation(patch));
+            close();
+          },
+        });
+      } catch (error) {
+        close();
+        throw error;
+      }
+    }
+
+    function editEntryName(event) {
+      const current = session;
+      const panelMount = mount;
+      if (!isCurrentSession(current) || current.saving || current.buildingTracks || !commitActiveInput() ||
+          mount !== panelMount || !scopeIsOperational(panelMount?.scope)) return;
+      openDetailsDialog(current, current.draft, "GPX name", event.currentTarget,
+        patch => createEntryRenameOperation(current.draft, patch.name));
+    }
+
+    function editTrack(event) {
+      const current = beginTrackAction();
+      const track = findDraftTrack(current?.draft, current?.selectedTrackId);
+      if (!track) return;
+      openDetailsDialog(current, track, "Track", event.currentTarget,
+        patch => createTrackPatchOperation(current.draft, track.id, patch));
     }
 
     function createCommonControls(scope) {
@@ -1109,7 +1244,13 @@ export const trackEditorPlugin = {
       const status = document.createElement("span");
       status.className = "tilia-editor-session-status";
       status.textContent = "Editing";
-      heading.append(name, status);
+      const editName = action("✎", editEntryName, "tilia-editor-icon");
+      editName.setAttribute("aria-label", "Edit GPX name");
+      editName.title = "Edit GPX name";
+      const documentName = document.createElement("div");
+      documentName.className = "tilia-editor-document-name";
+      documentName.append(name, editName);
+      heading.append(documentName, status);
       const actions = document.createElement("div");
       actions.className = "tilia-track-editor-actions";
       function historyAction(label, direction) {
@@ -1164,6 +1305,7 @@ export const trackEditorPlugin = {
           start.disabled = !selectedEntry;
           undo.disabled = !session?.history.canUndo() || saving;
           redo.disabled = !session?.history.canRedo() || saving;
+          editName.disabled = !editing || saving || session.buildingTracks;
           before.hidden = editing;
           during.hidden = !editing;
           name.textContent = session?.draft.name ?? "";
@@ -1192,46 +1334,68 @@ export const trackEditorPlugin = {
       const placeholder = editorOption("Choose a track", "");
       picker.append(placeholder);
 
-      listen(scope, picker, "mousedown", event => {
-        if (event.button === 0 && !validateInspectorCell().valid) event.preventDefault();
-      }, report);
-      listen(scope, picker, "change", () => {
-        if (!canEditTracks()) return;
-        const trackId = picker.value || null;
-        if (!commitInspectorCell()) {
-          picker.value = session.selectedTrackId ?? "";
-          return;
-        }
-        if (trackId === session.selectedTrackId) return;
-        cancelRectangleSelection();
-        detachLocalEditing();
-        clearSelection();
-        session.selectedTrackId = trackId;
-        syncSelectionPresentation();
-      }, report);
+      const segmentPicker = createSelect([], "tilia-track-editor-select");
+      segmentPicker.setAttribute("aria-label", "Draft segment");
+      const segmentPlaceholder = editorOption("No segment selected", "");
+      segmentPicker.append(segmentPlaceholder);
+
+      for (const select of [picker, segmentPicker]) {
+        listen(scope, select, "mousedown", event => {
+          if (event.button === 0 && !validateInspectorCell().valid) event.preventDefault();
+        }, report);
+        listen(scope, select, "change", () => {
+          const id = select.value || null;
+          const current = beginTrackAction();
+          if (!current) {
+            select.value = (select === picker ? session?.selectedTrackId : session?.selectedSegmentId) ?? "";
+            return;
+          }
+          const trackId = select === picker ? id : current.selectedTrackId;
+          const segmentId = select === segmentPicker ? id : null;
+          if ((select === picker && trackId === current.selectedTrackId) ||
+              (select === segmentPicker && segmentId === current.selectedSegmentId)) return;
+          if (trackId && !findDraftTrack(current.draft, trackId) ||
+              segmentId && !findDraftSegment(current.draft, trackId, segmentId)) {
+            renderPanel();
+            return;
+          }
+          if (changeTrackSelection(current, trackId, segmentId)) syncSelectionPresentation();
+        }, report);
+      }
+
+      function action(label, callback, style = "") {
+        const button = createButton(label, `tilia-track-editor-action ${style}`.trim());
+        listen(scope, button, "click", callback, report);
+        return button;
+      }
 
       const trackActions = document.createElement("div");
       trackActions.className = "tilia-track-editor-actions";
-      const add = createButton("Add Track", "tilia-track-editor-action tilia-track-editor-add-track");
-      const remove = createButton("Delete Track", "tilia-track-editor-action tilia-track-editor-delete-track tilia-editor-danger");
-      listen(scope, add, "click", addTrack, report);
-      listen(scope, remove, "click", deleteTrack, report);
-      trackActions.append(add, remove);
+      const add = action("Add Track", () => addTrackOrSegment(false), "tilia-track-editor-add-track");
+      const edit = action("Edit Track", editTrack);
+      const remove = action("Delete Track", () => deleteTrackOrSegment(false), "tilia-track-editor-delete-track tilia-editor-danger");
+      trackActions.append(add, edit, remove);
 
       const segmentActions = document.createElement("div");
-      segmentActions.className = "tilia-track-editor-actions tilia-editor-segment";
+      segmentActions.className = "tilia-track-editor-actions";
+      const addSegment = action("Add Segment", () => addTrackOrSegment(true));
+      const deleteSegment = action("Delete Segment", () => deleteTrackOrSegment(true), "tilia-editor-danger");
+      segmentActions.append(addSegment, deleteSegment);
+
+      const areaActions = document.createElement("div");
+      areaActions.className = "tilia-track-editor-actions tilia-editor-segment";
       const segmentMeta = document.createElement("p");
       segmentMeta.className = "tilia-track-editor-intro";
-      const selectArea = createButton("Select area", "tilia-track-editor-action tilia-track-editor-select-area");
-      listen(scope, selectArea, "click", () => {
-        if (!session?.localEditing || !commitInspectorCell()) return;
-        if (session.rectangleSelection.isActive()) session.rectangleSelection.cancel();
-        else session.rectangleSelection.activate();
-      }, report);
-      segmentActions.append(segmentMeta, selectArea);
+      const selectArea = action("Select area", () => {
+        const current = beginTrackAction();
+        if (!current?.localEditing) return;
+        if (current.rectangleSelection.isActive()) current.rectangleSelection.cancel();
+        else current.rectangleSelection.activate();
+      }, "tilia-track-editor-select-area");
+      areaActions.append(segmentMeta, selectArea);
 
-      const deletePoints = createButton("Delete points", "tilia-track-editor-action tilia-track-editor-delete-points tilia-editor-danger");
-      listen(scope, deletePoints, "click", deleteSelectedPoints, report);
+      const addPoint = action("Add Point", appendTrackPoint, "tilia-editor-add");
+      const deletePoints = action("Delete points", deleteSelectedPoints, "tilia-track-editor-delete-points tilia-editor-danger");
       const footer = createPointSelectionFooter(document, deletePoints);
       const inspector = createPointInspector(value, {
         getSession: () => canEditTracks() ? session : null,
@@ -1258,31 +1422,39 @@ export const trackEditorPlugin = {
           renderPanel();
         },
       }, report);
-      root.append(picker, trackActions, segmentActions, inspector.list, inspector.errorMessage, footer.root);
+      root.append(picker, trackActions, segmentPicker, segmentActions, areaActions, inspector.list,
+        inspector.errorMessage, addPoint, footer.root);
 
-      let options = [];
+      function updatePicker(select, placeholderOption, options, value, enabled) {
+        const existing = select.options;
+        if (existing.length !== options.length + 1 || options.some(({ id, label }, index) =>
+          existing[index + 1].value !== id || existing[index + 1].textContent !== label)) {
+          select.replaceChildren(placeholderOption, ...options.map(({ id, label }) => editorOption(label, id)));
+        }
+        if (select.value !== (value ?? "")) select.value = value ?? "";
+        select.disabled = !enabled || options.length === 0;
+      }
+
       return {
         root,
         showError: inspector.showError,
+        focusAdd: segment => (segment ? addSegment : add).focus(),
         update(positions) {
           const tracks = session?.draft.tracks ?? [];
-          const next = tracks.map(track => ({ id: track.id, label: getDraftDisplayName(track) }));
-          if (options.length !== next.length || next.some(({ id, label }, index) =>
-            id !== options[index].id || label !== options[index].label)) {
-            picker.replaceChildren(placeholder, ...next.map(({ id, label }) => editorOption(label, id)));
-            options = next;
-          }
-          const value = session?.selectedTrackId ?? "";
-          if (picker.value !== value) picker.value = value;
-          const enabled = Boolean(canEditTracks());
-          picker.disabled = !enabled || tracks.length === 0;
-          add.disabled = !enabled;
-          remove.disabled = !enabled || !session?.selectedTrackId;
           const track = findDraftTrack(session?.draft, session?.selectedTrackId);
-          const segmentId = session?.localEditing?.segmentId;
-          const index = track?.segments.findIndex(({ id }) => id === segmentId) ?? -1;
-          segmentMeta.textContent = index < 0 ? "No segment selected" : `Segment ${index + 1}`;
-          selectArea.disabled = !enabled || index < 0;
+          const segmentId = session?.selectedSegmentId;
+          const segment = track?.segments.find(({ id }) => id === segmentId);
+          const enabled = canEditTracks();
+          updatePicker(picker, placeholder, tracks.map(track => ({ id: track.id, label: getDraftDisplayName(track) })),
+            track?.id, enabled);
+          updatePicker(segmentPicker, segmentPlaceholder, (track?.segments ?? []).map(({ id }, index) =>
+            ({ id, label: `Segment ${index + 1}` })), segmentId, enabled);
+          add.disabled = !enabled;
+          edit.disabled = remove.disabled = addSegment.disabled = !enabled || !track;
+          deleteSegment.disabled = addPoint.disabled = !enabled || !segment;
+          const countInSegment = segment?.points.length;
+          segmentMeta.textContent = segment ? `${countInSegment} ${countInSegment === 1 ? "point" : "points"} in segment` : "";
+          selectArea.disabled = !enabled || !session?.localEditing;
           const areaActive = session?.rectangleSelection?.isActive() === true;
           selectArea.classList.toggle("tilia-track-editor-select-area-active", areaActive);
           selectArea.setAttribute("aria-pressed", String(areaActive));
@@ -1300,7 +1472,7 @@ export const trackEditorPlugin = {
             positions,
             key: segmentId ?? "tracks",
             emptyMessage: tracks.length === 0 ? "This GPX has no tracks."
-              : segmentId ? "Select points on the map to edit their values."
+              : segment && !segment.points.length ? "This segment has no points."
               : "Click a draft track segment to edit its points.",
           });
         },
@@ -1390,6 +1562,7 @@ export const trackEditorPlugin = {
           });
           value.scope.signal.addEventListener("abort", () => {
             if (mount !== value) return;
+            closeDetailsDialog(session);
             if (session?.waypointDialog) closeWaypointDialog(session);
             else syncWaypointMode();
             if (session?.routeDialog) closeRouteDialog(session);
@@ -1418,7 +1591,7 @@ export const trackEditorPlugin = {
       renderPanel();
     }, { emitCurrent: false });
     context.map.listen("click", () => {
-      if (!session || session.saving || activeTab !== "tracks" || !validateInspectorCell().valid) return;
+      if (!canEditTracks() || !commitInspectorCell() || !canEditTracks()) return;
       endUserLocalEditing();
     });
     const onKeyDown = context.scope.guard(event => {

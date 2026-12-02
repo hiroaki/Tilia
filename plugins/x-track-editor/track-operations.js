@@ -13,16 +13,50 @@ function setPoint(point, values) {
   Object.assign(point, values);
 }
 
+function createSegment(draft, coordinates) {
+  return {
+    id: draft.createId("segment"),
+    points: coordinates.map(coordinate => createInsertedDraftPoint(draft, coordinate)),
+  };
+}
+
+export function createTrackPatchOperation(draft, trackId, patch) {
+  const track = findDraftTrack(draft, trackId);
+  if (!track) return null;
+  const before = {};
+  const after = {};
+  for (const key of ["name", "description"]) {
+    if (!Object.hasOwn(patch, key)) continue;
+    const value = patch[key]?.trim() || undefined;
+    if (track[key] === value) continue;
+    before[key] = track[key];
+    after[key] = value;
+  }
+  return Object.keys(after).length ? { type: "track-patch", trackId, before, after } : null;
+}
+
+export function createSegmentInsertOperation(draft, trackId, coordinates) {
+  const track = findDraftTrack(draft, trackId);
+  if (!track) return null;
+  const segment = createSegment(draft, coordinates);
+  return { type: "segment-insert", trackId, segmentId: segment.id, index: track.segments.length, segment };
+}
+
+export function createSegmentDeleteOperation(draft, trackId, segmentId) {
+  const track = findDraftTrack(draft, trackId);
+  if (!track) return null;
+  const index = findIndex(track.segments, segmentId);
+  if (index < 0) return null;
+  return { type: "segment-delete", trackId, segmentId, index, segment: structuredClone(track.segments[index]) };
+}
+
 export function createTrackInsertOperation(draft, coordinates) {
   const trackId = draft.createId("track");
   const index = draft.tracks.length;
   const track = {
     id: trackId,
     name: `Track #${index + 1}`,
-    segments: [{
-      id: draft.createId("segment"),
-      points: coordinates.map(coordinate => createInsertedDraftPoint(draft, coordinate)),
-    }],
+    segments: [createSegment(draft, coordinates)],
   };
   return { type: "track-insert", trackId, index, track };
 }
@@ -33,95 +67,20 @@ export function createTrackDeleteOperation(draft, trackId) {
   return { type: "track-delete", trackId, index, track: structuredClone(draft.tracks[index]) };
 }
 
-function removePointAndEmptyParents(draft, operation) {
-  const track = findDraftTrack(draft, operation.trackId);
-  const segment = findDraftSegment(draft, operation.trackId, operation.segmentId);
-  if (!track || !segment) {
-    return;
-  }
-
-  const pointIndex = findIndex(segment.points, operation.point.id);
-  if (pointIndex < 0) {
-    return;
-  }
-  segment.points.splice(pointIndex, 1);
-  if (segment.points.length > 0) {
-    return;
-  }
-
-  const segmentIndex = findIndex(track.segments, operation.segmentId);
-  if (segmentIndex >= 0) {
-    track.segments.splice(segmentIndex, 1);
-  }
-  if (track.segments.length === 0) {
-    const trackIndex = findIndex(draft.tracks, operation.trackId);
-    if (trackIndex >= 0) {
-      draft.tracks.splice(trackIndex, 1);
-    }
-  }
+function removePoints(segment, deletedPoints) {
+  const ids = new Set(deletedPoints.map(({ point }) => point.id));
+  const remaining = segment.points.filter(point => !ids.has(point.id));
+  if (segment.points.length - remaining.length !== ids.size) return false;
+  segment.points = remaining;
+  return true;
 }
 
-// Deleted points carry their own values. Save parent attributes only when the
-// deletion also removes that parent, without copying surviving siblings.
-function captureRemovedParents(draft, track, segment, count) {
-  if (count !== segment.points.length) return {};
-  const parents = { segmentIndex: findIndex(track.segments, segment.id) };
-  if (track.segments.length === 1) {
-    const { segments, ...trackFields } = track;
-    parents.track = trackFields;
-    parents.trackIndex = findIndex(draft.tracks, track.id);
-  }
-  return parents;
-}
-
-function restoreParents(draft, operation) {
-  let track = findDraftTrack(draft, operation.trackId);
-  if (!track && operation.track) {
-    track = { ...operation.track, segments: [] };
-    draft.tracks.splice(operation.trackIndex, 0, track);
-  }
-  let segment = track?.segments.find(candidate => candidate.id === operation.segmentId);
-  if (!segment && track && operation.segmentIndex !== undefined) {
-    segment = { id: operation.segmentId, points: [] };
-    track.segments.splice(operation.segmentIndex, 0, segment);
-  }
-  return segment;
-}
-
-function restoreDeletedPoint(draft, operation) {
-  const segment = restoreParents(draft, operation);
-  if (segment && findIndex(segment.points, operation.point.id) < 0) {
-    segment.points.splice(operation.pointIndex, 0, { ...operation.point });
-  }
-}
-
-function removePointsAndEmptyParents(draft, operation) {
-  const track = findDraftTrack(draft, operation.trackId);
-  const segment = findDraftSegment(draft, operation.trackId, operation.segmentId);
-  if (!track || !segment) return;
-
-  const deletedIds = new Set(operation.deletedPoints.map(({ point }) => point.id));
-  const resolvedCount = segment.points.filter((point) => deletedIds.has(point.id)).length;
-  if (resolvedCount !== deletedIds.size) return;
-  segment.points = segment.points.filter((point) => !deletedIds.has(point.id));
-  if (segment.points.length > 0) return;
-
-  const segmentIndex = findIndex(track.segments, operation.segmentId);
-  if (segmentIndex >= 0) track.segments.splice(segmentIndex, 1);
-  if (track.segments.length > 0) return;
-
-  const trackIndex = findIndex(draft.tracks, operation.trackId);
-  if (trackIndex >= 0) draft.tracks.splice(trackIndex, 1);
-}
-
-function restoreDeletedPoints(draft, operation) {
-  const segment = restoreParents(draft, operation);
-  if (!segment) return;
+function restoreDeletedPoints(segment, deletedPoints) {
 
   const existingIds = new Set(segment.points.map(point => point.id));
-  if (operation.deletedPoints.some(({ point }) => existingIds.has(point.id))) return;
+  if (deletedPoints.some(({ point }) => existingIds.has(point.id))) return false;
 
-  for (const { index, point } of operation.deletedPoints) {
+  for (const { index, point } of deletedPoints) {
     segment.points.splice(Math.min(index, segment.points.length), 0, { ...point });
   }
 }
@@ -162,7 +121,6 @@ export function createDeleteOperation(draft, { trackId, segmentId, pointId }) {
     segmentId,
     point: { ...point },
     pointIndex: findIndex(segment.points, pointId),
-    ...captureRemovedParents(draft, track, segment, 1),
   };
 }
 
@@ -198,7 +156,6 @@ export function createPointsDeleteOperation(draft, { trackId, segmentId, pointId
         index,
         point: { ...point },
       })),
-      ...captureRemovedParents(draft, track, segment, resolved.length),
     },
     error: null,
   };
@@ -217,6 +174,28 @@ export function applyOperation(draft, operation, direction = "forward") {
       draft.tracks.splice(index, 1);
     }
     return;
+  }
+  if (operation.type === "track-patch") {
+    const track = findDraftTrack(draft, operation.trackId);
+    if (!track) return false;
+    for (const [key, value] of Object.entries(forward ? operation.after : operation.before)) {
+      if (value === undefined) delete track[key];
+      else track[key] = value;
+    }
+    return true;
+  }
+  if (operation.type === "segment-insert" || operation.type === "segment-delete") {
+    const track = findDraftTrack(draft, operation.trackId);
+    if (!track) return false;
+    const index = findIndex(track.segments, operation.segmentId);
+    if (forward === (operation.type === "segment-insert")) {
+      if (index >= 0) return false;
+      track.segments.splice(operation.index, 0, structuredClone(operation.segment));
+    } else {
+      if (index < 0) return false;
+      track.segments.splice(index, 1);
+    }
+    return true;
   }
   if (operation.type === "point-patch") {
     const point = findDraftPoint(draft, operation.trackId, operation.segmentId, operation.pointId);
@@ -244,20 +223,10 @@ export function applyOperation(draft, operation, direction = "forward") {
     return;
   }
 
-  if (operation.type === "delete") {
-    if (forward) {
-      removePointAndEmptyParents(draft, operation);
-    } else {
-      restoreDeletedPoint(draft, operation);
-    }
-    return;
-  }
-
-  if (operation.type === "points-delete") {
-    if (forward) {
-      removePointsAndEmptyParents(draft, operation);
-    } else {
-      restoreDeletedPoints(draft, operation);
-    }
+  if (operation.type === "delete" || operation.type === "points-delete") {
+    const segment = findDraftSegment(draft, operation.trackId, operation.segmentId);
+    if (!segment) return false;
+    const deleted = operation.deletedPoints ?? [{ index: operation.pointIndex, point: operation.point }];
+    return forward ? removePoints(segment, deleted) : restoreDeletedPoints(segment, deleted);
   }
 }

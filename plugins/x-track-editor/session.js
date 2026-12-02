@@ -11,9 +11,20 @@ function editedName(name) {
     : `${name}${suffix}`;
 }
 
-export function createEditorSession({ scope, source, copyName = editedName(source.name), advisoryLimits, createEntry, onRouteEdit, report }) {
+export function createEntryRenameOperation(draft, name) {
+  return typeof name === "string" && name.trim() && name !== draft.name
+    ? { type: "entry-rename", before: draft.name, after: name }
+    : null;
+}
+
+export function createEditorSession({ scope, source, newDocument = false, advisoryLimits, createEntry, onRouteEdit, report }) {
   const draft = createDraftDocument(source);
+  if (!newDocument) draft.name = editedName(draft.name);
   function apply(operation, direction) {
+    if (operation.type === "entry-rename") {
+      draft.name = direction === "forward" ? operation.after : operation.before;
+      return true;
+    }
     if (operation.routeId) return applyRouteOperation(draft, operation, direction);
     if (operation.waypointId) return applyWaypointOperation(draft, operation, direction);
     return applyTrackOperation(draft, operation, direction);
@@ -45,7 +56,7 @@ export function createEditorSession({ scope, source, copyName = editedName(sourc
     },
     saveCopy({ onSaved, onError }) {
       if (saving) return saving;
-      const output = toGpxSource(draft, copyName);
+      const output = toGpxSource(draft);
       const operation = scope.child({ label: "editor-save" });
       saving = Promise.resolve().then(async () => {
         try {

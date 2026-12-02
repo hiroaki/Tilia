@@ -149,6 +149,17 @@
   justify-content: space-between;
 }
 
+.tilia-editor-document-name {
+  display: flex;
+  align-items: center;
+  gap: var(--editor-gap);
+  min-width: 0;
+}
+
+.tilia-editor-document-name > button {
+  flex: none;
+}
+
 .tilia-editor-session-heading strong {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -603,4 +614,10 @@
 
 .tilia-waypoint-error:empty {
   position: absolute;
+}
+
+
+.tilia-waypoint-dialog:modal,
+.tilia-waypoint-dialog::backdrop {
+  overscroll-behavior: contain;
 }

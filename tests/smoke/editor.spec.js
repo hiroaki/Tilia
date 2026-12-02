@@ -384,7 +384,7 @@ test("empty area selection retries, multiple selection succeeds, and Escape canc
   await expect(pointMarkers).toHaveCount(1);
 });
 
-test("bulk delete removes and Undo restores the final segment and track", async ({ page }) => {
+test("bulk delete keeps the empty segment and track and Undo restores their points", async ({ page }) => {
   await page.goto("/tests/fixtures/editor.html");
   await startDraftEditing(page);
 
@@ -422,7 +422,7 @@ test("bulk delete removes and Undo restores the final segment and track", async 
   await expect(pointMarkers).toHaveCount(3);
 });
 
-test("editor point deletion retains local editing until the final structure is removed", async ({ page }) => {
+test("editor point deletion ends local editing when the segment is empty", async ({ page }) => {
   await page.goto("/tests/fixtures/editor.html");
   await startDraftEditing(page);
 
@@ -435,7 +435,8 @@ test("editor point deletion retains local editing until the final structure is r
   await pointMarkers.first().dispatchEvent("contextmenu");
   await expect(pointMarkers).toHaveCount(0);
   await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft')).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Delete Track", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Delete Track", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Add Point", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await page.locator(".tilia-track-editor-single-point").click();
   await expect(pointMarkers).toHaveCount(1);

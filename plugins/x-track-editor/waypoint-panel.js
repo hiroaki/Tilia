@@ -133,7 +133,10 @@ export function openWaypointDialog({ container, scope, point, onClose, onCommit,
   dialog.setAttribute("aria-labelledby", title.id);
   const form = document.createElement("form");
   form.noValidate = true;
-  const inputs = fields.filter(field => recordType !== "Route" || ["name", "description"].includes(field.property)).map(field => {
+  const entry = recordType === "GPX name";
+  const attributesOnly = recordType === "Route" || recordType === "Track";
+  const inputs = fields.filter(({ property }) => property === "name" ||
+    (!entry && (!attributesOnly || property === "description"))).map(field => {
     const label = document.createElement("label");
     label.textContent = field.label;
     const input = fieldInput(document, field, fieldValue(point, field.property));
@@ -168,7 +171,9 @@ export function openWaypointDialog({ container, scope, point, onClose, onCommit,
     let invalid;
     for (const { field, input, initial } of inputs) {
       const changed = input.value !== initial;
-      const result = input.validity.badInput || (changed && input.validity.stepMismatch) ?
+      const result = entry
+        ? (!changed ? {} : input.value.trim() ? { value: input.value } : { error: "Enter a GPX name." })
+        : input.validity.badInput || (changed && input.validity.stepMismatch) ?
         { error: "Enter a valid value." } : changed ? readField(field.property, input.value) : {};
       describeInvalidInput(input, result.error, message.id);
       if (result.error) invalid ??= { input, error: result.error };

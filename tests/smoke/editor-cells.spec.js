@@ -50,7 +50,7 @@ test("session controls follow the lifecycle and preserve a pending cell through 
   await startEdit.click();
   await expect(tab(page, "Waypoints")).toBeFocused();
   await expect(startEdit).toHaveCount(0);
-  await expect(page.getByText("Survey.gpx", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText("Survey (edited).gpx", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(undo).toBeDisabled();
   await expect(redo).toBeDisabled();
   await expect(page.getByText("Selected: none", { exact: true })).toBeVisible();
@@ -168,7 +168,7 @@ test("Track cells preserve high precision, empty fields, DST fold, and the selec
   await button(page, "Start Edit").click();
   await tab(page, "Tracks").click();
   await selectTrackPoints(page);
-  await expect(page.getByText("Segment 2", { exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Draft segment" }).locator("option:checked")).toHaveText("Segment 2");
   const rows = page.getByRole("table", { name: "Selected track points" }).locator("tbody tr");
   const first = rows.first(), last = rows.last();
   const lat = input(page, "Lat"), lon = input(page, "Lon"), ele = input(page, "Ele"), time = input(page, "Time");
@@ -213,7 +213,7 @@ test("Track cells preserve high precision, empty fields, DST fold, and the selec
   await button(last, /Edit Time:/).click();
   await expect(time).toBeFocused();
   await time.press("Tab");
-  await expect(button(page, "Delete 2 points")).toBeFocused();
+  await expect(button(page, "Add Point")).toBeFocused();
   await undo.click();
   await undo.click();
   await expect(undo).toBeDisabled();
