@@ -17,6 +17,19 @@ export class Element extends EventTarget {
     };
   }
   get isConnected() { return !!this.parentNode || this === this.ownerDocument.body || this === this.ownerDocument.head; }
+  get firstElementChild() { return this.children[0] ?? null; }
+  get nextElementSibling() {
+    const siblings = this.parentNode?.children;
+    return siblings?.[siblings.indexOf(this) + 1] ?? null;
+  }
+  get options() { return this.tagName === "SELECT" ? this.children : undefined; }
+  contains(node) {
+    for (let current = node; current; current = current.parentNode) {
+      if (current === this) return true;
+    }
+    return false;
+  }
+  getClientRects() { return []; }
   appendChild(child) { detach(child); this.children.push(child); child.parentNode = this; return child; }
   insertBefore(child, reference) {
     if (child === reference) return child;
@@ -33,7 +46,11 @@ export class Element extends EventTarget {
   click() { this.dispatchEvent(new Event("click")); }
 }
 export function documentFixture() {
-  const doc = { createElement(tag) { return new Element(tag, doc); }, activeElement: null };
+  const doc = {
+    createElement(tag) { return new Element(tag, doc); },
+    createElementNS(_namespace, tag) { return doc.createElement(tag); },
+    activeElement: null,
+  };
   doc.head = new Element("head", doc);
   doc.body = new Element("body", doc);
   return doc;

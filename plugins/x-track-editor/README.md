@@ -49,15 +49,15 @@ Set `editablePointRadius` to a nonnegative integer or `Infinity`. The default va
 
 ## Starting an editing session
 
-Before a session starts, selecting a GPX document or one of its features on the map or in Layers selects that document as the editor source. During a session, the source list is disabled and ordinary selections leave the draft in place.
+Before a session starts, selecting a GPX document or one of its features on the map or in Layers selects that document as the editor source. The source picker is visible before editing. During a session, the session card shows the draft name and editing controls, and ordinary selections leave the draft in place.
 
-**Start Edit** copies the entire supported GPX document into an independent draft. The editor temporarily suppresses the source document’s map drawing, including its selection presentation and distance markers. It draws every track segment with points, waypoint, and route from the draft, including features hidden in the source. Segments stay separate. Waypoints appear as markers, and routes use numbered points and dashed lines where they have multiple points. Use **Tracks**, **Waypoints**, and **Routes** to edit the corresponding draft features.
+**Start Edit** copies the entire supported GPX document into an independent draft. The editor temporarily suppresses the source document’s map drawing, including its selection presentation and distance markers. It draws every track segment with points, waypoint, and route from the draft, including features hidden in the source. Segments stay separate. Waypoints appear as markers, and routes use numbered points and dashed lines where they have multiple points. The tabs are **Waypoints**, **Routes**, and **Tracks**, with **Waypoints** selected when the editor first opens.
 
 Layers continues to manage the registered GPX entries. Changes to source visibility or data apply when its drawing is restored after the session. The draft keeps its own data and map layers through source changes, renderer changes, and panel closure.
 
 **Create new GPX** opens an empty draft, even when no GPX entries are loaded. **Save Copy** registers a draft started this way as `Untitled.gpx`. **Cancel** discards the draft before any entry is created.
 
-Once editing starts, changes to or deletion of the source entry do not change the draft or prevent **Save Copy**. Editing and Undo/Redo remain available even if the GPX renderer plugin is removed. Removing the editor plugin or shutting down the application ends the session. Closing the panel alone does not discard the draft; reopen it to continue.
+Once editing starts, changes to or deletion of the source entry do not change the draft or prevent **Save Copy**. Editing and Undo/Redo remain available even if the GPX renderer plugin is removed. Removing the editor plugin or shutting down the application ends the session. **Close** keeps the session, selected tab, and any pending cell edit so you can continue when you reopen the panel.
 
 Click a draft line to edit points near that location. This is called local point editing: the editor shows markers for nearby points, selects the point nearest to where you clicked, and displays its values in the editor panel's selected-point inspector. Clicking another location on a draft line changes which points have editing markers and selects the nearest point. Clicking a different draft track or segment switches editing to that segment. Clicking the map background hides the editing markers and clears the point selection without ending the session.
 
@@ -142,9 +142,9 @@ The inspector lists selected points in their order along the segment. Select a c
 | **Ele** | Elevation in meters; may be cleared |
 | **Time** | Date/time edited in the browser's local timezone; may be cleared |
 
-Press **Enter** or move focus away to apply a valid value. Press **Escape** to cancel the cell edit. Invalid input remains highlighted and is not applied or added to the undo history. Latitude/longitude require finite numeric values; saved data must also satisfy GPX geographic coordinate ranges. An invalid open cell prevents **Save Copy** from proceeding.
+Press **Enter** to apply a valid value and return to the cell button, or **Escape** to discard the pending edit and return to the button. In all three tables, **Tab** and **Shift+Tab** apply a valid value and immediately open the next or previous editable cell, across rows. At either end of a table, focus moves to the next available control outside it. Clicking another cell also applies a valid edit before opening that cell. Invalid input remains highlighted and is not applied or added to the undo history. Latitude/longitude require finite numeric values; saved data must also satisfy GPX geographic coordinate ranges. An invalid open cell prevents **Save Copy** from proceeding.
 
-When a cell is not being edited, the inspector displays rounded coordinates and elevation values, and only the time of day. Editing a cell shows the stored numeric precision or full local date/time; display rounding does not change the point. Timestamps are stored as Unix milliseconds, and local time interpretation follows the browser's timezone.
+When a cell is not being edited, the inspector displays rounded coordinates and elevation values, and the date and time in the browser’s local timezone. Editing a cell shows the stored numeric precision or full local date/time; leaving an input unchanged preserves the stored precision and timestamp. Timestamps are stored as Unix milliseconds, and local time interpretation follows the browser's timezone.
 
 ## Deleting selected points
 

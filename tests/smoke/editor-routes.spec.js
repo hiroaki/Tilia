@@ -106,13 +106,15 @@ for (const renderer of ["svg", "canvas"]) {
   test(`Routes tabs, selection, validation and panel reopen (${renderer})`, async ({ page }) => {
     await prepare(page, renderer);
     const tabs = page.getByRole("tab");
-    await expect(tabs).toHaveText(["Tracks", "Waypoints", "Routes"]);
-    await tab(page, "Tracks").focus();
-    await tab(page, "Tracks").press("End");
+    await expect(tabs).toHaveText(["Waypoints", "Routes", "Tracks"]);
+    await expect(tab(page, "Waypoints")).toHaveAttribute("aria-selected", "true");
+    await tab(page, "Waypoints").press("End");
+    await expect(tab(page, "Tracks")).toBeFocused();
+    await tab(page, "Tracks").press("ArrowLeft");
     await expect(tab(page, "Routes")).toBeFocused();
-    await expect(tab(page, "Tracks")).toHaveAttribute("aria-selected", "true");
+    await expect(tab(page, "Waypoints")).toHaveAttribute("aria-selected", "true");
     await tab(page, "Routes").press("Enter");
-    await expect(page.getByText("Start a session to select draft routes.")).toBeVisible();
+    await expect(page.getByText(/Choose a GPX and press Start Edit/)).toBeVisible();
 
     await start(page);
     const [empty, single, multi] = await routeIds(page);
@@ -430,7 +432,7 @@ test("Routes supports an empty GPX and displays existing data above both advisor
   await tab(page, "Routes").click();
   await button(page, "Create new GPX").click();
   await expect(page.getByText("This GPX has no routes.")).toBeVisible();
-  await expect(picker(page)).toHaveCount(0);
+  await expect(picker(page)).toBeDisabled();
   await button(page, "Cancel").click();
   await start(page);
   await expect(picker(page).locator("option")).toHaveCount(21);

@@ -79,6 +79,7 @@ test("application destruction ends active native editor drag and pointer handler
   }, data);
   await page.getByRole("button", { name: "Track editor", exact: true }).click();
   await page.getByRole("button", { name: "Start Edit", exact: true }).click();
+  await page.getByRole("tab", { name: "Tracks" }).click();
   const draftPoint = await page.evaluate(() => {
     const map = window.lifecycle.app.map;
     map.setView([35.68,139.76],15,{animate:false});
@@ -125,6 +126,7 @@ test("destroy during rectangle capture releases the pointer and removes gesture 
   }, data);
   await page.getByRole("button", { name: "Track editor", exact: true }).click();
   await page.getByRole("button", { name: "Start Edit", exact: true }).click();
+  await page.getByRole("tab", { name: "Tracks" }).click();
   const draftPoint = await page.evaluate(() => {
     const map = window.lifecycle.app.map;
     map.setView([35.68,139.76],15,{animate:false});
@@ -305,6 +307,7 @@ test("destroy joins pending source-independent Save Copy handoff without recreat
   }, data);
   await page.getByRole("button", { name: "Track editor", exact: true }).click();
   await page.getByRole("button", { name: "Start Edit", exact: true }).click();
+  await page.getByRole("tab", { name: "Tracks" }).click();
   const draftPoint = await page.evaluate(() => {
     const map = window.lifecycle.app.map;
     map.setView([35.68,139.76],15,{animate:false});

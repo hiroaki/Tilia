@@ -2,59 +2,60 @@ import { createButton, createSelect } from "../../src/map/controls.js";
 import { listen } from "../../src/ui/scoped-dom.js";
 import { getDraftDisplayName } from "./display-name.js";
 import { createPointRows } from "./waypoint-panel.js";
+import { createPointSelectionFooter } from "./panel.js";
 
 export function createRoutePanel({ container, scope }, callbacks, report) {
   const document = container.ownerDocument;
   const root = document.createElement("div");
-  root.className = "tilia-track-editor-tracks";
-  const message = document.createElement("p");
-  message.className = "tilia-track-editor-intro";
+  root.className = "tilia-editor-mode";
   const picker = createSelect([], "tilia-track-editor-select");
   picker.setAttribute("aria-label", "Draft route");
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "No routes";
   const list = createPointRows({ container, scope }, callbacks, report, { routePoints: true });
-  const limitMessage = document.createElement("p");
-  limitMessage.className = "tilia-track-editor-intro";
-  limitMessage.setAttribute("aria-live", "polite");
+  function buildLimitMessage() {
+    const message = document.createElement("p");
+    message.className = "tilia-track-editor-intro";
+    message.setAttribute("aria-live", "polite");
+    return message;
+  }
+  const routeLimitMessage = buildLimitMessage();
+  const pointLimitMessage = buildLimitMessage();
 
-  const actions = (specifications) => {
-    const group = document.createElement("div");
-    group.className = "tilia-track-editor-actions";
-    const buttons = specifications.map(([label, action]) => {
-      const button = createButton(label, "tilia-track-editor-action");
-      listen(scope, button, "click", action, report);
-      group.append(button);
-      return button;
-    });
-    return { group, buttons };
-  };
-  const routes = actions([
-    ["Add Route", callbacks.addRoute], ["Edit Route", callbacks.editRoute], ["Delete Route", callbacks.deleteRoute],
-  ]);
-  const points = actions([
-    ["Add Point", callbacks.addPoint], ["Edit Point", callbacks.editPoint], ["Delete Point", callbacks.deletePoint],
-    ["Move Up", () => callbacks.movePoint(-1)], ["Move Down", () => callbacks.movePoint(1)],
-  ]);
-  const [addRoute, editRoute, deleteRoute] = routes.buttons;
-  const [addPoint, editPoint, deletePoint, moveUp, moveDown] = points.buttons;
-  const emptyPoints = document.createElement("p");
-  emptyPoints.className = "tilia-track-editor-intro";
-  emptyPoints.textContent = "This route has no points.";
-  root.append(message, picker, routes.group, points.group, limitMessage, emptyPoints, list.root);
+  function action(label, callback, style = "") {
+    const button = createButton(label, `tilia-track-editor-action ${style}`.trim());
+    listen(scope, button, "click", callback, report);
+    return button;
+  }
+  const addRoute = action("Add Route", callbacks.addRoute);
+  const editRoute = action("Edit Route", callbacks.editRoute);
+  const deleteRoute = action("Delete Route", callbacks.deleteRoute, "tilia-editor-danger");
+  const addPoint = action("Add Point", callbacks.addPoint, "tilia-editor-add");
+  const editPoint = action("Edit Point", callbacks.editPoint);
+  const deletePoint = action("Delete Point", callbacks.deletePoint, "tilia-editor-danger");
+  const moveUp = action("Move Up", () => callbacks.movePoint(-1), "tilia-editor-icon tilia-editor-move-up");
+  const moveDown = action("Move Down", () => callbacks.movePoint(1), "tilia-editor-icon tilia-editor-move-down");
+  for (const button of [moveUp, moveDown]) {
+    button.setAttribute("aria-label", button.textContent);
+    button.title = button.textContent;
+    button.textContent = "";
+  }
+  const routeActions = document.createElement("div");
+  routeActions.className = "tilia-track-editor-actions";
+  routeActions.append(addRoute, editRoute, deleteRoute);
+  const footer = createPointSelectionFooter(document, editPoint, deletePoint, moveUp, moveDown);
+  root.append(picker, routeActions, routeLimitMessage, list.list, list.errorMessage, addPoint, pointLimitMessage, footer.root);
   listen(scope, picker, "change", () => {
     if (!callbacks.selectRoute(picker.value)) picker.value = selectedId ?? "";
   }, report);
-  for (const { group } of [routes, points]) {
-    listen(scope, group, "mousedown", event => {
-      if (event.button === 0 && list.hasPendingInput()) event.preventDefault();
-    }, report);
-  }
   let selectedId;
 
   return {
     root,
     showError: list.showError,
     focusEdit: point => (point ? editPoint : editRoute).focus({ preventScroll: true }),
-    update({ routes, selected, pointId, cell, editing, enabled, routeError, pointError }) {
+    update({ routes, selected, pointId, cell, enabled, routeError, pointError, positions }) {
       selectedId = selected;
       const route = routes.find(candidate => candidate.id === selected);
       const routePoints = route?.points ?? [];
@@ -65,22 +66,21 @@ export function createRoutePanel({ container, scope }, callbacks, report) {
       editPoint.disabled = deletePoint.disabled = !enabled || index < 0;
       moveUp.disabled = !enabled || index <= 0;
       moveDown.disabled = !enabled || index < 0 || index === routePoints.length - 1;
-      emptyPoints.hidden = !route || routePoints.length > 0;
-      const limits = [
-        routeError && (routeError.field === "maxRoutes"
-          ? `Add Route is limited to ${routeError.limit} routes per GPX.`
-          : "Add Route requires room for its first point (point limit: 0)."),
-        pointError && `Add Point is limited to ${pointError.limit} points per route.`,
-      ].filter(Boolean).join(" ");
-      if (limitMessage.textContent !== limits) limitMessage.textContent = limits;
-      limitMessage.hidden = !limits;
-      message.textContent = routes.length ? "" : editing ? "This GPX has no routes." : "Start a session to select draft routes.";
-      message.hidden = routes.length > 0;
-      picker.hidden = routes.length === 0;
-      picker.disabled = !enabled;
+      const routeLimit = routeError && (routeError.field === "maxRoutes"
+        ? `Add Route is limited to ${routeError.limit} routes per GPX.`
+        : "Add Route requires room for its first point (point limit: 0).");
+      const pointLimit = pointError && `Add Point is limited to ${pointError.limit} points per route.`;
+      for (const [message, text] of [[routeLimitMessage, routeLimit], [pointLimitMessage, pointLimit]]) {
+        if (message.textContent !== (text || "")) message.textContent = text || "";
+        message.hidden = !text;
+      }
+      footer.summary.textContent = `Selected: ${index < 0 ? "none" : routePoints[index].name || `Route Point #${index + 1}`}`;
+      picker.disabled = !enabled || routes.length === 0;
       const current = picker.options;
       const labels = routes.map(getDraftDisplayName);
-      if (current.length !== routes.length || routes.some(({ id }, index) => current[index].value !== id || current[index].textContent !== labels[index])) {
+      if (routes.length === 0) {
+        if (current[0] !== placeholder) picker.replaceChildren(placeholder);
+      } else if (current.length !== routes.length || routes.some(({ id }, index) => current[index].value !== id || current[index].textContent !== labels[index])) {
         picker.replaceChildren(...routes.map(({ id }, index) => {
           const option = document.createElement("option");
           option.value = id;
@@ -89,7 +89,10 @@ export function createRoutePanel({ container, scope }, callbacks, report) {
         }));
       }
       if (picker.value !== (selected ?? "")) picker.value = selected ?? "";
-      list.update({ points: routePoints, selected: pointId, cell, enabled });
+      list.update({
+        points: routePoints, selected: pointId, cell, enabled, positions, key: selected,
+        emptyMessage: route ? "This route has no points." : "This GPX has no routes.",
+      });
     },
   };
 }

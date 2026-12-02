@@ -62,6 +62,7 @@ test("display names survive selection, history, and export without becoming GPX 
   });
   const [before] = await documents();
   const undo = button(page, "Undo"), redo = button(page, "Redo");
+  await tab(page, "Tracks").click();
   const picker = page.getByRole("combobox", { name: "Draft track" });
   const options = picker.locator('option:not([value=""])');
   await expect(options).toHaveText(["(Untitled)", "Track #2", "Track #2", "(Untitled)"]);
@@ -162,6 +163,7 @@ for (const renderer of ["svg", "canvas"]) {
   test(`edits Waypoints and Tracks in one history (${renderer})`, async ({ page }) => {
     const sourceId = await setup(page, renderer, original);
     const undo = button(page, "Undo"), redo = button(page, "Redo");
+    await tab(page, "Tracks").click();
     await page.evaluate(() => {
       const { map } = window.editorHarness;
       window.initialRoute = [];
@@ -694,7 +696,7 @@ for (const renderer of ["svg", "canvas"]) {
     await page.evaluate(() => window.editorHarness.destroy());
   });
 
-  test(`waypoint cell commit preserves native Tab order (${renderer})`, async ({ page }) => {
+  test(`waypoint cell editing moves across rows and exits the table (${renderer})`, async ({ page }) => {
     await setup(page, renderer, original);
     await tab(page, "Waypoints").click();
     const row = rows(page).first();
@@ -702,20 +704,32 @@ for (const renderer of ["svg", "canvas"]) {
     const name = page.getByRole("textbox", { name: "Name value" });
     await name.fill("Via Tab");
     await name.press("Tab");
-    await expect(row.getByRole("button", { name: /Edit Latitude:/ })).toBeFocused();
+    const latitude = page.getByRole("textbox", { name: "Latitude value" });
+    const longitude = page.getByRole("textbox", { name: "Longitude value" });
+    await expect(latitude).toBeFocused();
+    expect(await latitude.evaluate(input => input.selectionEnd - input.selectionStart)).toBe(String(sourcePoint.lat).length);
     await expect(row).toContainText("Via Tab");
-    await row.getByRole("button", { name: /Edit Name:/ }).click();
+    await latitude.press("Shift+Tab");
+    await expect(name).toBeFocused();
     await name.fill("Via Shift Tab");
     await name.press("Shift+Tab");
-    await expect(row.getByRole("button", { name: /Select waypoint 1/ })).toBeFocused();
+    await expect(tab(page, "Waypoints")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tabpanel", { name: "Waypoints" })).toBeFocused();
+    await row.getByRole("button", { name: /Edit Longitude:/ }).click();
+    await longitude.press("Tab");
+    await expect(name).toBeFocused();
+    await expect(rows(page).last()).toHaveClass(/-selected/);
+    await name.press("Shift+Tab");
+    await expect(longitude).toBeFocused();
+    await expect(row).toHaveClass(/-selected/);
 
     const last = rows(page).last();
     await last.getByRole("button", { name: /Edit Longitude:/ }).click();
-    const longitude = page.getByRole("textbox", { name: "Longitude value" });
     await longitude.fill("180");
     await longitude.press("Tab");
     await expect(longitude).toHaveAttribute("aria-invalid", "true");
     await expect(longitude).toBeFocused();
+    await expect(button(page, "Save Copy")).toBeDisabled();
     await longitude.fill("139.761");
     await longitude.press("Tab");
     await expect(longitude).toHaveCount(0);

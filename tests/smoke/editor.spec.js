@@ -18,6 +18,7 @@ async function startDraftEditing(page, name = "sample-track.gpx", fixture) {
   await loadGpx(page, name, fixture);
   await page.getByRole("button", { name: "Track editor" }).click();
   await page.getByRole("button", { name: "Start Edit" }).click();
+  await page.getByRole("tab", { name: "Tracks" }).click();
   await page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft').click({ force: true });
   await expect(page.locator(".leaflet-partially-editable-polyline-point")).not.toHaveCount(0);
 }
@@ -30,6 +31,7 @@ test("editor displays draft segments immediately when editing starts", async ({ 
   await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft')).toHaveCount(1);
   await page.getByRole("button", { name: "Track editor" }).click();
   await page.getByRole("button", { name: "Start Edit" }).click();
+  await page.getByRole("tab", { name: "Tracks" }).click();
   await expect(page.locator(".tilia-track-editor-panel")).toHaveClass(/tilia-track-editor-is-editing/);
   await expect(page.getByRole("button", { name: /Delete \d+ points?/ })).toHaveCount(0);
   await page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft').click({ force: true });
@@ -53,6 +55,7 @@ test("editor can start again after cancel without retaining draft layers", async
   await page.getByRole("button", { name: "Track editor" }).click();
 
   await page.getByRole("button", { name: "Start Edit" }).click();
+  await page.getByRole("tab", { name: "Tracks" }).click();
   await page.locator(".tilia-track-editor-draft").click({ force: true });
   await page.getByRole("button", { name: "Select area" }).click();
   await expect(page.locator(".tilia-track-editor-selection-shield")).toHaveCount(1);
@@ -61,6 +64,7 @@ test("editor can start again after cancel without retaining draft layers", async
   await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft')).toHaveCount(1);
 
   await page.getByRole("button", { name: "Start Edit" }).click();
+  await page.getByRole("tab", { name: "Tracks" }).click();
   await page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft').click({ force: true });
   await expect(page.locator(".leaflet-partially-editable-polyline-point")).not.toHaveCount(0);
   await page.getByRole("button", { name: "Cancel" }).click();
@@ -245,12 +249,12 @@ test("deleting selected and unselected points only removes deleted IDs from sele
   await expect(pointMarkers).toHaveCount(1);
   await expect(page.locator(".tilia-track-editor-inspector-row")).toHaveCount(0);
   await expect(selectionRing).toHaveCount(0);
-  await expect(page.locator(".tilia-track-editor-point-meta")).toHaveText("No editable point selected");
+  await expect(page.getByRole("tabpanel", { name: "Tracks" }).locator(".tilia-track-editor-point-meta")).toHaveText("No editable point selected");
 
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(pointMarkers).toHaveCount(2);
   await expect(page.locator(".tilia-track-editor-inspector-row")).toHaveCount(0);
-  await expect(page.locator(".tilia-track-editor-point-meta")).toHaveText("No editable point selected");
+  await expect(page.getByRole("tabpanel", { name: "Tracks" }).locator(".tilia-track-editor-point-meta")).toHaveText("No editable point selected");
   await expect(selectionRing).toHaveCount(0);
 });
 
@@ -351,7 +355,7 @@ test("empty area selection retries, multiple selection succeeds, and Escape canc
 
   await expect(shield).toHaveCount(0);
   await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(2);
-  await expect(page.locator(".tilia-track-editor-point-meta")).toHaveText("2 points selected");
+  await expect(page.getByRole("tabpanel", { name: "Tracks" }).locator(".tilia-track-editor-point-meta")).toHaveText("2 points selected");
   await expect(page.locator(".tilia-track-editor-inspector-row")).toHaveCount(2);
   await expect(page.locator(".tilia-track-editor-inspector-row .tilia-track-editor-cell")).toHaveCount(8);
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
@@ -371,7 +375,7 @@ test("empty area selection retries, multiple selection succeeds, and Escape canc
   await page.getByRole("button", { name: "Delete 2 points" }).click();
   await expect(pointMarkers).toHaveCount(1);
   await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(0);
-  await expect(page.locator(".tilia-track-editor-point-meta")).toHaveText("No editable point selected");
+  await expect(page.getByRole("tabpanel", { name: "Tracks" }).locator(".tilia-track-editor-point-meta")).toHaveText("No editable point selected");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(pointMarkers).toHaveCount(3);
   await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(0);
@@ -468,6 +472,7 @@ test("displays multiple draft tracks and transfers local editing between segment
 
   await page.getByRole("button", { name: "Track editor" }).click();
   await page.getByRole("button", { name: "Start Edit" }).click();
+  await page.getByRole("tab", { name: "Tracks" }).click();
   const paths = page.locator(".tilia-track-editor-draft");
   await expect(paths).toHaveCount(3);
   await paths.first().click({ force: true });
@@ -506,6 +511,7 @@ async function withEditorHarness(page, preferCanvas, run) {
 }
 
 async function activateDraftAtTrackPoint(page) {
+  await page.getByRole("tab", { name: "Tracks" }).click();
   const position = await page.evaluate(() => {
     const map = window.editorHarness.map;
     const point = map.latLngToContainerPoint([35.2, 135.2]);

@@ -48,10 +48,10 @@ test("creates, cancels, saves, exports and reimports an empty GPX from the edito
 
   await editor.click();
   await expect(start).toBeDisabled();
-  await expect(save).toBeDisabled();
+  await expect(save).toHaveCount(0);
   await create.focus();
   await create.press("Enter");
-  await expect(create).toBeDisabled();
+  await expect(create).toHaveCount(0);
   await expect(save).toBeEnabled();
   expect(await inventory()).toEqual({ entries: 0, leases: 0 });
 
@@ -146,7 +146,7 @@ test("uses normal GPX selection as the source and keeps the active draft when se
     await select(entry);
     await expect(source).toHaveValue(String(index));
     await start.click();
-    await expect(source).toBeDisabled();
+    await expect(source).toHaveCount(0);
     await expect(save).toBeEnabled();
     expect(await page.evaluate(() => {
       let count = 0;
@@ -159,7 +159,7 @@ test("uses normal GPX selection as the source and keeps the active draft when se
   }
 
   await select(cases[1]);
-  await expect(source).toHaveValue(String(cases.length - 1));
+  await expect(source).toHaveCount(0);
   await save.click();
   await expect(start).toBeEnabled();
   const documents = await page.evaluate(() => {
@@ -530,6 +530,7 @@ async function editorSession(page, { overlap = false } = {}) {
   }, overlap);
   await page.getByRole("button",{name:"Track editor",exact:true}).click();
   await page.getByRole("button",{name:"Start Edit",exact:true}).click();
+  await page.getByRole("tab", { name: "Tracks" }).click();
   await clickDraft(page);
   await expect(page.locator(".leaflet-partially-editable-polyline-point")).toHaveCount(3);
   return id;

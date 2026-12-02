@@ -20,7 +20,7 @@ describe("x-track-editor point inspector formatting", () => {
     expect(formatPointProperty({ elevation: null }, "elevation")).toBe("—");
     expect(formatTimestampForInspector(null)).toBe("—");
     const timestamp = new Date(2025, 0, 2, 14, 32, 8).getTime();
-    expect(formatTimestampForInspector(timestamp)).toBe("14:32:08");
+    expect(formatTimestampForInspector(timestamp)).toBe("2025-01-02 14:32:08");
     expect(formatPointPropertyForEdit({ timestamp }, "timestamp")).toBe("2025-01-02T14:32:08");
   });
 

@@ -18,12 +18,14 @@ let f, release;
 let expectedDestroyFailure = false;
 afterEach(async()=>{ release?.(); release=null; if (expectedDestroyFailure) { await expect(f.app.destroy()).rejects.toMatchObject({ code: "APP_CLEANUP_FAILED" }); vi.unstubAllGlobals(); expectedDestroyFailure = false; } else await f?.close(); f=null; });
 const source = { name:"initial.gpx", tracks:[{segments:[{points:[{lat:1,lon:2,elevation:0},{lat:3,lon:4}]}]}], routes:[{points:[{lat:5,lon:6}]}], waypoints:[{lat:7,lon:8}] };
-const action = label => byClass(f.map.container,"tilia-track-editor-action").find(button=>button.textContent===label).click();
+const action = label => byClass(f.map.container,"tilia-track-editor-action").find(button=>(button.attributes["aria-label"] ?? button.textContent)===label).click();
 async function start(options = {}, plugins = []) {
   f=await uiFixture(["x-track-editor", ...plugins],options);
   f.map.latLngToContainerPoint=value=>({x:value.lng??value[1],y:value.lat??value[0]});
   f.map.dragging={enabled:()=>true,enable(){},disable(){}};
-  const entry=await f.app.domains.gpx.create(source); f.click("Track editor"); await settle(); action("Start Edit"); await settle(); return entry;
+  const entry=await f.app.domains.gpx.create(source); f.click("Track editor"); await settle(); action("Start Edit"); await settle();
+  byClass(f.map.container, "tilia-track-editor-tab").find(button => button.textContent === "Tracks").click();
+  return entry;
 }
 const draftLayer=()=>[...f.map.layers].find(layer=>layer.options.className==="tilia-track-editor-draft");
 it("keeps detached edits/history and full Save Copy after source mutation/deletion; cancel never recreates the source",async()=>{
@@ -171,6 +173,7 @@ it("keeps photo interpolation on registered GPX values while the draft is edited
   const points = [{ lat: 1, lon: 2, timestamp: 1_000 }, { lat: 3, lon: 4, timestamp: 3_000 }];
   const entry = await gpx.create({ tracks: [{ segments: [{ points }] }] });
   f.click("Track editor"); action("Start Edit"); await settle();
+  byClass(f.map.container, "tilia-track-editor-tab").find(button => button.textContent === "Tracks").click();
   const layer = draftLayer();
   layer.startEditing();
   layer.fire("pointchange", { index: 0, latlng: { lat: 9, lng: 10 } });

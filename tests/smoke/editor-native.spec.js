@@ -31,6 +31,7 @@ async function setup(page, canvas, tracks, attributes = {}) {
   }, { ...attributes, tracks });
   await page.getByRole('button',{name:'Track editor',exact:true}).click();
   await page.getByRole('button',{name:'Start Edit',exact:true}).click();
+  await page.getByRole("tab", { name: "Tracks" }).click();
 }
 const p = (lat, lon) => ({ lat, lon });
 for (const canvas of [false,true]) {
@@ -295,11 +296,11 @@ for (const canvas of [false, true]) {
 
       await expect(tracks).toHaveAttribute("aria-selected", "true");
       await expect(waypointPanel).toHaveCount(0);
-      for (const control of [source, create, save, cancel, undo, redo]) {
+      for (const control of [save, cancel, undo, redo]) {
         await expect(control).toBeVisible();
         expect(await control.evaluate(node => node.closest('[role="tabpanel"]'))).toBeNull();
       }
-      await expect(create).toBeDisabled();
+      await expect(create).toHaveCount(0);
       await click(page, ...start);
       await expect(page.locator(vertex)).toHaveCount(2);
       await page.getByRole("button", { name: /Edit Lat:/ }).click();
@@ -328,8 +329,8 @@ for (const canvas of [false, true]) {
       await expect(waypoints).toBeFocused();
       await expect(tracksPanel).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Select area" })).toHaveCount(0);
-      await expect(create).toBeDisabled();
-      await expect(source).toBeDisabled();
+      await expect(create).toHaveCount(0);
+      await expect(source).toHaveCount(0);
       await expect(handles).toHaveCount(0);
       await expect.poll(() => draftPresentation(page)).toEqual(asPassive(editedPresentation));
 
@@ -572,7 +573,6 @@ for (const backwards of [false, true]) {
     const tracksPanel = page.getByRole("tabpanel", { name: "Tracks" });
     const waypointPanel = page.getByRole("tabpanel", { name: "Waypoints" });
     const routesPanel = page.getByRole("tabpanel", { name: "Routes" });
-    const cancel = page.getByRole("button", { name: "Cancel", exact: true });
     const selected = backwards ? tracks : waypoints;
     const unselected = backwards ? waypoints : tracks;
 
@@ -584,11 +584,13 @@ for (const backwards of [false, true]) {
       await expect(selected).toHaveAttribute("aria-selected", "true");
       await expect(unselected).toHaveAttribute("aria-selected", "false");
       await page.keyboard.press(backwards ? "Shift+Tab" : "Tab");
-      await expect(backwards ? cancel : waypointPanel).toBeFocused({ timeout: 1500 });
+      await expect(backwards ? page.getByRole("button", { name: "Save Copy", exact: true }) : waypointPanel).toBeFocused({ timeout: 1500 });
       await page.keyboard.press(backwards ? "Tab" : "Shift+Tab");
       await expect(selected).toBeFocused();
 
-      await page.keyboard.press(backwards ? "End" : "Home");
+      await page.keyboard.press(backwards ? "Home" : "End");
+      await expect(backwards ? waypoints : tracks).toBeFocused();
+      if (backwards) await page.keyboard.press("ArrowRight");
       const edgeTab = backwards ? routes : tracks;
       await expect(edgeTab).toBeFocused();
       await expect(selected).toHaveAttribute("aria-selected", "true");
@@ -788,6 +790,7 @@ for (const canvas of [false, true]) {
     await page.getByRole("button", { name: "Start Edit", exact: true }).click();
     await expect(page.locator(".leaflet-popup, .tilia-selection-crosshair")).toHaveCount(0);
 
+    await page.getByRole("tab", { name: "Tracks" }).click();
     const draft = {
       tracks: [2, 1, 2], singletons: 1, routes: [[2, "8 6"]], routePoints: ["1", "2", "1"],
       waypoints: 1, interactiveWaypoints: 0, interactiveRoutes: 0, originals: ["Other waypoint"],
@@ -944,6 +947,7 @@ test("large hidden mixed GPX uses one lease and reuses passive layers through ed
   const start = page.getByRole("button", { name: "Start Edit", exact: true });
   const cancel = page.getByRole("button", { name: "Cancel", exact: true });
   const baseline = await pointerBaseline(page);
+  await page.getByRole("tab", { name: "Tracks" }).click();
   for (let attempt = 0; attempt < 3; attempt++) {
     const timing = await start.evaluate(async button => {
       const begin = performance.now();
@@ -1168,7 +1172,8 @@ for (const canvas of [false, true]) {
     const save = page.getByRole("button", { name: "Save Copy", exact: true });
     const countEntries = () => page.evaluate(() => window.editorHarness.app.entries.list().length);
 
-    await expect(add).toBeDisabled();
+    await expect(add).toHaveCount(0);
+    await page.getByRole("tab", { name: "Tracks" }).click();
     await create.click();
     await expect(remove).toBeDisabled();
     await add.focus();
@@ -1236,6 +1241,7 @@ for (const canvas of [false, true]) {
       })) }] }],
     });
     await create.click();
+    await page.getByRole("tab", { name: "Tracks" }).click();
     await add.click();
     await page.evaluate(() => window.editorHarness.destroy());
     expect(await draftPresentation(page)).toEqual([]);
@@ -1339,6 +1345,7 @@ test("places a short diagonal track at the dateline on a narrow map", async ({ p
   for (const view of [[85.05, 179.999, 10], [-85.05, -179.999, 10], [-85.05, 540.001, 17]]) {
     await page.evaluate(([lat, lon, zoom]) => window.editorHarness.map.setView([lat, lon], zoom, { animate: false }), view);
     await create.click();
+    await page.getByRole("tab", { name: "Tracks" }).click();
     await add.click();
     const { width, height, points } = await page.evaluate(() => {
       const { map } = window.editorHarness;
@@ -1377,6 +1384,7 @@ for (const canvas of [false, true]) {
     await page.evaluate(() => window.editorHarness.map.setView([0, 170], 2, { animate: false }));
     await page.getByRole("button", { name: "Track editor", exact: true }).click();
     await page.getByRole("button", { name: "Create new GPX", exact: true }).click();
+    await page.getByRole("tab", { name: "Tracks" }).click();
     await page.getByRole("button", { name: "Add Track", exact: true }).click();
     const initial = await draftPresentation(page);
     expect(initial).toHaveLength(1);
@@ -1416,6 +1424,7 @@ for (const canvas of [false, true]) {
     await setView(170);
     await page.getByRole("button", { name: "Track editor", exact: true }).click();
     await page.getByRole("button", { name: "Create new GPX", exact: true }).click();
+    await page.getByRole("tab", { name: "Tracks" }).click();
     const add = page.getByRole("button", { name: "Add Track", exact: true });
     await add.click();
     await setView(196.52);

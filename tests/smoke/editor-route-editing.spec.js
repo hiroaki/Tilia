@@ -195,7 +195,7 @@ for (const renderer of ["svg", "canvas"]) {
     const name = page.getByRole("textbox", { name: "Name value" });
     await name.fill("Changed");
     await name.press("Tab");
-    await expect(rowControl(row, /Edit Latitude/)).toBeFocused();
+    await expect(page.getByRole("textbox", { name: "Latitude value" })).toBeFocused();
     await expect(rowControl(row, /Edit Name: Changed/)).toBeVisible();
     await rowControl(row, /Edit Longitude/).click();
     const lon = page.getByRole("textbox", { name: "Longitude value" });
@@ -210,7 +210,9 @@ for (const renderer of ["svg", "canvas"]) {
     await expect(rows(page).first()).toHaveAttribute("data-route-point-row-id", b);
     await tab(page, "Waypoints").click();
     await expect(tab(page, "Routes")).toHaveAttribute("aria-selected", "true");
-    await button(page, "Save Copy").click();
+    const save = button(page, "Save Copy");
+    await expect(save).toBeDisabled();
+    await save.dispatchEvent("click");
     await expect(lon).toHaveAttribute("aria-invalid", "true");
     expect(await page.evaluate(() => window.editorHarness.app.entries.list().length)).toBe(1);
     await button(page, "Close").click();
@@ -224,7 +226,7 @@ for (const renderer of ["svg", "canvas"]) {
     await expect(lon).toBeFocused();
     await expect(lon).toHaveValue("139.758");
     await lon.press("Shift+Tab");
-    await expect(rowControl(row, /Edit Latitude/)).toBeFocused();
+    await expect(page.getByRole("textbox", { name: "Latitude value" })).toBeFocused();
     expect((await routeDrawing(page)).markers.find(marker => marker.id === a).position).toEqual([35.681, 139.758]);
 
     await button(page, "Edit Route").click();
@@ -726,6 +728,11 @@ test("over-limit routes remain editable and exportable while standard Input appl
   await expect(button(page, "Add Route")).toBeDisabled();
   await expect(button(page, "Add Point")).toBeDisabled();
   await expect(page.getByText(/limited to 20 routes per GPX/)).toBeVisible();
+  const lastRow = rows(page).last();
+  await rowControl(lastRow, /Edit Longitude/).press("Enter");
+  await page.getByRole("textbox", { name: "Longitude value" }).press("Tab");
+  await expect(button(page, "Edit Point")).toBeFocused();
+  await expect(button(page, "Undo")).toBeDisabled();
   const firstRow = rows(page).first();
   await rowControl(firstRow, /Select route point 1/).click();
   await button(page, "Move Down").click();
