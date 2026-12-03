@@ -8,9 +8,10 @@ import { registerLauncher } from "../../src/ui/toolbar-launcher.js";
 import { createButton, createSelect } from "../../src/map/controls.js";
 import { scopeIsOperational } from "../../src/ownership/scope.js";
 import { RenderingError, renderingErrorCodes } from "../../src/rendering/errors.js";
-import { createInsertedDraftPoint, findDraftSegment, findDraftTrack } from "./draft.js";
+import { createInsertedDraftPoint, findDraftPoint, findDraftSegment, findDraftTrack } from "./draft.js";
 import { getDraftDisplayName } from "./display-name.js";
 import { createEditorSession, createEntryRenameOperation } from "./session.js";
+import { describeInvalidInput } from "./cell-table.js";
 import { createPointSelectionFooter, mountEditorPanel } from "./panel.js";
 import { createRoutePanel } from "./route-panel.js";
 import { createDraftTrackLayers } from "./editing-layers.js";
@@ -45,9 +46,14 @@ import {
 import {
   createEmptySelection,
   createPointSelection,
+  createRangeSelection,
+  POINT_PAGE_SIZE,
+  projectPointPage,
   reconcileSelection,
+  reconcileSelectionWithSegment,
   resolveEditablePointDomain,
   resolveSelectedPoints,
+  validatePointRange,
 } from "./selection.js";
 import { createSelectionOverlay } from "./selection-overlay.js";
 import {
@@ -56,6 +62,7 @@ import {
 } from "./rectangle-selection.js";
 
 const HANDLE_MOVE_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
+let nextRangeFormId = 0;
 
 function editorOption(label, value) {
   const option = document.createElement("option");
@@ -128,16 +135,23 @@ export const trackEditorPlugin = {
         session.selectedTrackId = selection.trackId;
         session.selectedSegmentId = selection.segmentId;
       }
-      session.selection = selection ? createPointSelection({
+      replacePointSelection(session, selection ? createPointSelection({
         trackId: selection.trackId,
         segmentId: selection.segmentId,
         pointIds: [selection.pointId],
-      }) : createEmptySelection();
+      }) : createEmptySelection());
+    }
+
+    function replacePointSelection(current, selection) {
+      current.selection = selection;
+      current.inspector.page = 0;
+      current.inspector.resetScroll = true;
+      current.inspector.focusedPointId = null;
     }
 
     function clearSelection() {
       if (session) {
-        session.selection = createEmptySelection();
+        replacePointSelection(session, createEmptySelection());
       }
     }
 
@@ -146,6 +160,10 @@ export const trackEditorPlugin = {
     }
 
     function renderPanel() {
+      if (session && (session.range.trackId !== session.selectedTrackId ||
+          session.range.segmentId !== session.selectedSegmentId)) {
+        session.range = { trackId: session.selectedTrackId, segmentId: session.selectedSegmentId, start: "1", count: "1" };
+      }
       const panelMount = mount;
       if (!scopeIsOperational(context.scope) || !scopeIsOperational(panelMount?.scope)) return;
       panelContent.update({ activeTab, editing: session != null });
@@ -217,23 +235,21 @@ export const trackEditorPlugin = {
     }
 
     function syncSelectionPresentation() {
-      if (!session) return;
-      const selectedPoints = resolveSelectedPoints(session.draft, session.selection);
-      const selectedIds = new Set(selectedPoints.map(({ pointId }) => pointId));
-      if (!selectedIds.has(session.inspector.focusedPointId)) session.inspector.focusedPointId = null;
-      if (!selectedIds.has(session.inspector.editingCell?.id)) session.inspector.editingCell = null;
-      session.selectionOverlay.sync(activeTab === "tracks" ? selectedPoints : [], {
-        focusedPointId: session.inspector.focusedPointId,
-      });
-      renderPanel();
+      const current = session;
+      if (!isCurrentSession(current)) return;
+      const { pointIds } = current.selection;
+      if (!pointIds.has(current.inspector.focusedPointId)) current.inspector.focusedPointId = null;
+      if (!pointIds.has(current.inspector.editingCell?.id)) current.inspector.editingCell = null;
+      if (current.selection.source !== "form") {
+        const points = activeTab === "tracks" ? resolveSelectedPoints(current.draft, current.selection) : [];
+        current.selectionOverlay.sync(points, { focusedPointId: current.inspector.focusedPointId });
+      }
+      if (isCurrentSession(current)) renderPanel();
     }
 
     function syncInspectorFocus() {
-      if (!session) return;
-      const selectedPoints = resolveSelectedPoints(session.draft, session.selection);
-      session.selectionOverlay.sync(activeTab === "tracks" ? selectedPoints : [], {
-        focusedPointId: session.inspector.focusedPointId,
-      });
+      if (!isCurrentSession(session) || session.selection.source === "form") return;
+      session.selectionOverlay.focus(session.inspector.focusedPointId);
     }
 
     function detachLocalEditing() {
@@ -247,7 +263,8 @@ export const trackEditorPlugin = {
 
     function endUserLocalEditing() {
       cancelRectangleSelection();
-      if (!session || (!session.localEditing && session.selection.pointIds.size === 0)) {
+      if (!session || session.selection.source === "form" ||
+          (!session.localEditing && session.selection.pointIds.size === 0)) {
         return;
       }
       detachLocalEditing();
@@ -256,19 +273,13 @@ export const trackEditorPlugin = {
     }
 
     function reconcileSelectionWithRange({ trackId, segmentId }, range) {
-      if (!session) return;
+      if (!session || session.selection.source === "form") return;
       const domain = resolveEditablePointDomain(session.draft, { trackId, segmentId }, range);
       session.selection = reconcileSelection(session.selection, domain);
     }
 
     function reconcileSelectionWithDraft() {
-      if (!session) return;
-      const selectedPoints = resolveSelectedPoints(session.draft, session.selection);
-      session.selection = createPointSelection({
-        trackId: session.selection.trackId,
-        segmentId: session.selection.segmentId,
-        pointIds: selectedPoints.map(({ pointId }) => pointId),
-      });
+      if (session) session.selection = reconcileSelectionWithSegment(session.draft, session.selection);
     }
 
     function captureRestoreHint() {
@@ -488,7 +499,8 @@ export const trackEditorPlugin = {
         localEditing: null,
         selectionOverlay: createSelectionOverlay({ context, scope, report }),
         rectangleSelection: null,
-        inspector: { focusedPointId: null, editingCell: null },
+        inspector: { focusedPointId: null, editingCell: null, page: 0, resetScroll: false },
+        range: { trackId: null, segmentId: null, start: "1", count: "1" },
         tableScrollPositions: new Map(),
       });
       scope.defer(() => { if (session === initialized) session = null; }, { label: "draft-authority", retry: "safe" });
@@ -533,11 +545,11 @@ export const trackEditorPlugin = {
             if (!domain) return "cancel";
             const pointIds = selectPointIdsInContainerBounds(map, domain, bounds);
             if (pointIds.length === 0) return "retry";
-            session.selection = createPointSelection({
+            replacePointSelection(session, createPointSelection({
               trackId: localEditing.trackId,
               segmentId: localEditing.segmentId,
               pointIds,
-            });
+            }));
             syncSelectionPresentation();
             return "success";
           },
@@ -683,16 +695,16 @@ export const trackEditorPlugin = {
         return true;
       }
 
-      const selection = resolveSelectedPoints(current.draft, current.selection)
-        .find(({ pointId }) => pointId === editingCell.id);
-      if (!selection) {
+      const { trackId, segmentId, pointIds } = current.selection;
+      const pointId = editingCell.id;
+      if (!pointIds.has(pointId)) {
         syncSelectionPresentation();
         return true;
       }
-      const operation = createPointPatchOperation(session.draft, {
-        trackId: selection.trackId,
-        segmentId: selection.segmentId,
-        pointId: selection.pointId,
+      const operation = createPointPatchOperation(current.draft, {
+        trackId,
+        segmentId,
+        pointId,
         patch: { [editingCell.property]: parsed.value },
       });
       if (!operation) {
@@ -700,7 +712,7 @@ export const trackEditorPlugin = {
         return true;
       }
       current.edit(operation);
-      syncTrackLayers(selection.trackId, { restoreHint: captureRestoreHint() });
+      syncTrackLayers(trackId, { restoreHint: captureRestoreHint() });
       return isCurrentSession(current);
     }
 
@@ -1394,6 +1406,115 @@ export const trackEditorPlugin = {
       }, "tilia-track-editor-select-area");
       areaActions.append(segmentMeta, selectArea);
 
+      const rangeId = `tilia-track-editor-range-${++nextRangeFormId}`;
+      const rangeForm = document.createElement("form");
+      rangeForm.noValidate = true;
+      rangeForm.className = "tilia-editor-point-range";
+      rangeForm.setAttribute("aria-label", "Select point range");
+      const rangeError = document.createElement("p");
+      rangeError.className = "tilia-waypoint-error";
+      rangeError.id = `${rangeId}-error`;
+      rangeError.setAttribute("aria-live", "polite");
+      const rangeInputs = {};
+      for (const [field, caption] of [["start", "Start"], ["count", "Count"]]) {
+        const label = document.createElement("label");
+        label.textContent = caption;
+        const input = document.createElement("input");
+        input.type = "text";
+        input.name = field;
+        input.id = `${rangeId}-${field}`;
+        input.inputMode = "numeric";
+        input.required = true;
+        label.htmlFor = input.id;
+        input.className = "tilia-track-editor-select";
+        label.append(input);
+        rangeForm.append(label);
+        rangeInputs[field] = input;
+        listen(scope, input, "input", () => {
+          if (!canEditTracks()) return;
+          session.range[field] = input.value;
+          delete session.range.error;
+          updateRangeError();
+        }, report);
+      }
+      const selectRange = createButton("Select", "tilia-track-editor-action");
+      selectRange.type = "submit";
+      rangeForm.append(selectRange);
+
+      function updateRangeError() {
+        const error = session?.range.error;
+        const message = error?.message ?? "";
+        if (rangeError.textContent !== message) rangeError.textContent = message;
+        for (const [field, input] of Object.entries(rangeInputs)) {
+          describeInvalidInput(input, field === error?.field ? message : null, rangeError.id);
+        }
+      }
+
+      listen(scope, rangeForm, "submit", event => {
+        event.preventDefault();
+        const current = session;
+        if (!canEditTracks() || !validateInspectorCell().valid) return;
+        const { trackId, segmentId, start, count } = current.range;
+        const segment = findDraftSegment(current.draft, trackId, segmentId);
+        if (!segment?.points.length) return;
+        const range = validatePointRange(segment.points.length, start, count);
+        if (range.field) {
+          current.range.error = range;
+          updateRangeError();
+          if (!current.inspector.editingCell) rangeInputs[range.field].focus();
+          return;
+        }
+        const targetIsCurrent = () => scopeIsOperational(scope) && session === current && canEditTracks() &&
+          current.selectedTrackId === trackId && current.selectedSegmentId === segmentId &&
+          findDraftSegment(current.draft, trackId, segmentId) === segment;
+        if (beginTrackAction() !== current || !targetIsCurrent()) return;
+        cancelRectangleSelection();
+        if (!targetIsCurrent()) return;
+        detachLocalEditing();
+        if (!targetIsCurrent()) return;
+        current.selectionOverlay.sync([]);
+        if (!targetIsCurrent() || range.count > segment.points.length - range.start + 1) return;
+        delete current.range.error;
+        replacePointSelection(current, createRangeSelection(trackId, segment, range));
+        renderPanel();
+      }, report);
+
+      const pagination = document.createElement("div");
+      pagination.className = "tilia-editor-point-pages";
+      const pageSummary = document.createElement("span");
+      pageSummary.setAttribute("role", "status");
+      const previous = action("Previous", () => changePage(-1));
+      const next = action("Next", () => changePage(1));
+      pagination.append(previous, pageSummary, next);
+
+      function changePage(direction) {
+        const selection = session?.selection;
+        const page = session?.inspector.page;
+        const current = beginTrackAction();
+        if (!current || current.selection !== selection || current.inspector.page !== page) return;
+        const requested = page + direction;
+        if (requested < 0 || requested * POINT_PAGE_SIZE >= selection.pointIds.size) return;
+        current.inspector.page = requested;
+        current.inspector.resetScroll = true;
+        renderPanel();
+        if (!scopeIsOperational(scope) || !canEditTracks() || session !== current ||
+            current.selection !== selection || current.inspector.page !== requested) return;
+
+        const preferred = direction < 0 ? previous : next;
+        const target = preferred.disabled ? (direction < 0 ? next : previous) : preferred;
+        const scroller = root.closest(".tilia-side-panel-body");
+        const bounds = scroller?.getBoundingClientRect();
+        const tableTop = inspector.list.getBoundingClientRect().top;
+        if (bounds && tableTop < bounds.top) scroller.scrollTop += tableTop - bounds.top;
+        const button = target.getBoundingClientRect();
+        if (!target.disabled && !pagination.hidden && bounds &&
+            button.top >= bounds.top && button.bottom <= bounds.bottom) {
+          target.focus({ preventScroll: true });
+        } else {
+          inspector.focusFirst();
+        }
+      }
+
       const addPoint = action("Add Point", appendTrackPoint, "tilia-editor-add");
       const deletePoints = action("Delete points", deleteSelectedPoints, "tilia-track-editor-delete-points tilia-editor-danger");
       const footer = createPointSelectionFooter(document, deletePoints);
@@ -1407,10 +1528,11 @@ export const trackEditorPlugin = {
         beginCell(id, property, keyboard) {
           const current = session;
           if (!canEditTracks() || !commitInspectorCell() || !isCurrentSession(current) || !canEditTracks()) return;
-          const selected = resolveSelectedPoints(current.draft, current.selection).find(({ pointId }) => pointId === id);
-          if (!selected) return;
+          const { trackId, segmentId, pointIds } = current.selection;
+          const point = pointIds.has(id) && findDraftPoint(current.draft, trackId, segmentId, id);
+          if (!point) return;
           current.inspector.focusedPointId = id;
-          current.inspector.editingCell = makeInspectorCell(id, selected.point, property, keyboard);
+          current.inspector.editingCell = makeInspectorCell(id, point, property, keyboard);
           syncInspectorFocus();
           if (isCurrentSession(current)) renderPanel();
         },
@@ -1422,8 +1544,8 @@ export const trackEditorPlugin = {
           renderPanel();
         },
       }, report);
-      root.append(picker, trackActions, segmentPicker, segmentActions, areaActions, inspector.list,
-        inspector.errorMessage, addPoint, footer.root);
+      root.append(picker, trackActions, segmentPicker, segmentActions, areaActions, rangeForm, rangeError,
+        inspector.list, inspector.errorMessage, pagination, addPoint, footer.root);
 
       function updatePicker(select, placeholderOption, options, value, enabled) {
         const existing = select.options;
@@ -1459,13 +1581,37 @@ export const trackEditorPlugin = {
           selectArea.classList.toggle("tilia-track-editor-select-area-active", areaActive);
           selectArea.setAttribute("aria-pressed", String(areaActive));
 
-          const points = session ? resolveSelectedPoints(session.draft, session.selection) : [];
-          const { count, label } = describePointSelection(points);
+          for (const [field, input] of Object.entries(rangeInputs)) {
+            const value = session?.range[field] ?? "1";
+            if (input.value !== value) input.value = value;
+            input.disabled = !enabled || !countInSegment;
+          }
+          selectRange.disabled = !enabled || !countInSegment;
+          updateRangeError();
+
+          const state = session?.inspector;
+          const selection = session?.selection;
+          const selectedIds = selection && selection.trackId === track?.id && selection.segmentId === segmentId
+            ? selection.pointIds : null;
+          const { points, page, count } = projectPointPage(segment, selectedIds, state?.page ?? 0);
+          const resetScroll = state && (state.resetScroll || state.page !== page);
+          if (state) {
+            state.page = page;
+            state.resetScroll = false;
+          }
+          pagination.hidden = count <= POINT_PAGE_SIZE;
+          previous.disabled = !enabled || page === 0;
+          const offset = page * POINT_PAGE_SIZE;
+          next.disabled = !enabled || offset + points.length >= count;
+          const status = count ? `${offset + 1}–${offset + points.length} of ${count} selected` : "";
+          if (pageSummary.textContent !== status) pageSummary.textContent = status;
+          const { label } = describePointSelection(count);
           footer.summary.textContent = label;
           deletePoints.textContent = count ? `Delete ${count} ${count === 1 ? "point" : "points"}` : "Delete points";
           deletePoints.disabled = !enabled || count === 0;
           inspector.update({
-            points: points.map(({ pointId, point }) => ({ ...point, id: pointId })),
+            points,
+            resetScroll,
             selected: session?.inspector.focusedPointId,
             cell: session?.inspector.editingCell,
             enabled,

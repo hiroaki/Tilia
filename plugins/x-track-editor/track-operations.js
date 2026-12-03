@@ -76,12 +76,34 @@ function removePoints(segment, deletedPoints) {
 }
 
 function restoreDeletedPoints(segment, deletedPoints) {
+  if (!Array.isArray(deletedPoints)) return false;
+  const { points } = segment;
+  const restoredLength = points.length + deletedPoints.length;
+  if (restoredLength > 0xffffffff) return false;
 
-  const existingIds = new Set(segment.points.map(point => point.id));
-  if (deletedPoints.some(({ point }) => existingIds.has(point.id))) return false;
+  const pointIds = new Set(points.map(point => point.id));
+  let previousIndex = -1;
+  for (const snapshot of deletedPoints) {
+    const index = snapshot?.index;
+    if (!Number.isInteger(index) || index <= previousIndex || index >= restoredLength) return false;
+    const id = snapshot.point?.id;
+    if (id == null || pointIds.has(id)) return false;
+    pointIds.add(id);
+    previousIndex = index;
+  }
 
-  for (const { index, point } of deletedPoints) {
-    segment.points.splice(Math.min(index, segment.points.length), 0, { ...point });
+  // Merge from the end so unread survivors stay in place until they are moved.
+  let survivor = points.length - 1;
+  let deleted = deletedPoints.length - 1;
+  points.length = restoredLength;
+  for (let index = restoredLength - 1; deleted >= 0; index--) {
+    const snapshot = deletedPoints[deleted];
+    if (snapshot.index === index) {
+      points[index] = { ...snapshot.point };
+      deleted--;
+    } else {
+      points[index] = points[survivor--];
+    }
   }
 }
 

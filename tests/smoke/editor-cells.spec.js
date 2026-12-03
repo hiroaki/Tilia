@@ -177,7 +177,7 @@ test("Track cells preserve high precision, empty fields, DST fold, and the selec
   await button(first, /Edit Lat:/).press("Space");
   await expect(lat).toBeFocused();
   await lat.press("Shift+Tab");
-  await expect(button(page, "Select area")).toBeFocused();
+  await expect(button(page, "Select")).toBeFocused();
   await button(first, /Edit Lat:/).press("Enter");
   await expect(lat).toHaveValue(String(start.lat));
   await lat.press("Tab");

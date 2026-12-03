@@ -12,8 +12,7 @@ const FIELD_DEFINITIONS = [
   { property: "timestamp", label: "Time", type: "datetime-local", step: "1" },
 ];
 
-export function describePointSelection(selectedPoints) {
-  const count = selectedPoints.length;
+export function describePointSelection(count) {
   if (count === 0) return { kind: "empty", count, label: "No editable point selected" };
   return { kind: count === 1 ? "single" : "multiple", count, label: `${count} ${count === 1 ? "point" : "points"} selected` };
 }

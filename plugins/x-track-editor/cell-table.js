@@ -204,7 +204,9 @@ export function createCellTable({ container, scope }, {
     list,
     errorMessage,
     showError,
-    update({ points, selected: nextSelected, cell, enabled: nextEnabled, positions, key = label, emptyMessage }) {
+    focusFirst: () => body.querySelector(".tilia-track-editor-cell")?.focus(),
+    update({ points, selected: nextSelected, cell, enabled: nextEnabled, positions, key = label, emptyMessage,
+      resetScroll = false }) {
       const switchList = scrollPositions !== positions || listKey !== key;
       if (switchList) {
         scrollPositions = positions;
@@ -215,6 +217,13 @@ export function createCellTable({ container, scope }, {
       enabled = nextEnabled;
       const restore = active?.input === document.activeElement ? active.slot.button : null;
       if (active && (cell !== active.cell || switchList || !points.some(({ id }) => id === cell.id))) endInput();
+
+      const visibleIds = new Set(points.map(({ id }) => id));
+      for (const [id, record] of rows) {
+        if (visibleIds.has(id)) continue;
+        void record.scope.dispose().catch(report);
+        record.row.remove();
+      }
 
       const nextRows = new Map();
       let cursor = body.firstElementChild;
@@ -247,11 +256,6 @@ export function createCellTable({ container, scope }, {
         }
       }
 
-      for (const [id, record] of rows) {
-        if (nextRows.has(id)) continue;
-        void record.scope.dispose().catch(report);
-        record.row.remove();
-      }
       rows = nextRows;
       if (points.length === 0) {
         if (emptyCell.textContent !== emptyMessage) emptyCell.textContent = emptyMessage;
@@ -259,7 +263,10 @@ export function createCellTable({ container, scope }, {
       } else if (emptyRow.parentNode) {
         emptyRow.remove();
       }
-      if (switchList) list.scrollTop = positions?.get(key) ?? 0;
+      if (resetScroll) {
+        positions?.set(key, 0);
+        list.scrollTop = 0;
+      } else if (switchList) list.scrollTop = positions?.get(key) ?? 0;
       if (cell && !active) {
         const record = rows.get(cell.id);
         const field = fields.find(({ property }) => property === cell.property);

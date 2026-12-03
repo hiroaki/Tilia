@@ -59,7 +59,7 @@ Layers continues to manage the registered GPX entries. Changes to source visibil
 
 Once editing starts, changes to or deletion of the source entry do not change the draft or prevent **Save Copy**. Editing and Undo/Redo remain available even if the GPX renderer plugin is removed. Removing the editor plugin or shutting down the application ends the session. **Close** keeps the session, selected tab, and any pending cell edit so you can continue when you reopen the panel.
 
-Click a draft line to edit points near that location. This is called local point editing: the editor shows markers for nearby points, selects the point nearest to where you clicked, and displays its values in the editor panel's selected-point inspector. Clicking another location on a draft line changes which points have editing markers and selects the nearest point. Clicking a different draft track or segment switches editing to that segment. Clicking the map background hides the editing markers and clears the point selection without ending the session.
+Click a draft line to edit points near that location. This is called local point editing: the editor shows markers for nearby points, selects the point nearest to where you clicked, and displays its values in the editor panel's selected-point inspector. Clicking another location on a draft line changes which points have editing markers and selects the nearest point. Clicking a different draft track or segment switches editing to that segment. Clicking the map background ends local point editing and clears a map selection. A range selected with Start and Count stays selected.
 
 A segment containing only one point is displayed as a filled circle. Clicking the circle selects that point for local point editing and replaces the circle with an editing marker. When local point editing ends, the circle reappears at the point's current position.
 
@@ -125,6 +125,8 @@ Dragging an unselected point preserves the existing selection. Dragging a select
 
 ## Selecting multiple points
 
+Choose a segment and enter a 1-based point number in **Start** and a number of points in **Count**. Press **Select** to select that range in segment order. For an entire segment, enter 1 and the segment's total point count. Selecting a range removes map editing handles and selection rings. You can edit the selected points from the inspector, then click a draft segment to resume map editing. Closing and reopening keeps the range inputs and current page. Choosing a different segment resets both inputs to 1.
+
 **Select area** requires active local point editing:
 
 1. Select **Select area**; its active state appears and normal map dragging is temporarily disabled.
@@ -139,7 +141,9 @@ Individual point clicks replace the selection; there is no additive/subtractive 
 
 ## Selected-point inspector
 
-The inspector lists selected points in their order along the segment. Select a cell to edit one value; the focused row and point ring are highlighted.
+The inspector lists selected points in their order along the segment. It displays up to 100 at a time. **Previous** and **Next** change the displayed page while keeping the entire selection. A valid pending cell is applied before paging or selecting a new range. Correct an invalid cell or press **Escape** to discard it before continuing. **Tab** and **Shift+Tab** move through the cells on the current page. At the page boundary they move focus outside the table.
+
+Select a cell to edit one value. The focused row is highlighted, along with its point ring for selections made on the map.
 
 | Field | Meaning |
 | --- | --- |
@@ -154,7 +158,7 @@ When a cell is not being edited, the inspector displays rounded coordinates and 
 
 ## Deleting selected points
 
-**Delete 1 point** or **Delete N points** deletes the selected points as one undoable action, then clears the point selection. Right-clicking an editing handle deletes that point. Both operations keep the segment and track, even after their final point is deleted. **Undo** restores the deleted points in their original order. Click a restored line or single-point circle to restart local editing.
+**Delete 1 point** or **Delete N points** deletes the entire selection across all pages as one undoable action, then clears the point selection. Right-clicking an editing handle deletes that point. Both operations keep the segment and track, even after their final point is deleted. **Undo** restores the deleted points in their original order. Click a restored line or single-point circle to restart local editing.
 
 ## Undo and Redo
 

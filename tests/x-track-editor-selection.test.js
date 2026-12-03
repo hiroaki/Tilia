@@ -3,6 +3,10 @@ import { createDraftDocument } from "../plugins/x-track-editor/draft.js";
 import {
   createEmptySelection,
   createPointSelection,
+  createRangeSelection,
+  projectPointPage,
+  reconcileSelectionWithSegment,
+  validatePointRange,
   reconcileSelection,
   resolveEditablePointDomain,
   resolveSelectedPoints,
@@ -99,14 +103,52 @@ describe("x-track-editor selection helpers", () => {
   });
 
   it("describes empty, single, and arbitrary multiple selections", () => {
-    expect(describePointSelection([])).toEqual({
+    expect(describePointSelection(0)).toEqual({
       kind: "empty", count: 0, label: "No editable point selected",
     });
-    expect(describePointSelection([{}])).toEqual({
+    expect(describePointSelection(1)).toEqual({
       kind: "single", count: 1, label: "1 point selected",
     });
-    expect(describePointSelection([{}, {}, {}])).toEqual({
+    expect(describePointSelection(3)).toEqual({
       kind: "multiple", count: 3, label: "3 points selected",
     });
+  });
+});
+
+describe("Track Point range and page projection", () => {
+  it.each([
+    ["", "1", "start"], ["0", "1", "start"], ["-1", "1", "start"], ["1.5", "1", "start"],
+    ["9007199254740992", "1", "start"], ["1", "", "count"], ["1", "1.1", "count"],
+    ["1", "0", "count"], ["1", "9007199254740992", "count"], ["202", "1", "start"],
+    ["201", "2", "count"],
+  ])("rejects Start %s and Count %s", (start, count, field) => {
+    expect(validatePointRange(201, start, count)).toMatchObject({ field });
+  });
+
+  it("validates without adding the two input integers together", () => {
+    const max = Number.MAX_SAFE_INTEGER;
+    expect(validatePointRange(max, String(max), "1")).toEqual({ start: max, count: 1 });
+    expect(validatePointRange(max, String(max), "2")).toMatchObject({ field: "count" });
+    expect(validatePointRange(0, "1", "1")).toMatchObject({ field: "start" });
+  });
+
+  it("uses stable IDs, preserves physical order and clamps to the last page", () => {
+    const draft = createDraft();
+    const [track] = draft.tracks;
+    const [segment] = track.segments;
+    segment.points = Array.from({ length: 202 }, (_, index) => ({ id: "point-" + index }));
+    const selection = createRangeSelection(track.id, segment, validatePointRange(202, "2", "201"));
+    const [unselected, ...selected] = segment.points;
+    expect(projectPointPage(segment, selection.pointIds, 1)).toEqual({ points: selected.slice(100, 200), page: 1, count: 201 });
+    segment.points = [selected[200], unselected, ...selected.slice(1, 200)];
+    const reconciled = reconcileSelectionWithSegment(draft, selection);
+    expect(reconciled.source).toBe("form");
+    expect(reconciled.pointIds.has(selected[0].id)).toBe(false);
+    expect(reconciled.pointIds.has(unselected.id)).toBe(false);
+    expect(projectPointPage(segment, reconciled.pointIds, 2)).toEqual({ points: selected.slice(100, 200), page: 1, count: 200 });
+    expect(projectPointPage(segment, new Set([...selection.pointIds].reverse()), 2)).toEqual({
+      points: selected.slice(100, 200), page: 1, count: 200,
+    });
+    expect(projectPointPage(segment, reconciled.pointIds, 0).points[0]).toBe(selected[200]);
   });
 });

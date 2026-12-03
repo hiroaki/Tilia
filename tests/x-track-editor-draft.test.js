@@ -230,6 +230,92 @@ describe("x-track-editor draft and history", () => {
     expect(history.canRedo()).toBe(false);
   });
 
+  it.each([
+    ["NaN", [0, NaN]],
+    ["negative", [-1, 2]],
+    ["fractional", [0, 1.5]],
+    ["infinite", [0, Infinity]],
+    ["out of range", [0, 4]],
+    ["duplicate", [1, 1]],
+    ["descending", [2, 0]],
+    ["missing", [0, undefined]],
+  ])("rejects a %s deletion index before writing to the draft", (_label, indexes) => {
+    const draft = createDraftDocument(createSource());
+    const track = draft.tracks[1];
+    const [segment] = track.segments;
+    const points = segment.points;
+    const originalPoints = points.slice();
+    const before = structuredClone(draft.tracks);
+    const deletedPoints = indexes.map(index => ({
+      index,
+      point: { id: draft.createId("track-point"), lat: 35, lon: 135 },
+    }));
+
+    // Fail immediately if a regression attempts to resize or write to the array.
+    Object.freeze(points);
+    expect(applyOperation(draft, {
+      type: "points-delete", trackId: track.id, segmentId: segment.id, deletedPoints,
+    }, "reverse")).toBe(false);
+    expect(draft.tracks).toStrictEqual(before);
+    expect(segment.points).toBe(points);
+    for (const [index, point] of originalPoints.entries()) expect(points[index]).toBe(point);
+  });
+
+  it.each(["surviving", "deleted"])("rejects a snapshot that repeats a %s Point ID", (source) => {
+    const draft = createDraftDocument(createSource());
+    const track = draft.tracks[1];
+    const [segment] = track.segments;
+    const points = segment.points;
+    const [survivor] = points;
+    const deleted = { ...survivor, id: draft.createId("track-point") };
+    const repeated = source === "surviving" ? survivor : deleted;
+    const deletedPoints = [{ index: 0, point: deleted }, { index: 1, point: repeated }];
+
+    Object.freeze(points);
+    expect(applyOperation(draft, {
+      type: "points-delete", trackId: track.id, segmentId: segment.id, deletedPoints,
+    }, "reverse")).toBe(false);
+    expect(segment.points).toBe(points);
+    expect(points[0]).toBe(survivor);
+  });
+
+  it.each([
+    ["start", index => index < 5000],
+    ["middle", index => index >= 2500 && index < 7500],
+    ["end", index => index >= 5000],
+    ["alternating", index => index % 2 === 0],
+    ["all", () => true],
+  ])("restores 10,000 points after deleting %s, with exact attributes and surviving references", (_label, shouldDelete) => {
+    const draft = createDraftDocument(createSource());
+    const [track] = draft.tracks;
+    const [segment] = track.segments;
+    segment.points = Array.from({ length: 10000 }, (_, index) => ({
+      id: "point-" + index, lat: 35, lon: 135, elevation: index, timestamp: index * 101,
+      name: "Name " + index, description: "Notes " + index, symbol: "Camp",
+    }));
+    const original = segment.points.slice();
+    const expected = original.filter((_, index) => !shouldDelete(index));
+    const { operation } = createPointsDeleteOperation(draft, {
+      trackId: track.id, segmentId: segment.id,
+      pointIds: original.filter((_, index) => shouldDelete(index)).map(point => point.id),
+    });
+    const history = createHistory((op, direction) => applyOperation(draft, op, direction));
+    applyOperation(draft, operation);
+    history.record(operation);
+    expect(segment.points).toEqual(expected);
+    const survivors = segment.points;
+    history.undo();
+    expect(segment.points).toBe(survivors);
+    expect(segment.points).toEqual(original);
+    for (let index = 0; index < original.length; index++) {
+      expect(segment.points[index] === original[index]).toBe(!shouldDelete(index));
+    }
+    history.redo();
+    expect(segment.points).toEqual(expected);
+    expect(draft.tracks[0]).toBe(track);
+    expect(track.segments[0]).toBe(segment);
+  });
+
   it("preserves remaining point data and positions across partial bulk delete Undo and Redo", () => {
     const draft = createDraftDocument(normalizeGpxDocument({
       name: "partial.gpx",

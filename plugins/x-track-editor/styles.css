@@ -329,6 +329,35 @@
   flex-wrap: nowrap;
 }
 
+.tilia-editor-point-range,
+.tilia-editor-point-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--editor-gap);
+}
+
+.tilia-editor-point-range label {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--editor-gap);
+  min-width: 0;
+  color: var(--editor-muted);
+}
+
+.tilia-editor-point-range input {
+  min-width: 0;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.tilia-editor-point-pages span {
+  color: var(--editor-muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .tilia-editor-footer {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -472,6 +501,7 @@
 }
 
 .tilia-editor-table-scroll .tilia-track-editor-cell-input-invalid,
+.tilia-editor-point-range input[aria-invalid="true"],
 .tilia-waypoint-dialog input[aria-invalid="true"] {
   border-color: var(--editor-danger);
   background: var(--editor-invalid);
@@ -510,7 +540,8 @@
   cursor: pointer;
 }
 
-:is(.tilia-track-editor-panel, .tilia-waypoint-dialog) :is(button, select, [role="tabpanel"]):focus-visible {
+:is(.tilia-track-editor-panel, .tilia-waypoint-dialog) :is(button, select, [role="tabpanel"]):focus-visible,
+.tilia-editor-point-range input:focus-visible {
   outline: 2px solid var(--editor-blue);
   outline-offset: 1px;
 }
@@ -564,6 +595,10 @@
   .tilia-editor-table-scroll {
     flex-shrink: 0;
     overscroll-behavior: auto;
+  }
+
+  .tilia-editor-mode:has(> .tilia-editor-point-pages:not([hidden])) > .tilia-editor-table-scroll {
+    max-block-size: 16rem;
   }
 }
 
