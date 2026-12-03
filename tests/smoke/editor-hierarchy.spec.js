@@ -635,6 +635,11 @@ test("paging commits cells by ID, restores pending input, and deletes the full s
   await expect(button(page, "Save Copy")).toBeEnabled();
   await expect(pageStatus(page)).toHaveText("101–200 of 201 selected");
   expect((await draft(page)).tracks[0].segments[0].points[100]).toEqual({ ...original[100], lat: 35.681 });
+  expect(await pointIds(page)).toEqual(original.slice(100, 200).map(point => point.id));
+  expect(await page.evaluate(() => [...window.hierarchySession.selection.pointIds])).toEqual(original.map(point => point.id));
+  await expect(rings(page)).toHaveCount(201);
+  await expect(handles(page)).toHaveCount(201);
+  await expect(midpoints(page)).toHaveCount(200);
   await button(page, "Undo").click();
   expect((await draft(page)).tracks[0].segments[0].points).toEqual(original);
   await expect(pageStatus(page)).toHaveText("101–200 of 201 selected");
@@ -790,7 +795,7 @@ test("short panel reveals the new page and focuses its first cell when paging co
   await expect(rings(page)).toHaveCount(0);
 });
 
-test("Undo reconciles a range by stable ID, clamps the page, and Redo does not reselect the point", async ({ page }) => {
+test("Structural Undo and Redo clear form selection and paging without replaying Start and Count", async ({ page }) => {
   await setup(page, { data: rangeSource(100) });
   await start(page, true);
   await picker(page, "track").selectOption({ label: "Range" });
@@ -802,12 +807,22 @@ test("Undo reconciles a range by stable ID, clamps the page, and Redo does not r
   expect(await pointIds(page)).toEqual([addedId]);
   await button(page, "Undo").click();
   await expect(pageStatus(page)).toBeHidden();
-  await expect(rows(page)).toHaveCount(100);
-  const remainingIds = await pointIds(page);
-  await button(page, "Redo").click();
-  expect(await pointIds(page)).toEqual(remainingIds);
-  await expect(button(page, "Delete 100 points")).toBeEnabled();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(rings(page)).toHaveCount(0);
+  await expect(button(page, "Delete points")).toBeDisabled();
   await expect(rangeInput(page, "Count")).toHaveValue("101");
+  expect((await draft(page)).tracks[0].segments[0].points).toHaveLength(100);
+
+  await selectRange(page, 1, 100);
+  await button(page, "Redo").click();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(rings(page)).toHaveCount(0);
+  await expect(button(page, "Delete points")).toBeDisabled();
+  await expect(rangeInput(page, "Count")).toHaveValue("100");
+  const points = (await draft(page)).tracks[0].segments[0].points;
+  expect(points.at(-1).id).toBe(addedId);
+  await button(page, "Select").click();
+  expect(await pointIds(page)).toEqual(points.slice(0, 100).map(point => point.id));
   await button(page, "Delete 100 points").click();
   expect((await draft(page)).tracks[0].segments[0].points.map(({ id }) => id)).toEqual([addedId]);
 });
@@ -862,22 +877,23 @@ for (const renderer of ["svg", "canvas"]) {
     await dragMarker(page, midpoints(page).last(), 21);
     const withInsertion = (await draft(page)).tracks[0].segments[0].points;
     expect(withInsertion).toHaveLength(13);
-    expect(await pointIds(page)).toEqual(selected);
+    await expect(rows(page)).toHaveCount(0);
+    await expect(rings(page)).toHaveCount(0);
+    await expect(button(page, "Delete points")).toBeDisabled();
+    await expect(handles(page)).toHaveCount(5);
     const insertedId = withInsertion.find(point => !initial.some(original => original.id === point.id)).id;
     await button(page, "Undo").click();
-    expect(await pointIds(page)).toEqual(selected);
+    expect((await draft(page)).tracks[0].segments[0].points).toEqual(initial);
+    await expect(rows(page)).toHaveCount(0);
     await button(page, "Redo").click();
-    expect(await pointIds(page)).toEqual(selected);
-    expect((await activeRanges(page))[0].endIndex - (await activeRanges(page))[0].startIndex).toBe(4);
+    expect((await draft(page)).tracks[0].segments[0].points).toEqual(withInsertion);
+    await expect(rows(page)).toHaveCount(0);
 
-    await selectRange(page, 4, 4);
-    await handles(page).first().click({ button: "right" });
-    expect(await pointIds(page)).toEqual(selected.slice(1));
-    await button(page, "Undo").click();
-    expect(await pointIds(page)).toEqual(selected.slice(1));
-    await button(page, "Delete 3 points").click();
+    await button(page, "Select").click();
+    expect(await pointIds(page)).toEqual(selected);
+    await button(page, "Delete 4 points").click();
     const survivingIds = (await draft(page)).tracks[0].segments[0].points.map(point => point.id);
-    expect(survivingIds).toEqual(withInsertion.map(point => point.id).filter(id => !selected.slice(1).includes(id)));
+    expect(survivingIds).toEqual(withInsertion.map(point => point.id).filter(id => !selected.includes(id)));
     expect(survivingIds).toContain(initial[7].id);
     expect(survivingIds).toContain(insertedId);
     await expect(rings(page)).toHaveCount(0);
@@ -950,5 +966,92 @@ for (const renderer of ["svg", "canvas"]) {
       const { map } = window.editorHarness;
       return !map.hasLayer(marker) && !map.listens("zoom", marker.update, marker);
     }))).toBe(true);
+  });
+}
+
+for (const renderer of ["svg", "canvas"]) {
+  test(`form selection clears after deleting a vertex while map editing continues (${renderer})`, async ({ page }) => {
+    await setup(page, { renderer, data: rangeSource(12), radius: 0 });
+    await start(page, true);
+    await picker(page, "track").selectOption({ label: "Range" });
+    await picker(page, "segment").selectOption({ label: "Segment 1" });
+    const initial = (await draft(page)).tracks[0].segments[0].points;
+    const cases = [
+      { start: 4, count: 5, handle: 0, removed: 3, bounds: [1, 5] },
+      { start: 4, count: 5, handle: 4, removed: 7, bounds: [5, 9] },
+      { start: 4, count: 5, handle: 2, removed: 5, bounds: [3, 7] },
+      { start: 4, count: 4, handle: 4, removed: 7, bounds: [5, 9] },
+      { start: 1, count: 3, handle: 0, removed: 0, bounds: [0, 1] },
+      { start: 11, count: 2, handle: 1, removed: 11, bounds: [9, 10] },
+    ];
+    for (const { start, count, handle, removed, bounds } of cases) {
+      await selectRange(page, start, count);
+      if (removed === 3) {
+        const ids = await pointIds(page);
+        await button(rows(page).first(), /Edit Lat:/).click();
+        const cell = page.getByRole("spinbutton", { name: "Lat value" });
+        await cell.fill("");
+        await handles(page).nth(handle).click({ button: "right" });
+        expect(await pointIds(page)).toEqual(ids);
+        expect((await draft(page)).tracks[0].segments[0].points).toEqual(initial);
+        await expect(cell).toHaveAttribute("aria-invalid", "true");
+        await cell.press("Escape");
+      }
+      await page.evaluate(() => {
+        const { map } = window.editorHarness;
+        const counts = window.handleCreations = { vertex: 0, midpoint: 0 };
+        map.on("layeradd", window.recordHandles = ({ layer }) => {
+          const icon = layer.options?.icon?.options?.className;
+          if (icon === "leaflet-partially-editable-polyline-point") counts.vertex++;
+          if (icon === "leaflet-partially-editable-polyline-new-point") counts.midpoint++;
+        });
+      });
+      await handles(page).nth(handle).click({ button: "right" });
+      const [startIndex, endIndex] = bounds;
+      expect({
+        ids: await pointIds(page),
+        range: await activeRanges(page),
+      }).toEqual({ ids: [], range: [{ startIndex, endIndex }] });
+      await expect(rings(page)).toHaveCount(0);
+      await expect(button(page, "Delete points")).toBeDisabled();
+      await expect(pageStatus(page)).toBeHidden();
+      await expect(rangeInput(page, "Start")).toHaveValue(String(start));
+      await expect(rangeInput(page, "Count")).toHaveValue(String(count));
+      expect(await page.evaluate(() => {
+        window.editorHarness.map.off("layeradd", window.recordHandles);
+        return window.handleCreations;
+      })).toEqual({ vertex: endIndex - startIndex + 1, midpoint: endIndex - startIndex });
+      const remaining = initial.filter((_, index) => index !== removed);
+      expect((await draft(page)).tracks[0].segments[0].points).toEqual(remaining);
+      if (removed === 3) {
+        await dragMarker(page, handles(page).last(), -25);
+        const moved = (await draft(page)).tracks[0].segments[0].points;
+        expect(moved[endIndex].lat).toBeGreaterThan(remaining[endIndex].lat);
+        expect(moved).toEqual(remaining.map((point, index) => index === endIndex
+          ? { ...point, lat: moved[index].lat, lon: moved[index].lon } : point));
+        await button(page, "Undo").click();
+        expect((await draft(page)).tracks[0].segments[0].points).toEqual(remaining);
+      }
+      await button(page, "Undo").click();
+      expect((await draft(page)).tracks[0].segments[0].points).toEqual(initial);
+      await expect(rows(page)).toHaveCount(0);
+      await expect(rings(page)).toHaveCount(0);
+    }
+
+    await page.evaluate(() => {
+      const { draft, history } = window.hierarchySession;
+      const [track] = draft.tracks;
+      const [segment] = track.segments;
+      // The existing Point ID makes this injected Undo operation a rejected restoration.
+      history.record({ type: "delete", trackId: track.id, segmentId: segment.id,
+        pointIndex: 0, point: { ...segment.points[0] } });
+    });
+    await selectRange(page, 4, 5);
+    const ids = await pointIds(page);
+    await button(page, "Undo").click();
+    expect(await pointIds(page)).toEqual(ids);
+    expect((await draft(page)).tracks[0].segments[0].points).toEqual(initial);
+    await expect(rings(page)).toHaveCount(5);
+    await expect(handles(page)).toHaveCount(5);
   });
 }

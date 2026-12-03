@@ -127,6 +127,8 @@ Dragging an unselected point preserves the existing selection. Dragging a select
 
 Choose a segment and enter a 1-based point number in **Start** and a number of points in **Count**. Press **Select** to select that range in segment order. For an entire segment, enter 1 and the segment's total point count. Selecting a range shows a ring for each selected point and opens map editing around the middle of the range. An even count can expose one additional handle at the end of the range. The ring and the inspector identify points included in **Delete points**. You can use **Select area** with the current handles, or click a draft line to start editing around that location again. Closing and reopening keeps the range inputs, the current page, and map editing. Choosing a different segment resets both inputs to 1.
 
+Inserting or deleting a vertex on the map clears the form selection for that segment, so the previous range can no longer be deleted as a group. Map editing continues and **Start** and **Count** keep their values for reselection. Undo and Redo also clear the form selection when they change the segment's point count or remove the segment. Editing coordinates or other point attributes keeps the selection.
+
 **Select area** requires active local point editing:
 
 1. Select **Select area**; its active state appears and normal map dragging is temporarily disabled.

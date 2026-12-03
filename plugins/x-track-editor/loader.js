@@ -428,25 +428,33 @@ export const trackEditorPlugin = {
         editable: activeTab === "tracks",
         options: { editablePointRadius, pane: current.draftPane.name, handlePane: current.handlesPane.name },
         onOperation(operation, context) {
-          if (activeTab !== "tracks" || !isCurrentSession(current) || current.detailsDialog || !current.edit(operation)) return false;
-          if (context.type === "pointdelete"
-            && session.selection.trackId === context.trackId
-            && session.selection.segmentId === context.segmentId) {
-            session.selection.pointIds.delete(context.pointId);
-            if (session.selection.pointIds.size === 0) clearSelection();
-          }
-          if (context.type === "pointdelete" && findDraftSegment(current.draft, context.trackId, context.segmentId)?.points.length === 0) {
-            syncTrackLayers(context.trackId);
-            return true;
-          }
-          if (context.type === "pointinsert" || context.type === "pointdelete") {
-            const editing = current.localEditing;
-            if (editing?.anchor && editing.trackId === context.trackId && editing.segmentId === context.segmentId && context.range) {
-              const segment = findDraftSegment(current.draft, context.trackId, context.segmentId);
-              const index = Math.min(context.index, segment.points.length - 1);
-              editing.anchor = { pointId: segment.points[index].id, index, radius: editing.anchor.radius };
+          if (activeTab !== "tracks" || !isCurrentSession(current) || current.detailsDialog) return false;
+          const { type, trackId, segmentId, pointId, index, range } = context;
+          const segment = type === "pointinsert" || type === "pointdelete"
+            ? findDraftSegment(current.draft, trackId, segmentId) : null;
+          const oldCount = segment?.points.length;
+          if (!current.edit(operation)) return false;
+          if (segment && segment.points.length !== oldCount) {
+            const selection = current.selection;
+            if (selection.trackId === trackId && selection.segmentId === segmentId) {
+              if (selection.source === "form") {
+                // The vendor has already rebuilt around the changed vertex.
+                clearSelection();
+              } else if (type === "pointdelete") {
+                selection.pointIds.delete(pointId);
+                if (selection.pointIds.size === 0) clearSelection();
+              }
             }
-            reconcileSelectionWithRange(context, context.range);
+            if (segment.points.length === 0) {
+              syncTrackLayers(trackId);
+              return true;
+            }
+            const editing = current.localEditing;
+            if (editing?.anchor && editing.trackId === trackId && editing.segmentId === segmentId && range) {
+              const center = Math.min(index, segment.points.length - 1);
+              editing.anchor = { pointId: segment.points[center].id, index: center, radius: editing.anchor.radius };
+            }
+            if (current.selection.pointIds.size) reconcileSelectionWithRange(context, range);
           }
           syncSelectionPresentation();
           return true;
@@ -803,10 +811,15 @@ export const trackEditorPlugin = {
       current.routeLayers.cancelDrag();
       if (!isCurrentSession(current)) return;
       const restoreHint = captureRestoreHint();
+      const selection = current.selection;
+      const selectedPointCount = () => findDraftSegment(current.draft, selection.trackId, selection.segmentId)?.points.length;
+      const oldCount = selection.source === "form" ? selectedPointCount() : undefined;
       const operation = direction === "undo" ? current.history.undo() : current.history.redo();
       if (!operation) {
         return;
       }
+      // A successful structural history operation changes the selected segment's count or removes it.
+      if (oldCount !== undefined && selectedPointCount() !== oldCount) clearSelection();
       if (operation.routeId) syncRouteChange(current, operation);
       else if (operation.waypointId) syncWaypoint(operation.waypointId);
       else if (operation.type === "entry-rename" || operation.type === "track-patch") renderPanel();
