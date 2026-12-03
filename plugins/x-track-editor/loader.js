@@ -240,15 +240,13 @@ export const trackEditorPlugin = {
       const { pointIds } = current.selection;
       if (!pointIds.has(current.inspector.focusedPointId)) current.inspector.focusedPointId = null;
       if (!pointIds.has(current.inspector.editingCell?.id)) current.inspector.editingCell = null;
-      if (current.selection.source !== "form") {
-        const points = activeTab === "tracks" ? resolveSelectedPoints(current.draft, current.selection) : [];
-        current.selectionOverlay.sync(points, { focusedPointId: current.inspector.focusedPointId });
-      }
+      const points = activeTab === "tracks" ? resolveSelectedPoints(current.draft, current.selection) : [];
+      current.selectionOverlay.sync(points, { focusedPointId: current.inspector.focusedPointId });
       if (isCurrentSession(current)) renderPanel();
     }
 
     function syncInspectorFocus() {
-      if (!isCurrentSession(session) || session.selection.source === "form") return;
+      if (!isCurrentSession(session)) return;
       session.selectionOverlay.focus(session.inspector.focusedPointId);
     }
 
@@ -285,6 +283,7 @@ export const trackEditorPlugin = {
     function captureRestoreHint() {
       const localEditing = session?.localEditing;
       if (!localEditing) return null;
+      if (localEditing.anchor) return { trackId: localEditing.trackId, segmentId: localEditing.segmentId, ...localEditing.anchor };
       const range = localEditing.layer.getEditablePointRange();
       const domain = resolveEditablePointDomain(session.draft, localEditing, range);
       if (!domain?.points.length) return null;
@@ -307,20 +306,44 @@ export const trackEditorPlugin = {
       return segment.points[Math.min(hint.index, segment.points.length - 1)]?.id || null;
     }
 
+    function startIndexedEditing(current, { trackId, segmentId, pointId, index, radius }, actionIsCurrent = () => true) {
+      const owner = current.layersByTrackId.get(trackId);
+      const layer = owner?.findLayer(segmentId);
+      const segment = findDraftSegment(current.draft, trackId, segmentId);
+      const targetIsCurrent = () => isCurrentSession(current) && canEditTracks() && actionIsCurrent() &&
+        current.selectedTrackId === trackId && current.selectedSegmentId === segmentId &&
+        current.layersByTrackId.get(trackId)?.findLayer(segmentId) === layer && !current.localEditing;
+      if (!layer || !segment?.points.length || !targetIsCurrent()) return false;
+      const matched = segment.points[index]?.id === pointId ? index : segment.points.findIndex(point => point.id === pointId);
+      const center = matched < 0 ? Math.min(index, segment.points.length - 1) : matched;
+      const anchor = { pointId: segment.points[center].id, index: center, radius };
+      const editing = owner.startEditingAt(segmentId, center, radius);
+      if (!editing) return false;
+      if (!targetIsCurrent() || segment.points[center]?.id !== anchor.pointId) {
+        if (isCurrentSession(current) && owner.findLayer(segmentId) === layer && current.localEditing?.layer !== layer) {
+          layer.endEditing();
+        }
+        return false;
+      }
+      current.localEditing = { ...editing, anchor };
+      return true;
+    }
+
     function startLocalEditing({ trackId, segmentId, latlng }) {
       const current = session;
       if (!canEditTracks() || !commitInspectorCell() || !isCurrentSession(current) || !canEditTracks()) return;
       const layer = current.layersByTrackId.get(trackId)?.findLayer(segmentId);
       if (!layer) return;
       cancelRectangleSelection();
-      if (current.localEditing?.layer !== layer) detachLocalEditing();
-      if (!isCurrentSession(current)) return;
+      detachLocalEditing();
+      if (!isCurrentSession(current) || !canEditTracks() ||
+          current.layersByTrackId.get(trackId)?.findLayer(segmentId) !== layer) return;
       clearSelection();
       current.selectedTrackId = trackId;
       current.selectedSegmentId = segmentId;
       layer.startEditing(latlng);
       if (!isCurrentSession(current) || activeTab !== "tracks") return;
-      current.localEditing = { trackId, segmentId, layer };
+      if (layer.getEditablePointRange()) current.localEditing = { trackId, segmentId, layer };
       syncSelectionPresentation();
     }
 
@@ -357,7 +380,9 @@ export const trackEditorPlugin = {
       }
       if (!isCurrentSession(current)) return;
       const hint = startAt ?? (restoreLocalEditing ? restoreHint : null);
-      if (hint) {
+      if (hint?.radius !== undefined) {
+        startIndexedEditing(current, hint);
+      } else if (hint) {
         const owner = current.layersByTrackId.get(trackId);
         const layer = owner?.findLayer(hint.segmentId);
         const targetIsCurrent = () => isCurrentSession(current) && canEditTracks() &&
@@ -408,12 +433,19 @@ export const trackEditorPlugin = {
             && session.selection.trackId === context.trackId
             && session.selection.segmentId === context.segmentId) {
             session.selection.pointIds.delete(context.pointId);
+            if (session.selection.pointIds.size === 0) clearSelection();
           }
           if (context.type === "pointdelete" && findDraftSegment(current.draft, context.trackId, context.segmentId)?.points.length === 0) {
             syncTrackLayers(context.trackId);
             return true;
           }
           if (context.type === "pointinsert" || context.type === "pointdelete") {
+            const editing = current.localEditing;
+            if (editing?.anchor && editing.trackId === context.trackId && editing.segmentId === context.segmentId && context.range) {
+              const segment = findDraftSegment(current.draft, context.trackId, context.segmentId);
+              const index = Math.min(context.index, segment.points.length - 1);
+              editing.anchor = { pointId: segment.points[index].id, index, radius: editing.anchor.radius };
+            }
             reconcileSelectionWithRange(context, context.range);
           }
           syncSelectionPresentation();
@@ -429,8 +461,9 @@ export const trackEditorPlugin = {
         onLocalEditingEnd({ layer }) {
           if (isCurrentSession(current) && current.localEditing?.layer === layer) {
             cancelRectangleSelection();
-            session.localEditing = null;
-            clearSelection();
+            if (!isCurrentSession(current) || current.localEditing?.layer !== layer) return;
+            current.localEditing = null;
+            if (current.selection.source !== "form") clearSelection();
             syncSelectionPresentation();
           }
         },
@@ -645,6 +678,7 @@ export const trackEditorPlugin = {
       if (!isCurrentSession(finished)) return Promise.resolve();
       finished.routeLayers.cancelDrag();
       if (!isCurrentSession(finished)) return Promise.resolve();
+      const restoreHint = finished.selection.source === "form" ? captureRestoreHint() : null;
       finished.rectangleSelection.cancel();
       detachLocalEditing();
       if (!isCurrentSession(finished)) return Promise.resolve();
@@ -664,7 +698,8 @@ export const trackEditorPlugin = {
           syncRouteMode(finished);
           if (!isCurrentSession(finished)) return;
           setStatus(`save failed: ${error.message}`);
-          renderPanel();
+          if (restoreHint) startIndexedEditing(finished, restoreHint);
+          if (isCurrentSession(finished)) renderPanel();
         },
       });
       syncWaypointMode();
@@ -753,7 +788,7 @@ export const trackEditorPlugin = {
         return;
       }
 
-      const restoreHint = captureRestoreHint();
+      const restoreHint = current.selection.source === "form" ? null : captureRestoreHint();
       cancelRectangleSelection();
       if (!isCurrentSession(current) || !current.edit(operation)) return;
       clearSelection();
@@ -1472,11 +1507,15 @@ export const trackEditorPlugin = {
         if (!targetIsCurrent()) return;
         detachLocalEditing();
         if (!targetIsCurrent()) return;
-        current.selectionOverlay.sync([]);
-        if (!targetIsCurrent() || range.count > segment.points.length - range.start + 1) return;
+        if (range.count > segment.points.length - range.start + 1) return;
+        const radius = Math.floor(range.count / 2);
+        const index = range.start - 1 + radius;
+        const selection = createRangeSelection(trackId, segment, range);
+        if (!startIndexedEditing(current, { trackId, segmentId, index, radius, pointId: segment.points[index].id },
+          targetIsCurrent)) return;
         delete current.range.error;
-        replacePointSelection(current, createRangeSelection(trackId, segment, range));
-        renderPanel();
+        replacePointSelection(current, selection);
+        syncSelectionPresentation();
       }, report);
 
       const pagination = document.createElement("div");

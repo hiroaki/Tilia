@@ -59,7 +59,7 @@ Layers continues to manage the registered GPX entries. Changes to source visibil
 
 Once editing starts, changes to or deletion of the source entry do not change the draft or prevent **Save Copy**. Editing and Undo/Redo remain available even if the GPX renderer plugin is removed. Removing the editor plugin or shutting down the application ends the session. **Close** keeps the session, selected tab, and any pending cell edit so you can continue when you reopen the panel.
 
-Click a draft line to edit points near that location. This is called local point editing: the editor shows markers for nearby points, selects the point nearest to where you clicked, and displays its values in the editor panel's selected-point inspector. Clicking another location on a draft line changes which points have editing markers and selects the nearest point. Clicking a different draft track or segment switches editing to that segment. Clicking the map background ends local point editing and clears a map selection. A range selected with Start and Count stays selected.
+Click a draft line to edit points near that location. This is called local point editing: the editor shows markers for nearby points, selects the point nearest to where you clicked, and displays its values in the editor panel's selected-point inspector. Clicking another location on a draft line changes which points have editing markers and selects the nearest point. Clicking a different draft track or segment switches editing to that segment. Clicking the map background ends local point editing for a map selection. It keeps a range selected with Start and Count, together with its editing handles.
 
 A segment containing only one point is displayed as a filled circle. Clicking the circle selects that point for local point editing and replaces the circle with an editing marker. When local point editing ends, the circle reappears at the point's current position.
 
@@ -125,7 +125,7 @@ Dragging an unselected point preserves the existing selection. Dragging a select
 
 ## Selecting multiple points
 
-Choose a segment and enter a 1-based point number in **Start** and a number of points in **Count**. Press **Select** to select that range in segment order. For an entire segment, enter 1 and the segment's total point count. Selecting a range removes map editing handles and selection rings. You can edit the selected points from the inspector, then click a draft segment to resume map editing. Closing and reopening keeps the range inputs and current page. Choosing a different segment resets both inputs to 1.
+Choose a segment and enter a 1-based point number in **Start** and a number of points in **Count**. Press **Select** to select that range in segment order. For an entire segment, enter 1 and the segment's total point count. Selecting a range shows a ring for each selected point and opens map editing around the middle of the range. An even count can expose one additional handle at the end of the range. The ring and the inspector identify points included in **Delete points**. You can use **Select area** with the current handles, or click a draft line to start editing around that location again. Closing and reopening keeps the range inputs, the current page, and map editing. Choosing a different segment resets both inputs to 1.
 
 **Select area** requires active local point editing:
 

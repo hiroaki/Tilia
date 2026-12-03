@@ -21,6 +21,7 @@ const tab = (page, name) => page.getByRole("tab", { name, exact: true });
 const picker = (page, kind) => page.getByRole("combobox", { name: `Draft ${kind}`, exact: true });
 const rows = page => page.locator(".tilia-track-editor-inspector-row");
 const handles = page => page.locator(".leaflet-partially-editable-polyline-point");
+const midpoints = page => page.locator(".leaflet-partially-editable-polyline-new-point");
 const rings = page => page.locator(".tilia-track-editor-selection-ring");
 
 async function setup(page, { renderer = "svg", data = source, useExport = false, radius } = {}) {
@@ -532,14 +533,19 @@ test("range validation, page boundaries, and segment-local form values", async (
   await expect(rangeInput(page, "Count")).toHaveValue("1");
   await rangeInput(page, "Start").press("Enter");
   await expect(rows(page)).toHaveCount(1);
-  await expect(rings(page)).toHaveCount(0);
-  await expect(handles(page)).toHaveCount(0);
+  await expect(rings(page)).toHaveCount(1);
+  await expect(handles(page)).toHaveCount(1);
+  await expect(midpoints(page)).toHaveCount(0);
 
   await picker(page, "segment").selectOption({ label: "Segment 1" });
   const ids = (await draft(page)).tracks[0].segments[0].points.map(p => p.id);
   for (const [first, count] of [[201, 1], [51, 99], [102, 100], [101, 101], [2, 200], [1, 201]]) {
     await selectRange(page, first, count);
     await expect(button(page, `Delete ${count} ${count === 1 ? "point" : "points"}`)).toBeEnabled();
+    const editable = count + Number(count % 2 === 0 && first + count <= 201);
+    await expect(rings(page)).toHaveCount(count);
+    await expect(handles(page)).toHaveCount(editable);
+    await expect(midpoints(page)).toHaveCount(editable - 1);
     expect(await pointIds(page)).toEqual(ids.slice(first - 1, first - 1 + Math.min(100, count)));
     if (count <= 100) await expect(pageStatus(page)).toBeHidden();
     else await expect(pageStatus(page)).toHaveText(`1–100 of ${count} selected`);
@@ -621,6 +627,8 @@ test("paging commits cells by ID, restores pending input, and deletes the full s
   await expect(pageStatus(page)).toHaveText("101–200 of 201 selected");
   await expect(rangeInput(page, "Count")).toHaveValue("201");
   await expect(latitude).toHaveValue("35.681");
+  await expect(rings(page)).toHaveCount(201);
+  await expect(handles(page)).toHaveCount(201);
 
   await page.evaluate(() => { window.failNextEditorSave = true; });
   await button(page, "Save Copy").click();
@@ -632,7 +640,9 @@ test("paging commits cells by ID, restores pending input, and deletes the full s
   await expect(pageStatus(page)).toHaveText("101–200 of 201 selected");
 
   await button(rows(page).last(), /Edit Time:/).focus();
-  await expect(rings(page)).toHaveCount(0);
+  await expect(rings(page)).toHaveCount(201);
+  await expect(handles(page)).toHaveCount(201);
+  await expect(page.locator(".tilia-track-editor-selection-ring-focused")).toHaveCount(1);
   await page.getByRole("button", { name: /Edit Time:/ }).last().press("Enter");
   await page.getByLabel("Time value", { exact: true }).press("Tab");
   await expect(button(page, "Previous")).toBeFocused();
@@ -655,8 +665,11 @@ test("paging commits cells by ID, restores pending input, and deletes the full s
   await button(page, "Add Point").click();
   await expect(rows(page)).toHaveCount(1);
   await expect(handles(page)).toHaveCount(1);
+  await selectRange(page, 1, 1);
   await button(page, "Save Copy").click();
   await expect(button(page, "Start Edit")).toBeEnabled();
+  await expect(handles(page)).toHaveCount(0);
+  await expect(rings(page)).toHaveCount(0);
   const documents = await page.evaluate(originalId => {
     const { app } = window.editorHarness;
     const copyId = app.entries.list().find(({ id }) => id !== originalId).id;
@@ -689,16 +702,33 @@ for (const renderer of ["svg", "canvas"]) {
     await expect(button(page, "Select area")).toHaveAttribute("aria-pressed", "true");
     await expect(handles(page)).toHaveCount(111);
     await selectRange(page, 1, 201);
-    await expect(handles(page)).toHaveCount(0);
-    await expect(rings(page)).toHaveCount(0);
+    await expect(handles(page)).toHaveCount(201);
+    await expect(rings(page)).toHaveCount(201);
     await expect(button(page, "Select area")).toHaveAttribute("aria-pressed", "false");
     await page.evaluate(() => window.editorHarness.map.fire("click"));
     await expect(button(page, "Delete 201 points")).toBeEnabled();
+    const oldLayers = await page.evaluateHandle(() => {
+      const { map } = window.editorHarness;
+      const layers = [];
+      map.eachLayer(layer => {
+        const name = layer.options?.icon?.options?.className;
+        if (name?.startsWith("leaflet-partially-editable-polyline-") ||
+            name?.startsWith("tilia-track-editor-selection-ring")) layers.push(layer);
+      });
+      return layers;
+    });
     await button(page, "Next").click();
+    expect(await oldLayers.evaluate(layers => layers.length === 602 &&
+      layers.every(layer => window.editorHarness.map.hasLayer(layer)))).toBe(true);
+    await expect(rings(page)).toHaveCount(201);
+    await expect(handles(page)).toHaveCount(201);
+    await expect(midpoints(page)).toHaveCount(200);
+    expect(await pointIds(page)).toEqual((await draft(page)).tracks[0].segments[0].points.slice(100, 200).map(point => point.id));
     expect(await page.evaluate(() => window.editorHarness.map.hasLayer(window.rangeTrackLayer))).toBe(true);
     expect(await viewport()).toEqual(initialView);
     await button(rows(page).first(), /Edit Lat:/).focus();
-    await expect(rings(page)).toHaveCount(0);
+    await expect(page.locator(".tilia-track-editor-selection-ring-focused")).toHaveCount(1);
+    expect(await oldLayers.evaluate(layers => layers.every(layer => window.editorHarness.map.hasLayer(layer)))).toBe(true);
     await chooseTrackOnMap(page, 35.68);
     await expect(rows(page)).toHaveCount(1);
     await expect(handles(page)).toHaveCount(111);
@@ -733,6 +763,8 @@ for (const renderer of ["svg", "canvas"]) {
     await expect(button(rows(page).first(), /Edit Lat:/)).toBeFocused();
     await expect(page.locator(".tilia-track-editor-selection-ring-focused")).toHaveCount(1);
     expect(await countRingCreations.evaluate(counter => counter.added)).toBe(0);
+    await selectRange(page, 1, 201);
+    await expect(handles(page)).toHaveCount(201);
     await button(page, "Cancel").click();
     await expect(handles(page)).toHaveCount(0);
     await expect(rings(page)).toHaveCount(0);
@@ -753,6 +785,9 @@ test("short panel reveals the new page and focuses its first cell when paging co
   expect(await scroller.evaluate(element => element.scrollTop)).toBe(0);
   await page.evaluate(() => window.editorHarness.destroy());
   await expect(rows(page)).toHaveCount(0);
+  await expect(handles(page)).toHaveCount(0);
+  await expect(midpoints(page)).toHaveCount(0);
+  await expect(rings(page)).toHaveCount(0);
 });
 
 test("Undo reconciles a range by stable ID, clamps the page, and Redo does not reselect the point", async ({ page }) => {
@@ -776,3 +811,144 @@ test("Undo reconciles a range by stable ID, clamps the page, and Redo does not r
   await button(page, "Delete 100 points").click();
   expect((await draft(page)).tracks[0].segments[0].points.map(({ id }) => id)).toEqual([addedId]);
 });
+
+function activeRanges(page) {
+  return page.evaluate(() => {
+    const ranges = [];
+    window.editorHarness.map.eachLayer(layer => {
+      const range = layer.getEditablePointRange?.();
+      if (range) ranges.push(range);
+    });
+    return ranges;
+  });
+}
+
+async function dragMarker(page, marker, deltaY) {
+  const box = await marker.boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + deltaY, { steps: 5 });
+  await page.mouse.up();
+}
+
+for (const renderer of ["svg", "canvas"]) {
+  test(`form selection keeps stable IDs through map edits and bulk deletion (${renderer})`, async ({ page }) => {
+    const data = rangeSource(12);
+    data.tracks[0].segments[0].points[5] = { ...data.tracks[0].segments[0].points[1] };
+    await setup(page, { renderer, data, radius: 0 });
+    await start(page, true);
+    await picker(page, "track").selectOption({ label: "Range" });
+    await picker(page, "segment").selectOption({ label: "Segment 1" });
+    const initial = (await draft(page)).tracks[0].segments[0].points;
+    await selectRange(page, 6, 1);
+    expect(await activeRanges(page)).toEqual([{ startIndex: 5, endIndex: 5 }]);
+    expect(await pointIds(page)).toEqual([initial[5].id]);
+    await dragMarker(page, handles(page).first(), -24);
+    const moved = (await draft(page)).tracks[0].segments[0].points;
+    expect(moved[5].lat).toBeGreaterThan(initial[5].lat);
+    expect(moved[1]).toEqual(initial[1]);
+    await button(page, "Undo").click();
+    expect((await draft(page)).tracks[0].segments[0].points).toEqual(initial);
+
+    await selectRange(page, 4, 4);
+    await selectRange(page, 4, 4);
+    const selected = initial.slice(3, 7).map(point => point.id);
+    expect(await pointIds(page)).toEqual(selected);
+    expect(await activeRanges(page)).toEqual([{ startIndex: 3, endIndex: 7 }]);
+    await expect(rings(page)).toHaveCount(4);
+    await expect(handles(page)).toHaveCount(5);
+    await expect(midpoints(page)).toHaveCount(4);
+    await dragMarker(page, midpoints(page).last(), 21);
+    const withInsertion = (await draft(page)).tracks[0].segments[0].points;
+    expect(withInsertion).toHaveLength(13);
+    expect(await pointIds(page)).toEqual(selected);
+    const insertedId = withInsertion.find(point => !initial.some(original => original.id === point.id)).id;
+    await button(page, "Undo").click();
+    expect(await pointIds(page)).toEqual(selected);
+    await button(page, "Redo").click();
+    expect(await pointIds(page)).toEqual(selected);
+    expect((await activeRanges(page))[0].endIndex - (await activeRanges(page))[0].startIndex).toBe(4);
+
+    await selectRange(page, 4, 4);
+    await handles(page).first().click({ button: "right" });
+    expect(await pointIds(page)).toEqual(selected.slice(1));
+    await button(page, "Undo").click();
+    expect(await pointIds(page)).toEqual(selected.slice(1));
+    await button(page, "Delete 3 points").click();
+    const survivingIds = (await draft(page)).tracks[0].segments[0].points.map(point => point.id);
+    expect(survivingIds).toEqual(withInsertion.map(point => point.id).filter(id => !selected.slice(1).includes(id)));
+    expect(survivingIds).toContain(initial[7].id);
+    expect(survivingIds).toContain(insertedId);
+    await expect(rings(page)).toHaveCount(0);
+    await expect(handles(page)).toHaveCount(0);
+    await button(page, "Undo").click();
+    expect((await draft(page)).tracks[0].segments[0].points).toEqual(withInsertion);
+    await expect(rows(page)).toHaveCount(0);
+
+    await selectRange(page, 4, 4);
+    await handles(page).first().click();
+    expect(await pointIds(page)).toEqual([initial[3].id]);
+    await expect(rings(page)).toHaveCount(1);
+    await selectRange(page, 4, 1);
+    await handles(page).click({ button: "right" });
+    await expect(rows(page)).toHaveCount(0);
+    await expect(handles(page)).toHaveCount(1);
+    await page.evaluate(() => window.editorHarness.map.fire("click"));
+    await expect(handles(page)).toHaveCount(0);
+    await selectRange(page, 4, 4);
+    await picker(page, "segment").selectOption({ label: "Segment 2" });
+    await expect(handles(page)).toHaveCount(0);
+    await expect(rings(page)).toHaveCount(0);
+  });
+
+  test(`rectangle uses form handles and plugin removal releases markers (${renderer})`, async ({ page }) => {
+    await setup(page, { renderer, data: rangeSource(12), radius: 0 });
+    await start(page, true);
+    await picker(page, "track").selectOption({ label: "Range" });
+    await picker(page, "segment").selectOption({ label: "Segment 1" });
+    await selectRange(page, 4, 4);
+    await button(page, "Select area").click();
+    const [left, right] = await page.evaluate(() => {
+      const { map } = window.editorHarness;
+      let pixels;
+      map.eachLayer(layer => {
+        if (layer.getEditablePointRange?.()) {
+          const points = layer.getLatLngs();
+          pixels = [3, 7].map(index => map.latLngToContainerPoint(points[index]));
+        }
+      });
+      return pixels;
+    });
+    await page.mouse.move(left.x - 6, left.y - 6);
+    await page.mouse.down();
+    await page.mouse.move(right.x + 6, right.y + 6, { steps: 4 });
+    await page.mouse.up();
+    await expect(button(page, "Delete 5 points")).toBeEnabled();
+    await expect(rings(page)).toHaveCount(5);
+    await expect(handles(page)).toHaveCount(5);
+    expect(await activeRanges(page)).toEqual([{ startIndex: 3, endIndex: 7 }]);
+    await tab(page, "Routes").click();
+    await expect(handles(page)).toHaveCount(0);
+    await expect(rings(page)).toHaveCount(0);
+    await tab(page, "Tracks").click();
+    await selectRange(page, 1, 12);
+    const markers = await page.evaluateHandle(() => {
+      const found = [];
+      window.editorHarness.map.eachLayer(layer => {
+        const icon = layer.options?.icon?.options?.className;
+        if (icon?.startsWith("leaflet-partially-editable-polyline-") ||
+            icon?.startsWith("tilia-track-editor-selection-ring")) found.push(layer);
+      });
+      return found;
+    });
+    await page.evaluate(() => window.editorHarness.app.unuse("x-track-editor"));
+    await expect(handles(page)).toHaveCount(0);
+    await expect(midpoints(page)).toHaveCount(0);
+    await expect(rings(page)).toHaveCount(0);
+    expect(await markers.evaluate(items => items.length === 35 && items.every(marker => {
+      const { map } = window.editorHarness;
+      return !map.hasLayer(marker) && !map.listens("zoom", marker.update, marker);
+    }))).toBe(true);
+  });
+}

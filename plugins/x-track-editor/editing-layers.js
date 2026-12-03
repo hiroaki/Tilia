@@ -184,6 +184,7 @@ export function createDraftTrackLayers({
         const operation = createInsertOperation({ trackId, segmentId: segment.id, index, point });
         onOperation(operation, {
           type: "pointinsert",
+          index,
           trackId,
           segmentId: segment.id,
           pointId: point.id,
@@ -203,6 +204,7 @@ export function createDraftTrackLayers({
         }
         const applied = onOperation(operation, {
           type: "pointdelete",
+          index,
           trackId,
           segmentId: segment.id,
           pointId: point.id,
@@ -241,29 +243,38 @@ export function createDraftTrackLayers({
 
   let notifySelectionOnEditingStart = true;
 
-  function startEditingPoint(pointId, { selectPoint: shouldSelectPoint = true } = {}) {
+  function startRecordEditing(record, center, { selectPoint = true, editablePointRadius } = {}) {
+    const previousNotification = notifySelectionOnEditingStart;
+    notifySelectionOnEditingStart = selectPoint;
+    try {
+      record.layer.startEditing(center, { editablePointRadius });
+    } finally {
+      notifySelectionOnEditingStart = previousNotification;
+    }
+    if (!record.scope.alive || !record.layer.getEditablePointRange()) return null;
+    return { trackId, segmentId: record.segmentId, layer: record.layer };
+  }
+
+  function startEditingPoint(pointId, options) {
     if (!editable) return null;
     for (const record of layerRecords) {
-      const segment = findDraftTrack(draft, trackId)?.segments.find((candidate) => candidate.id === record.segmentId);
-      const point = segment?.points.find((candidate) => candidate.id === pointId);
-      if (!point) {
-        continue;
-      }
-      notifySelectionOnEditingStart = shouldSelectPoint;
-      try {
-        record.layer.startEditing(new LatLng(point.lat, point.lon));
-      } finally {
-        notifySelectionOnEditingStart = true;
-      }
-      return { trackId, segmentId: record.segmentId, layer: record.layer };
+      if (!record.scope.alive) continue;
+      const point = findDraftPoint(draft, trackId, record.segmentId, pointId);
+      if (point) return startRecordEditing(record, new LatLng(point.lat, point.lon), options);
     }
     return null;
+  }
+
+  function startEditingAt(segmentId, index, editablePointRadius) {
+    if (!editable) return null;
+    const record = layerRecords.find(record => record.segmentId === segmentId && record.scope.alive);
+    return record ? startRecordEditing(record, index, { selectPoint: false, editablePointRadius }) : null;
   }
 
   build(initialTrack);
   return {
     dispose: () => scope.dispose(),
-    sync, setEditable, startEditingPoint, bringSinglePointsToFront,
+    sync, setEditable, startEditingPoint, startEditingAt, bringSinglePointsToFront,
     findLayer: segmentId => layerRecords.find(record => record.segmentId === segmentId && record.scope.alive)?.layer,
   };
 }
