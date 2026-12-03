@@ -169,17 +169,23 @@ export class PartiallyEditablePolyline extends Polyline {
   }
 
   /**
-   * Start an editing session around the point nearest to `latlng`.
+   * Start an editing session around the point nearest to a LatLng, or around
+   * the vertex at the given zero-based index.
    *
    * `options.editablePointRadius` overrides the value given to the
    * constructor for this session only. It applies to the whole session,
    * including the ranges recomputed after an insertion or a deletion.
    */
-  startEditing(latlng, options) {
+  startEditing(center, options) {
     this._assertEditingEnabled();
 
-    if (!(latlng instanceof LatLng)) {
-      throw new TypeError("startEditing() requires a Leaflet LatLng.");
+    const byIndex = typeof center === "number";
+    if (byIndex) {
+      if (!Number.isSafeInteger(center) || center < 0 || center >= this.getLatLngs().length) {
+        throw new RangeError("startEditing() requires a valid vertex index.");
+      }
+    } else if (!(center instanceof LatLng)) {
+      throw new TypeError("startEditing() requires a Leaflet LatLng or a vertex index.");
     }
 
     const radius =
@@ -193,22 +199,25 @@ export class PartiallyEditablePolyline extends Polyline {
       return this;
     }
 
-    const index = this._findNearestPointIndex(latlng);
+    const index = byIndex ? center : this._findNearestPointIndex(center);
 
     if (index < 0) {
       return this;
     }
 
+    const map = this._map;
+    const records = this._pointRecords;
     this.endEditing();
+    if (this._editing || !this._editingEnabled || this._map !== map || this._pointRecords !== records) {
+      return this;
+    }
 
     this._editing = true;
     this._editableRadius = radius;
     this._updateEditableRange(index);
-    this._rebuildEditableMarkers();
-
-    this.fire("editingstart", {
-      index,
-    });
+    if (this._rebuildEditableMarkers()) {
+      this.fire("editingstart", { index });
+    }
 
     return this;
   }
@@ -242,10 +251,10 @@ export class PartiallyEditablePolyline extends Polyline {
 
     this._editing = false;
     this._busy = false;
-    this._removeDragHelpers();
-    this._clearPointMarkers();
     this._editableStart = -1;
     this._editableEnd = -1;
+    this._removeDragHelpers();
+    this._clearPointMarkers();
 
     this.fire("editingend");
 
@@ -299,21 +308,30 @@ export class PartiallyEditablePolyline extends Polyline {
   }
 
   _rebuildEditableMarkers() {
-    this._clearPointMarkers();
+    const markers = this._clearPointMarkers();
 
     if (
+      this._pointMarkers !== markers ||
       !this._editing ||
       !this._map ||
       this._editableStart < 0 ||
       this._editableEnd < this._editableStart
     ) {
-      return;
+      return false;
     }
 
     for (let i = this._editableStart; i <= this._editableEnd; i += 1) {
       this._createPointMarker(i);
+      // Adding a layer can synchronously end editing or replace this build.
+      if (this._pointMarkers !== markers) return false;
+      if (i > this._editableStart) {
+        this._createNewPointMarker(i - 1, i);
+        if (this._pointMarkers !== markers) return false;
+      }
     }
+    return true;
   }
+
   _createPointMarker(index) {
     const record = this._pointRecords[index];
     const options = {
@@ -339,12 +357,8 @@ export class PartiallyEditablePolyline extends Polyline {
     marker.on("dragend", this._handlePointDragEnd, this);
     marker.on("contextmenu", this._handlePointDelete, this);
 
-    marker.addTo(this._map);
     this._pointMarkers.push(marker);
-
-    if (index > this._editableStart) {
-      this._createNewPointMarker(index - 1, index);
-    }
+    marker.addTo(this._map);
   }
 
   _createNewPointMarker(previousIndex, nextIndex) {
@@ -374,36 +388,32 @@ export class PartiallyEditablePolyline extends Polyline {
     marker.on("dragend", this._handleNewPointDragEnd, this);
     marker.on("contextmenu", this._handleNewPointDelete, this);
 
-    marker.addTo(this._map);
-    this._newPointMarkers.push(marker);
-
     previous.newPointMarker = marker;
+    this._newPointMarkers.push(marker);
+    marker.addTo(this._map);
   }
 
   _clearPointMarkers() {
-    if (!this._map) {
-      this._pointMarkers = [];
-      this._newPointMarkers = [];
-      return;
-    }
-
-    for (const marker of this._pointMarkers) {
-      marker.off();
-      this._map.removeLayer(marker);
-    }
-
-    for (const marker of this._newPointMarkers) {
-      marker.off();
-      this._map.removeLayer(marker);
-    }
+    const map = this._map;
+    const pointMarkers = this._pointMarkers;
+    const newPointMarkers = this._newPointMarkers;
+    const replacement = [];
+    this._pointMarkers = replacement;
+    this._newPointMarkers = [];
 
     for (const record of this._pointRecords) {
       record.marker = null;
       record.newPointMarker = null;
     }
 
-    this._pointMarkers = [];
-    this._newPointMarkers = [];
+    for (const markers of [pointMarkers, newPointMarkers]) {
+      for (const marker of markers) {
+        // Leaflet removes its map subscriptions from the marker's remove event.
+        map?.removeLayer(marker);
+        marker.off();
+      }
+    }
+    return replacement;
   }
 
   _handleMarkerClick(event) {

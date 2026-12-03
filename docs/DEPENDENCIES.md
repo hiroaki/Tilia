@@ -26,8 +26,11 @@ stays beside the unchanged ESM file.
 
 The editor plugin retains its plugin-owned, unversioned vendor paths. Its
 [manifest](../plugins/x-track-editor/vendor/manifest.json) records the v0.3.0 source archive,
-SHA-256 values and tag object; `version` records the release. JS, CSS and license
-are unchanged upstream files. `tests/editor-vendor-integrity.test.js` audits that inventory.
+SHA-256 values and tag object. The `version` file records the base upstream release.
+CSS and the license are unchanged. The JavaScript file carries two temporary local
+patches for zero-based `startEditing()` indices and synchronous handle cleanup.
+The manifest records the patched file hash under `files` and the original upstream
+hash under `localPatches`. `tests/editor-vendor-integrity.test.js` audits that inventory.
 
 ## Ownership
 

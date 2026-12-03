@@ -188,8 +188,9 @@ When the session ends, the original entry, if it still exists, is displayed acco
 
 ## Vendored editing library
 
-The editor ships unmodified `leaflet-partially-editable-polyline` v0.3.0 JS/CSS
-and its 0BSD license. It resolves the host's single Leaflet module (currently
+The editor ships `leaflet-partially-editable-polyline` based on upstream v0.3.0,
+with local JavaScript patches for index-based editing and synchronous handle cleanup.
+It includes the upstream CSS and 0BSD license and resolves the host's single Leaflet module (currently
 2.0.0-beta.4); no build or external library server is required. See
 [dependency provenance](../../docs/DEPENDENCIES.md).
 
