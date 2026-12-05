@@ -190,11 +190,11 @@ When the session ends, the original entry, if it still exists, is displayed acco
 
 ## Vendored editing library
 
-The editor ships `leaflet-partially-editable-polyline` based on upstream v0.3.0,
-with local JavaScript patches for index-based editing and synchronous handle cleanup.
-It includes the upstream CSS and 0BSD license and resolves the host's single Leaflet module (currently
-2.0.0-beta.4); no build or external library server is required. See
-[dependency provenance](../../docs/DEPENDENCIES.md).
+The editor ships the official `leaflet-partially-editable-polyline` v0.4.0
+JavaScript, CSS, and 0BSD license. The host resolves the library's Leaflet import
+to its single Leaflet module (currently 2.0.0-beta.4). Static deployment requires
+only the included files. See the [dependency provenance](../../docs/DEPENDENCIES.md)
+and [v0.4.0 API reference](https://github.com/hiroaki/leaflet-partially-editable-polyline/blob/v0.4.0/docs/API.md).
 
 ## Scope and limitations
 

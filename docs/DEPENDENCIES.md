@@ -10,7 +10,7 @@ browser samples and fixtures load this checked-in distribution instead.
 | Library | Version | Upstream distribution | Included files | License |
 | --- | --- | --- | --- | --- |
 | Leaflet | 2.0.0-beta.4 | [Official release ZIP](https://github.com/Leaflet/Leaflet/releases/download/v2.0.0-beta.4/leaflet.zip) | `leaflet.js` (ESM), `leaflet.js.map`, `leaflet.css`, `LICENSE` | BSD-2-Clause |
-| leaflet-partially-editable-polyline | 0.3.0 | [Official tagged source archive](https://api.github.com/repos/hiroaki/leaflet-partially-editable-polyline/tarball/v0.3.0) | JS, CSS, `LICENSE` in `plugins/x-track-editor/vendor/` | 0BSD |
+| leaflet-partially-editable-polyline | 0.4.0 | [Official tagged source archive](https://api.github.com/repos/hiroaki/leaflet-partially-editable-polyline/tarball/v0.4.0) | JS, CSS, `LICENSE` in `plugins/x-track-editor/vendor/` | 0BSD |
 | exifr | 7.1.3 | [Official npm tarball](https://registry.npmjs.org/exifr/-/exifr-7.1.3.tgz) | `dist/lite.esm.js` stored as `lite.esm.js`, `LICENSE` | MIT |
 
 All included files are byte-for-byte upstream copies. The Leaflet ZIP SHA-256
@@ -25,12 +25,12 @@ inline SVG, so there is no `images/` directory to deploy. The included source ma
 stays beside the unchanged ESM file.
 
 The editor plugin retains its plugin-owned, unversioned vendor paths. Its
-[manifest](../plugins/x-track-editor/vendor/manifest.json) records the v0.3.0 source archive,
-SHA-256 values and tag object. The `version` file records the base upstream release.
-CSS and the license are unchanged. The JavaScript file carries two temporary local
-patches for zero-based `startEditing()` indices and synchronous handle cleanup.
-The manifest records the patched file hash under `files` and the original upstream
-hash under `localPatches`. `tests/editor-vendor-integrity.test.js` audits that inventory.
+[manifest](../plugins/x-track-editor/vendor/manifest.json) records the v0.4.0 source archive,
+tag object, release commit, and SHA-256 values for the archive and the included
+files. The `version` file records the upstream release. The upstream JavaScript
+includes zero-based `startEditing()` indices and synchronous editing teardown.
+`tests/editor-vendor-integrity.test.js` audits the inventory and file hashes.
+See the [v0.4.0 API reference](https://github.com/hiroaki/leaflet-partially-editable-polyline/blob/v0.4.0/docs/API.md).
 
 ## Ownership
 
@@ -91,14 +91,14 @@ beta.4 is a prerelease targeting Baseline 2022 browsers (Safari 15.4+).
 - Map CSS creates an isolated stacking context and disables text selection
   outside controls/popups. Custom host panes may need `user-select: text`.
 
-## Changes from beta.1 to beta.4 and editor v0.3.0
+## Changes from Leaflet beta.1 to beta.4
 
 Canvas input now uses
 Map hit testing; do not attach input listeners to the canvas element. Coordinates
 are validated more strictly, and animated view calls compose with pending views.
 Tilia uses layer/Map events, finite coordinates and public listener APIs. No runtime
-compatibility changes were needed. The editor peer range is `^2.0.0-beta.3`;
-upstream tests beta.3, while Tilia verifies this combined beta.4 deployment.
+compatibility changes were needed for that update. The editor's v0.4.0 peer
+range is `^2.0.0-beta.3`. Tilia verifies the beta.4 combination with SVG and Canvas.
 
 ## Updates
 

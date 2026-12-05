@@ -258,7 +258,9 @@ for (const canvas of [false, true]) {
             !marker.listens("dragend") && !map.listens("zoom", marker.update, marker);
           const starts = [], operations = [], abandoned = [];
           layer.on("editingstart", ({ index }) => starts.push(index));
-          layer.on("pointchange pointinsert pointdelete", ({ type, index }) => operations.push([type, index]));
+          layer.on("pointchange pointinsert pointdelete", ({ type, index }) => {
+            operations.push([type, index, layer.getLatLngs().length, abandoned.length]);
+          });
           function interrupt({ layer: marker }) {
             if (!handleKind(marker)) return;
             abandoned.push(marker);
@@ -289,8 +291,12 @@ for (const canvas of [false, true]) {
             map.on("layeradd", interrupt);
             layer.startEditing(2, { editablePointRadius: 1 });
           }
+          const beforeRestart = action === "restart" ? {
+            starts: [...starts], range: layer.getEditablePointRange(), count: handles().length,
+          } : null;
+          if (action === "restart") layer.startEditing(4, { editablePointRadius: 0 });
           const observed = {
-            action, starts, operations, count: handles().length, attempts: abandoned.length,
+            action, beforeRestart, starts, operations, count: handles().length, attempts: abandoned.length,
             range: layer.getEditablePointRange(), allReleased: [...old, ...abandoned].every(isReleased),
             length: layer.getLatLngs().length, attached: map.hasLayer(layer),
           };
@@ -299,15 +305,18 @@ for (const canvas of [false, true]) {
         });
       });
       const expected = [
-        ["drag", [2], [["pointchange", 1]], 0, null, 5, true],
-        ["insert", [2], [["pointinsert", 2]], 0, null, 6, true],
-        ["delete", [2], [["pointdelete", 1]], 0, null, 4, true],
+        ["drag", [2], [["pointchange", 1, 5, 0]], 0, null, 5, true],
+        ["insert", [2], [["pointinsert", 2, 6, 0]], 0, null, 6, true],
+        ["delete", [2], [["pointdelete", 1, 4, 0]], 0, null, 4, true],
         ["remove", [], [], 0, null, 5, false],
         ["replace", [], [], 0, null, 1, true],
         ["restart", [4], [], 1, { startIndex: 4, endIndex: 4 }, 5, true],
       ];
       expect(outcomes).toEqual(expected.map(([action, starts, operations, count, range, length, attached]) =>
-        ({ action, starts, operations, count, range, length, attached, attempts: 1, allReleased: true })));
+        ({
+          action, starts, operations, count, range, length, attached, attempts: 1, allReleased: true,
+          beforeRestart: action === "restart" ? { starts: [], range: null, count: 0 } : null,
+        })));
     } finally {
       await page.evaluate(() => window.vendor.app.destroy());
     }

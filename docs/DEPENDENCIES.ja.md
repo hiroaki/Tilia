@@ -11,7 +11,7 @@ LeafletはNodeテスト用であり、ブラウザのサンプルとfixtureは�
 | ライブラリ | バージョン | 上流の配布元 | 同梱ファイル | ライセンス |
 | --- | --- | --- | --- | --- |
 | Leaflet | 2.0.0-beta.4 | [公式リリースZIP](https://github.com/Leaflet/Leaflet/releases/download/v2.0.0-beta.4/leaflet.zip) | `leaflet.js`（ESM）、`leaflet.js.map`、`leaflet.css`、`LICENSE` | BSD-2-Clause |
-| leaflet-partially-editable-polyline | 0.3.0 | [公式タグのソースアーカイブ](https://api.github.com/repos/hiroaki/leaflet-partially-editable-polyline/tarball/v0.3.0) | `plugins/x-track-editor/vendor/`内のJS、CSS、`LICENSE` | 0BSD |
+| leaflet-partially-editable-polyline | 0.4.0 | [公式タグのソースアーカイブ](https://api.github.com/repos/hiroaki/leaflet-partially-editable-polyline/tarball/v0.4.0) | `plugins/x-track-editor/vendor/`内のJS、CSS、`LICENSE` | 0BSD |
 | exifr | 7.1.3 | [公式npm tarball](https://registry.npmjs.org/exifr/-/exifr-7.1.3.tgz) | `dist/lite.esm.js`を`lite.esm.js`として配置、`LICENSE` | MIT |
 
 同梱ファイルはすべて、上流配布物とバイト単位で一致する未改変のコピーです。
@@ -28,9 +28,11 @@ inline SVGを使うため、配信する`images/`ディレクトリはありま�
 未改変のESMファイルと同じディレクトリに配置します。
 
 エディタープラグインは、従来のプラグイン所有・バージョンなしのvendorパスを維持します。
-[manifest](../plugins/x-track-editor/vendor/manifest.json)にv0.3.0の取得元、SHA-256、タグオブジェクトを、
-`version`にリリース番号を記録しています。JS、CSS、ライセンスは上流の未改変ファイルです。
-`tests/editor-vendor-integrity.test.js`で一覧と完全性を検証します。
+[manifest](../plugins/x-track-editor/vendor/manifest.json)にv0.4.0の取得元、タグオブジェクト、
+リリースコミット、アーカイブと同梱ファイルのSHA-256を記録し、`version`にリリース番号を記録しています。
+正式版のJavaScriptは、`startEditing()`のゼロ始まりインデックス指定と同期的な編集終了に対応します。
+`tests/editor-vendor-integrity.test.js`で一覧とファイルハッシュを検証します。
+詳細は[v0.4.0のAPIリファレンス](https://github.com/hiroaki/leaflet-partially-editable-polyline/blob/v0.4.0/docs/API.md)を参照してください。
 
 ## 所有権
 
@@ -92,13 +94,13 @@ beta.4はBaseline 2022のブラウザ（Safari 15.4以降）を対象とする�
 - 地図のCSSは独立したstacking contextを作り、コントロールとポップアップ以外では
   テキスト選択を無効にします。ホスト独自のpaneでは`user-select: text`が必要になる場合があります。
 
-## beta.1からbeta.4、およびエディターv0.3.0への変更
+## Leaflet beta.1からbeta.4への変更
 
 Canvas入力はMapのhit testへ移ったため、canvas要素へ入力リスナーを追加しないでください。
 座標検証は厳格化され、アニメーション中の表示変更は移動先を基準に合成されます。
 Tiliaはlayer／Mapのイベント、有効な数値座標、公開リスナーAPIを使っており、実行コードの
-互換性修正は不要でした。エディターのpeer範囲は`^2.0.0-beta.3`です。上流はbeta.3を
-検証対象とし、Tiliaでは今回beta.4との組み合わせを検証しています。
+互換性修正はこの更新では不要でした。エディターv0.4.0のpeer範囲は`^2.0.0-beta.3`です。
+Tiliaではbeta.4との組み合わせをSVGとCanvasで検証しています。
 
 ## 更新
 

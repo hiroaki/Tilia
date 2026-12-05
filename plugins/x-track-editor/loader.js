@@ -438,7 +438,7 @@ export const trackEditorPlugin = {
             const selection = current.selection;
             if (selection.trackId === trackId && selection.segmentId === segmentId) {
               if (selection.source === "form") {
-                // The vendor has already rebuilt around the changed vertex.
+                // The vendor has updated the geometry and range. It rebuilds handles after this event if editing continues.
                 clearSelection();
               } else if (type === "pointdelete") {
                 selection.pointIds.delete(pointId);
