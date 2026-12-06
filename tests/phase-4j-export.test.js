@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DOMParser } from "@xmldom/xmldom";
 vi.mock("leaflet", () => import("./helpers/leaflet-ui.js"));
+import { serializeGpxSource } from "../src/gpx/serialize.js";
 import { uiFixture, byClass, settle } from "./helpers/production-ui.js";
 import { Element } from "./helpers/scoped-dom.js";
 let f;
@@ -44,5 +46,213 @@ describe("Phase 4J-A production GPX Export", () => {
     f.click("GPX export"); await settle(); byClass(f.map.container, "tilia-gpx-export-action")[0].click(); await settle();
     expect(revoke).toHaveBeenCalledOnce(); expect(byClass(f.map.container, "tilia-gpx-export-download")).toHaveLength(0);
     expect(byClass(f.map.container, "tilia-gpx-export-message")[0].textContent).toContain("download click failed");
+  });
+});
+
+function exportControl(name) {
+  return byClass(f.map.container, `tilia-gpx-export-${name}`)[0];
+}
+
+function exportTypes() {
+  return byClass(f.map.container, "tilia-gpx-export-type-input");
+}
+
+function changeType(input, checked) {
+  input.checked = checked;
+  input.dispatchEvent(new Event("change"));
+}
+
+async function openExport() {
+  f.click("GPX export");
+  await settle();
+}
+
+function gpxChildren(xml) {
+  const { documentElement } = new DOMParser().parseFromString(xml, "application/xml");
+  return Array.from(documentElement.childNodes).filter(node => node.nodeType === 1);
+}
+
+describe("Phase 5-C2 GPX Export data types", () => {
+  const point = { lat: 12, lon: 180, name: "A < B", description: "Note & details", symbol: "Flag", elevation: 0, timestamp: 0 };
+  const next = { lat: 13, lon: -180, name: "Second" };
+  const rich = {
+    name: "Survey",
+    metadata: { name: "Field survey", description: "Notes", timestamp: 0 },
+    waypoints: [point, next],
+    routes: [{ name: "First route", description: "Round trip", points: [point, next] }, { name: "Empty route", points: [] }],
+    tracks: [{ name: "First track", description: "Trail", segments: [{ points: [next, point] }, { points: [] }, { points: [next] }] },
+      { name: "Empty track", segments: [] }],
+  };
+  const tags = ["wpt", "rte", "trk"];
+
+  it.each([
+    [true, true, true],
+    [true, true, false],
+    [true, false, true],
+    [false, true, true],
+    [true, false, false],
+    [false, true, false],
+    [false, false, true],
+    [false, false, false],
+  ])("exports the expected XML with Waypoints=%s Routes=%s Tracks=%s", async (waypoints, routes, tracks) => {
+    const selected = [waypoints, routes, tracks];
+    const create = vi.spyOn(URL, "createObjectURL");
+    f = await uiFixture(["x-gpx-export"]);
+    const entry = await f.app.domains.gpx.create(rich, { visible: false });
+    const before = f.app.domains.gpx.getDocument(entry.id);
+    const entries = f.app.entries.list();
+    const originalXml = serializeGpxSource(before.document);
+    expect(gpxChildren(originalXml).map(node => node.localName)).toEqual(["metadata", "wpt", "wpt", "rte", "rte", "trk", "trk"]);
+
+    await openExport();
+    expect(exportTypes().map(input => input.checked)).toEqual([true, true, true]);
+    exportTypes().forEach((input, index) => {
+      if (!selected[index]) changeType(input, false);
+    });
+    const button = exportControl("action");
+    expect(button.disabled).toBe(false);
+    button.click();
+    expect(create).toHaveBeenCalledOnce();
+    const xml = await create.mock.calls[0][0].text();
+    const expected = gpxChildren(originalXml).filter(node => node.localName === "metadata" || selected[tags.indexOf(node.localName)]);
+    expect(gpxChildren(xml).map(String)).toEqual(expected.map(String));
+    if (selected.every(Boolean)) expect(xml).toBe(originalXml);
+    const after = f.app.domains.gpx.getDocument(entry.id);
+    expect(after).toEqual(before);
+    expect(after.document).toBe(before.document);
+    expect(serializeGpxSource(after.document)).toBe(originalXml);
+    expect(f.app.entries.list()).toEqual(entries);
+    expect(f.app.entries.get(entry.id).visible).toBe(false);
+  });
+
+  it.each([
+    ["waypoints", [point], 0],
+    ["routes", [{ points: [] }], 1],
+    ["tracks", [{ segments: [{ points: [] }] }], 2],
+  ])("exports available %s or empty GPX when that type is unchecked", async (type, values, index) => {
+    const create = vi.spyOn(URL, "createObjectURL");
+    f = await uiFixture(["x-gpx-export"]);
+    await f.app.domains.gpx.create({ [type]: values });
+    await openExport();
+    const inputs = exportTypes();
+    expect(inputs.map(input => input.checked)).toEqual([true, true, true]);
+    expect(inputs.map(input => input.disabled)).toEqual(tags.map((_, i) => i !== index));
+    exportControl("action").click();
+    expect(gpxChildren(await create.mock.calls[0][0].text()).map(node => node.localName)).toEqual([tags[index]]);
+    changeType(inputs[index], false);
+    expect(exportControl("action").disabled).toBe(false);
+    exportControl("action").click();
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(await create.mock.calls[1][0].text()).toBe(serializeGpxSource({}));
+  });
+
+  it("reads the committed revision even before the entry notification reaches Export", async () => {
+    const create = vi.spyOn(URL, "createObjectURL");
+    f = await uiFixture(["x-gpx-export"]);
+    const entry = await f.app.domains.gpx.create(rich);
+    const gpx = f.app.domains.gpx;
+    const disabledAtClick = [];
+    f.context.entries.subscribe(event => {
+      if (event.type !== "domain-changed") return;
+      const button = exportControl("action");
+      disabledAtClick.push(button.disabled);
+      button.click();
+    }, { emitCurrent: false });
+    await openExport();
+    changeType(exportTypes()[1], false);
+    changeType(exportTypes()[2], false);
+
+    await gpx.replaceData(entry.id, { ...rich, waypoints: [{ ...point, name: "Latest waypoint" }] }, { expectedRevision: 1 });
+    const xml = await create.mock.calls[0][0].text();
+    expect(gpxChildren(xml).map(node => node.localName)).toEqual(["metadata", "wpt"]);
+    expect(xml).toContain("Latest waypoint");
+    await gpx.replaceData(entry.id, { ...rich, waypoints: [] }, { expectedRevision: 2 });
+    expect(disabledAtClick).toEqual([false, false]);
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(gpxChildren(await create.mock.calls[1][0].text()).map(node => node.localName)).toEqual(["metadata"]);
+    expect(exportControl("action").disabled).toBe(false);
+  });
+
+  it("aborts when there is no valid selection, including during selected entry deletion", async () => {
+    const create = vi.spyOn(URL, "createObjectURL");
+    f = await uiFixture(["x-gpx-export"]);
+    const removed = await f.app.domains.gpx.create(rich);
+    await f.app.domains.gpx.create({ ...rich, name: "Fallback" });
+    await openExport();
+    const select = exportControl("select");
+    const button = exportControl("action");
+    select.value = "";
+    select.dispatchEvent(new Event("change"));
+    expect(button.disabled).toBe(true);
+    button.click();
+    expect(create).not.toHaveBeenCalled();
+    select.value = "0";
+    select.dispatchEvent(new Event("change"));
+    expect(button.disabled).toBe(false);
+    const scope = f.context.scope.child();
+    scope.signal.addEventListener("abort", () => button.click());
+    f.context.entries.bindPresentationLifetime(removed.id, { scope });
+    await f.app.entries.remove(removed.id);
+    expect(create).not.toHaveBeenCalled();
+    expect(select.children[0].textContent).toBe("Fallback");
+    expect(button.disabled).toBe(false);
+
+    await f.app.entries.clear();
+    expect(button.disabled).toBe(true);
+    button.click();
+    expect(create).not.toHaveBeenCalled();
+    expect(exportControl("availability").textContent).toBe("No GPX document is available.");
+  });
+
+  it("keeps choices across closed-panel document changes and resets on plugin reinstallation", async () => {
+    const create = vi.spyOn(URL, "createObjectURL");
+    f = await uiFixture(["x-gpx-export"]);
+    const gpx = f.app.domains.gpx;
+    await gpx.create({ ...rich, name: "Fallback" });
+    const selected = await gpx.create(rich);
+    await openExport();
+    const select = exportControl("select");
+    select.value = "1";
+    select.dispatchEvent(new Event("change"));
+    const [, routes, tracks] = exportTypes();
+    const oldButton = exportControl("action");
+    changeType(routes, false);
+
+    f.click("GPX export");
+    await settle();
+    expect(exportTypes()).toHaveLength(0);
+    changeType(tracks, false);
+    oldButton.click();
+    expect(create).not.toHaveBeenCalled();
+    await gpx.replaceData(selected.id, { ...rich, name: "Revised survey", routes: [] }, { expectedRevision: 1 });
+
+    await openExport();
+    expect(exportControl("select").value).toBe("1");
+    expect(exportControl("select").children[1].textContent).toBe("Revised survey");
+    expect(exportTypes()[1]).toMatchObject({ checked: true, disabled: true });
+    expect(exportTypes()[2]).toMatchObject({ checked: true, disabled: false });
+    exportControl("action").click();
+    expect(create).toHaveBeenCalledOnce();
+    expect(gpxChildren(await create.mock.calls[0][0].text()).map(node => node.localName))
+      .toEqual(["metadata", "wpt", "wpt", "trk", "trk"]);
+
+    f.click("GPX export");
+    await settle();
+    await f.app.entries.remove(selected.id);
+    await openExport();
+    expect(exportControl("select").value).toBe("0");
+    expect(exportControl("select").children[0].textContent).toBe("Fallback");
+    expect(exportTypes()[1]).toMatchObject({ checked: false, disabled: false });
+    changeType(exportTypes()[0], false);
+    exportControl("action").click();
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(gpxChildren(await create.mock.calls[1][0].text()).map(node => node.localName))
+      .toEqual(["metadata", "trk", "trk"]);
+
+    await f.app.unuse("x-gpx-export");
+    expect(exportTypes()).toHaveLength(0);
+    await f.app.use("x-gpx-export");
+    await openExport();
+    expect(exportTypes().map(input => input.checked)).toEqual([true, true, true]);
   });
 });
