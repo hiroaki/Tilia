@@ -79,22 +79,24 @@ describe("Phase 5-C2 GPX Export data types", () => {
     name: "Survey",
     metadata: { name: "Field survey", description: "Notes", timestamp: 0 },
     waypoints: [point, next],
-    routes: [{ name: "First route", description: "Round trip", points: [point, next] }, { name: "Empty route", points: [] }],
-    tracks: [{ name: "First track", description: "Trail", segments: [{ points: [next, point] }, { points: [] }, { points: [next] }] },
+    routes: [{ name: "First route", description: "Round trip", points: [{ ...point, lat: 20, lon: 35 }, { ...next, lat: 24, lon: 40 }] },
+      { name: "Empty route", points: [] }],
+    tracks: [{ name: "First track", description: "Trail",
+      segments: [{ points: [{ ...next, lat: -30, lon: -75 }, { ...point, lat: 30, lon: 75 }] }, { points: [] }, { points: [{ ...next, lon: -60 }] }] },
       { name: "Empty track", segments: [] }],
   };
   const tags = ["wpt", "rte", "trk"];
 
   it.each([
-    [true, true, true],
-    [true, true, false],
-    [true, false, true],
-    [false, true, true],
-    [true, false, false],
-    [false, true, false],
-    [false, false, true],
-    [false, false, false],
-  ])("exports the expected XML with Waypoints=%s Routes=%s Tracks=%s", async (waypoints, routes, tracks) => {
+    [true, true, true, [-30, -180, 30, 75]],
+    [true, true, false, [12, -180, 24, 40]],
+    [true, false, true, [-30, -180, 30, 75]],
+    [false, true, true, [-30, -75, 30, 75]],
+    [true, false, false, [12, -180, 13, -180]],
+    [false, true, false, [20, 35, 24, 40]],
+    [false, false, true, [-30, -75, 30, 75]],
+    [false, false, false, null],
+  ])("exports the expected XML and bounds with Waypoints=%s Routes=%s Tracks=%s", async (waypoints, routes, tracks, expectedBounds) => {
     const selected = [waypoints, routes, tracks];
     const create = vi.spyOn(URL, "createObjectURL");
     f = await uiFixture(["x-gpx-export"]);
@@ -114,9 +116,13 @@ describe("Phase 5-C2 GPX Export data types", () => {
     button.click();
     expect(create).toHaveBeenCalledOnce();
     const xml = await create.mock.calls[0][0].text();
+    const bounds = gpxChildren(xml)[0].getElementsByTagName("bounds")[0];
+    const coordinates = bounds ? ["minlat", "minlon", "maxlat", "maxlon"].map(name => Number(bounds.getAttribute(name))) : null;
+    expect(coordinates).toEqual(expectedBounds);
     const expected = gpxChildren(originalXml).filter(node => node.localName === "metadata" || selected[tags.indexOf(node.localName)]);
-    expect(gpxChildren(xml).map(String)).toEqual(expected.map(String));
-    if (selected.every(Boolean)) expect(xml).toBe(originalXml);
+    const xmlWithoutBounds = xml.replace(/^    <bounds .*\/>\n/m, "");
+    expect(gpxChildren(xmlWithoutBounds).map(String)).toEqual(expected.map(String));
+    if (selected.every(Boolean)) expect(xmlWithoutBounds).toBe(originalXml);
     const after = f.app.domains.gpx.getDocument(entry.id);
     expect(after).toEqual(before);
     expect(after.document).toBe(before.document);
@@ -138,7 +144,8 @@ describe("Phase 5-C2 GPX Export data types", () => {
     expect(inputs.map(input => input.checked)).toEqual([true, true, true]);
     expect(inputs.map(input => input.disabled)).toEqual(tags.map((_, i) => i !== index));
     exportControl("action").click();
-    expect(gpxChildren(await create.mock.calls[0][0].text()).map(node => node.localName)).toEqual([tags[index]]);
+    const expected = type === "waypoints" ? ["metadata", tags[index]] : [tags[index]];
+    expect(gpxChildren(await create.mock.calls[0][0].text()).map(node => node.localName)).toEqual(expected);
     changeType(inputs[index], false);
     expect(exportControl("action").disabled).toBe(false);
     exportControl("action").click();
@@ -169,7 +176,9 @@ describe("Phase 5-C2 GPX Export data types", () => {
     await gpx.replaceData(entry.id, { ...rich, waypoints: [] }, { expectedRevision: 2 });
     expect(disabledAtClick).toEqual([false, false]);
     expect(create).toHaveBeenCalledTimes(2);
-    expect(gpxChildren(await create.mock.calls[1][0].text()).map(node => node.localName)).toEqual(["metadata"]);
+    const emptyXml = await create.mock.calls[1][0].text();
+    expect(gpxChildren(emptyXml).map(node => node.localName)).toEqual(["metadata"]);
+    expect(emptyXml).not.toContain("<bounds");
     expect(exportControl("action").disabled).toBe(false);
   });
 

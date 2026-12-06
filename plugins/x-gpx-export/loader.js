@@ -144,7 +144,7 @@ export const gpxExportPlugin = Object.freeze({
             return;
           }
           const source = selectExportData(captured.document, excludedTypes);
-          const text = serializeGpxSource(source, { creator });
+          const text = serializeGpxSource(source, { creator, includeBounds: true });
           const name = makeFileName(captured.document.name || `track-${captured.entryId}`);
           download(root, name, text);
           if (scope.alive && context.scope.alive) {
