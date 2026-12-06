@@ -19,6 +19,44 @@
   width: 100%;
 }
 
+.tilia-gpx-export-types {
+  margin: 0;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.35rem;
+  min-inline-size: 0;
+}
+
+.tilia-gpx-export-type {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 1.75rem;
+  color: #0f172a;
+  font-size: 0.87rem;
+}
+
+.tilia-gpx-export-type-input {
+  margin: 0;
+}
+
+@media (pointer: coarse) {
+  .tilia-gpx-export-type {
+    min-block-size: 3rem;
+  }
+}
+
 .tilia-gpx-export-action {
   width: fit-content;
+}
+
+.tilia-gpx-export-action:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.tilia-gpx-export-feedback p {
+  margin: 0;
+  color: #475569;
+  font-size: 0.87rem;
 }

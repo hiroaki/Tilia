@@ -15,7 +15,11 @@ describe("Phase 4H canonical GPX supported subset", () => {
       routes: [{ name: " Route ", description: " Plan ", points: [point] }, { points: [] }], waypoints: [point], unsupported: "discard" };
     const canonical = normalizeGpxDocument(input);
     const xml = serializeGpxSource(input);
-    expect(parse(xml, { fileName: input.name })).toEqual(canonical);
+    const expected = structuredClone(canonical);
+    expected.waypoints[0].lon = -180;
+    expected.routes[0].points[0].lon = -180;
+    expected.tracks[0].segments[1].points[0].lon = -180;
+    expect(parse(xml, { fileName: input.name })).toEqual(expected);
     expect(xml.indexOf("<metadata>")).toBeLessThan(xml.indexOf("<wpt "));
     expect(xml.indexOf("<wpt ")).toBeLessThan(xml.indexOf("<rte>"));
     expect(xml.indexOf("<rte>")).toBeLessThan(xml.indexOf("<trk>"));
@@ -28,14 +32,18 @@ describe("Phase 4H canonical GPX supported subset", () => {
   });
   it("normalizes absent and blank supported text consistently across programmatic and parsed input", () => {
     const input = { metadata: { name: " " }, tracks: [{ name: " ", segments: [{ points: [{ ...point, name: " ", description: " ", symbol: " " }] }] }], routes: [{ name: "", points: [] }] };
-    expect(parse(serializeGpxSource(input))).toEqual(normalizeGpxDocument(input));
+    const expected = structuredClone(normalizeGpxDocument(input));
+    expected.tracks[0].segments[0].points[0].lon = -180;
+    expect(parse(serializeGpxSource(input))).toEqual(expected);
   });
   it("omits null fields but preserves zero for all point types", () => {
     const input = { waypoints: [{ lat: 0, lon: 0 }, point] };
     const xml = serializeGpxSource(input);
     expect((xml.match(/<ele>/g) ?? [])).toHaveLength(1);
     expect((xml.match(/<time>/g) ?? [])).toHaveLength(1);
-    expect(parse(xml)).toEqual(normalizeGpxDocument(input));
+    const expected = structuredClone(normalizeGpxDocument(input));
+    expected.waypoints[1].lon = -180;
+    expect(parse(xml)).toEqual(expected);
   });
   it.each([1e-7, -1e-7, 1e21, -1.2345678901234568e25, Number.MIN_VALUE, Number.MAX_VALUE])("uses lossless decimal notation for %s", (value) => {
     const text = formatGpxDecimal(value);

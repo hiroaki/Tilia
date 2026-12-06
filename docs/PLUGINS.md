@@ -88,7 +88,7 @@ These repository plugins use the `x-` namespace and reside under `plugins/`. The
 | ID | Requires | Behavior |
 | --- | --- | --- |
 | `x-track-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Edits tracks, routes, and waypoints in a detached GPX draft, then saves a new entry |
-| `x-gpx-export` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Downloads a selected GPX entry as a `.gpx` file |
+| `x-gpx-export` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Downloads a `.gpx` file with the selected data types from a GPX entry |
 | `x-route-search` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Searches through Phloem and imports results as tracks with Start/Via/Goal waypoints |
 | `x-milestone` | `tilia-gpx-domain` | Deprecated. Use `x-distance-markers` |
 | [`x-distance-markers`](../plugins/x-distance-markers/README.md) | `tilia-gpx-domain` | Adaptive cumulative distance labels for the selected GPX track |
@@ -267,7 +267,13 @@ In **Tracks**, **Add Track** creates a two-point segment near the map center. **
 
 The `editablePointRadius` option defaults to `100` and counts the points on either side of the clicked point. It accepts nonnegative integers and `Infinity`. See the full workflow and limitations in the plugin guide. [Track Editor guide](../plugins/x-track-editor/README.md)
 
-**GPX export:** open **GPX export**, choose an entry, and select **Export GPX** to download it. The `creator` option defaults to `"Tilia"` and sets the serialized GPX creator. To export an edited draft, save it as a copy first, then choose the resulting entry in the export tool.
+Open **GPX export**, choose a GPX entry under **Layer**, and use **Include** to select **Waypoints**, **Routes**, and **Tracks**. You can select entries hidden on the map. **Export GPX** downloads the selected data from the latest registered version of the entry when you click it. To export an edited draft, use **Save Copy** first, then choose the new entry. The `creator` option sets the GPX `creator` attribute and defaults to `"Tilia"`.
+
+All three types are selected by default. Closing and reopening the panel retains the chosen entry and the type selections. The type selections also carry across entries. A type with a count of zero appears checked and disabled. When that type becomes available again, its previous selection applies. Reinstalling the plugin restores the default selections.
+
+You can download a file even if the GPX entry is empty or you clear all available types. **Export GPX** is disabled only when no GPX entry is available for export. The file retains supported metadata and the structure of the included data, including empty routes, tracks, and segments.
+
+The downloaded GPX writes a longitude of `+180` as `-180`. When the file contains at least one point, its metadata includes `bounds` calculated from the minimum and maximum latitude and longitude of all points in the file, using the output longitudes. The same calculation applies across the antimeridian. Files with no points omit `bounds`.
 
 ## Route search
 

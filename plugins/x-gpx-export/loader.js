@@ -7,6 +7,19 @@ import { listen, node, reportError } from "../../src/ui/scoped-dom.js";
 import { registerLauncher } from "../../src/ui/toolbar-launcher.js";
 import { makeFileName } from "./helpers.js";
 
+const exportTypes = [
+  ["waypoints", "Waypoints"],
+  ["routes", "Routes"],
+  ["tracks", "Tracks"],
+];
+
+function selectExportData(document, excludedTypes) {
+  if (!excludedTypes.size) return document;
+  const source = { ...document };
+  for (const type of excludedTypes) source[type] = [];
+  return source;
+}
+
 export const gpxExportPlugin = Object.freeze({
   id: "x-gpx-export",
   requires: ["tilia-gpx-domain", "tilia-panel", "tilia-toolbar"],
@@ -17,6 +30,8 @@ export const gpxExportPlugin = Object.freeze({
     const creator = options.creator ?? "Tilia";
     context.styles.use({ id: "x-gpx-export", href: new URL("./styles.css", import.meta.url).href });
     let selectedEntryId = null;
+    // Keep the user's choices across panel mounts and when a type is temporarily unavailable.
+    const excludedTypes = new Set();
     const report = error => reportError(context, error);
     const openPanel = createOwnedPanelOpener(context.scope, panel, report);
 
@@ -44,30 +59,92 @@ export const gpxExportPlugin = Object.freeze({
       node(root, "p", "tilia-gpx-export-intro", "Export any GPX layer to a local .gpx file.");
       const label = node(root, "label", "tilia-gpx-export-label", "Layer");
       const select = node(label, "select", "tilia-control-select tilia-gpx-export-select");
+      const include = node(root, "fieldset", "tilia-gpx-export-types");
+      node(include, "legend", "tilia-gpx-export-label", "Include");
       const button = node(root, "button", "tilia-control-button tilia-gpx-export-action", "Export GPX"); button.type = "button";
-      const message = node(root, "p", "tilia-gpx-export-message"); message.setAttribute("aria-live", "polite");
+      const feedback = node(root, "div", "tilia-gpx-export-feedback");
+      const availability = node(feedback, "p", "tilia-gpx-export-availability");
+      const message = node(feedback, "p", "tilia-gpx-export-message");
+      availability.setAttribute("aria-live", "polite");
+      message.setAttribute("aria-live", "polite");
+
+      const controls = exportTypes.map(([type, name]) => {
+        const label = node(include, "label", "tilia-gpx-export-type");
+        const input = node(label, "input", "tilia-gpx-export-type-input");
+        input.type = "checkbox";
+        const caption = node(label, "span", "");
+        listen(scope, input, "change", () => {
+          if (!context.scope.alive || input.disabled) return;
+          if (input.checked) excludedTypes.delete(type);
+          else excludedTypes.add(type);
+          message.textContent = "";
+        }, report);
+        return { type, name, input, caption };
+      });
       let ids = [];
+
+      function readSelectedDocument() {
+        if (selectedEntryId === null || !context.entries.get(selectedEntryId)) return null;
+        return gpx.getDocument(selectedEntryId);
+      }
+
+      function selectEntry(id) {
+        if (id === selectedEntryId) return;
+        selectedEntryId = id;
+        message.textContent = "";
+      }
+
+      function renderDocument(document) {
+        for (const { type, name, input, caption } of controls) {
+          const count = document?.[type].length ?? 0;
+          const text = `${name} (${count})`;
+          if (caption.textContent !== text) caption.textContent = text;
+          input.disabled = count === 0;
+          input.checked = count === 0 || !excludedTypes.has(type);
+        }
+        button.disabled = !document;
+        const notice = document ? "" : "No GPX document is available.";
+        if (availability.textContent !== notice) availability.textContent = notice;
+      }
+
       const render = () => {
         if (!scope.alive || !context.scope.alive) return;
         const entries = context.entries.list().filter(entry => entry.domain === gpxDomainKey);
-        if (!entries.some(entry => entry.id === selectedEntryId)) selectedEntryId = entries[0]?.id ?? null;
         ids = entries.map(entry => entry.id);
-        select.replaceChildren();
+        if (!ids.includes(selectedEntryId)) selectEntry(ids[0] ?? null);
+        let selectedDocument;
         entries.forEach((entry, index) => {
-          const item = node(select, "option", "", gpx.getDocument(entry.id).document.name || `Layer ${entry.id}`);
-          item.value = String(index); item.selected = entry.id === selectedEntryId;
+          const { document } = gpx.getDocument(entry.id);
+          const item = select.children[index] ?? node(select, "option", "");
+          item.value = String(index);
+          const name = document.name || `Layer ${entry.id}`;
+          if (item.textContent !== name) item.textContent = name;
+          if (entry.id === selectedEntryId) selectedDocument = document;
         });
-        select.value = String(ids.indexOf(selectedEntryId));
-        select.disabled = button.disabled = ids.length === 0;
+        while (select.children.length > ids.length) select.children[ids.length].remove();
+        const value = selectedEntryId === null ? "" : String(ids.indexOf(selectedEntryId));
+        if (select.value !== value) select.value = value;
+        select.disabled = ids.length === 0;
+        renderDocument(selectedDocument);
       };
       const subscription = context.entries.subscribe(render, { emitCurrent: false });
       scope.defer(() => subscription.unsubscribe(), { retry: "safe" });
-      listen(scope, select, "change", () => { if (context.scope.alive) selectedEntryId = ids[Number(select.value)] ?? null; }, report);
+      listen(scope, select, "change", () => {
+        if (!context.scope.alive) return;
+        selectEntry(ids[select.value] ?? null);
+        renderDocument(readSelectedDocument()?.document);
+      }, report);
       listen(scope, button, "click", () => {
         if (!context.scope.alive) return;
         try {
-          const captured = gpx.getDocument(selectedEntryId);
-          const text = serializeGpxSource(captured.document, { creator });
+          const captured = readSelectedDocument();
+          if (!captured) {
+            message.textContent = "";
+            renderDocument();
+            return;
+          }
+          const source = selectExportData(captured.document, excludedTypes);
+          const text = serializeGpxSource(source, { creator, includeBounds: true });
           const name = makeFileName(captured.document.name || `track-${captured.entryId}`);
           download(root, name, text);
           if (scope.alive && context.scope.alive) {

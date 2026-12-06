@@ -111,4 +111,86 @@ describe("serializeGpxSource", () => {
     expect(xml).not.toContain("Track #2");
     expect(parseGpxText(xml, { fileName: "exported.gpx", createDomParser }).tracks).toEqual(source.tracks);
   });
+
+  it("normalizes only +180 for every point type with and without bounds", () => {
+    const nearLimit = 179.99999999999997;
+    const longitudes = [180, -180, nearLimit, 12.25, -34.5, 0, 1e-7];
+    const points = longitudes.map((lon, index) => ({ lat: index, lon }));
+    const source = { waypoints: points, routes: [{ points }], tracks: [{ segments: [{ points }] }] };
+    const original = structuredClone(source);
+    const canonical = normalizeGpxDocument(source);
+    const withoutBounds = serializeGpxSource(source);
+    const withBounds = serializeGpxSource(canonical, { includeBounds: true });
+
+    expect(withoutBounds).not.toContain("<metadata>");
+    expect(withBounds).toContain(`<bounds minlat="0" minlon="-180" maxlat="6" maxlon="${nearLimit}"/>`);
+    const expected = [-180, -180, nearLimit, 12.25, -34.5, 0, 1e-7];
+    for (const xml of [withoutBounds, withBounds]) {
+      expect(xml).toContain('lon="0.0000001"');
+      const parsed = parseGpxText(xml, { createDomParser });
+      expect(parsed.waypoints.map(point => point.lon)).toEqual(expected);
+      expect(parsed.routes[0].points.map(point => point.lon)).toEqual(expected);
+      expect(parsed.tracks[0].segments[0].points.map(point => point.lon)).toEqual(expected);
+    }
+    expect(source).toEqual(original);
+    expect(canonical.waypoints[0].lon).toBe(180);
+    expect(canonical.routes[0].points[0].lon).toBe(180);
+    expect(canonical.tracks[0].segments[0].points[0].lon).toBe(180);
+  });
+
+  it.each([-180.0001, 180.0001, 360])("keeps rejecting longitude %s outside the input contract", lon => {
+    const source = { waypoints: [{ lat: 0, lon }] };
+    expect(() => serializeGpxSource(source)).toThrow(/waypoints\[0\]\.lon/);
+    expect(() => serializeGpxSource(source, { includeBounds: true })).toThrow(/waypoints\[0\]\.lon/);
+  });
+
+  const point = { lat: -90, lon: 180 };
+  it.each([
+    ["waypoint", { waypoints: [point] }, "wpt"],
+    ["route point", { routes: [{ points: [point] }] }, "rte"],
+    ["track point", { tracks: [{ segments: [{ points: [point] }] }] }, "trk"],
+  ])("creates bounds-only metadata for one %s", (_name, source, tag) => {
+    const xml = serializeGpxSource(source, { includeBounds: true });
+    expect(xml).toContain(`  <metadata>\n    <bounds minlat="-90" minlon="-180" maxlat="-90" maxlon="-180"/>\n  </metadata>\n  <${tag}`);
+  });
+
+  it("appends bounds after existing metadata and uses numeric min/max across the antimeridian", () => {
+    const source = {
+      metadata: { name: "Survey", description: "Notes & details", timestamp: 0, bounds: { minlat: -1 } },
+      waypoints: [{ lat: 90, lon: 179.8 }, { lat: -90, lon: -179.7 }],
+    };
+    const xml = serializeGpxSource(source, { includeBounds: true });
+    expect(xml).toContain([
+      "  <metadata>",
+      "    <name>Survey</name>",
+      "    <desc>Notes &amp; details</desc>",
+      "    <time>1970-01-01T00:00:00.000Z</time>",
+      '    <bounds minlat="-90" minlon="-179.7" maxlat="90" maxlon="179.8"/>',
+      "  </metadata>",
+    ].join("\n"));
+    expect(serializeGpxSource(source)).not.toContain("<bounds");
+  });
+
+  it("omits bounds for zero points and preserves metadata and empty structures", () => {
+    const empty = { routes: [{ points: [] }], tracks: [{ segments: [] }, { segments: [{ points: [] }] }] };
+    const xml = serializeGpxSource(empty, { includeBounds: true });
+    expect(xml).toBe(serializeGpxSource(empty));
+    expect(xml).not.toContain("<metadata>");
+    const source = { ...empty, metadata: { name: "Empty survey" } };
+    const withMetadata = serializeGpxSource(source, { includeBounds: true });
+    expect(withMetadata).toBe(serializeGpxSource(source));
+    expect(withMetadata).toContain("<name>Empty survey</name>");
+    expect(withMetadata).not.toContain("<bounds");
+    const parsed = parseGpxText(withMetadata, { createDomParser });
+    expect(parsed).toEqual(normalizeGpxDocument(source));
+  });
+
+  it("computes identical bounds for repeated coordinates across a large document", () => {
+    const repeated = { lat: 1e-7, lon: -1e-7 };
+    const points = Array.from({ length: 25_000 }, () => repeated);
+    const source = { waypoints: [repeated], routes: [{ points: [repeated] }], tracks: [{ segments: [{ points }] }] };
+    const xml = serializeGpxSource(source, { includeBounds: true });
+    expect(xml).toContain('<bounds minlat="0.0000001" minlon="-0.0000001" maxlat="0.0000001" maxlon="-0.0000001"/>');
+    expect((xml.match(/<trkpt /g) ?? [])).toHaveLength(points.length);
+  });
 });
