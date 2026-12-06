@@ -24,7 +24,7 @@ jobs:
     env:
       PLAYWRIGHT_VERSION: ${{ matrix.playwright }}
       npm_config_fetch_retries: '0'
-      EVIDENCE: ${{ runner.temp }}/touch-smoke
+      EVIDENCE: touch-smoke-evidence
       BASELINE_SHA: 9cc73d73507f445c7227c8408cc38a14732b5c80
       TOUCH_TESTS: 'pinch and native touchcancel discard Route preview \((svg|canvas)\)$|taps to select, discards a cancelled drag, and commits a completed drag$|discards waypoint movement when a touch becomes a pinch \((svg|canvas)\)$'
 
@@ -144,6 +144,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: touch-smoke-playwright-${{ matrix.playwright }}
-          path: ${{ runner.temp }}/touch-smoke
+          path: touch-smoke-evidence
           retention-days: 7
           if-no-files-found: error
