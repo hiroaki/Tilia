@@ -102,7 +102,7 @@ await app.unuse("x-distance-markers");
 | ID | 必須依存先 | 動作 |
 | --- | --- | --- |
 | `x-track-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | 独立したGPXトラックの下書きを編集し、新しいエントリーとして保存 |
-| `x-gpx-export` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | 選んだGPXエントリーを`.gpx`ファイルでダウンロード |
+| `x-gpx-export` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | GPX エントリーから選んだ種別のデータを `.gpx` ファイルでダウンロード |
 | `x-route-search` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Phloemで検索し、Start／Via／Goalウェイポイント付きのトラックとして取り込む |
 | `x-milestone` | `tilia-gpx-domain` | 非推奨。後継は `x-distance-markers` |
 | [`x-distance-markers`](../plugins/x-distance-markers/README.ja.md) | `tilia-gpx-domain` | 選択したGPXトラックに、表示密度に応じた累積距離ラベルを表示 |
@@ -289,7 +289,13 @@ GPXビューアに`x-track-editor`または`x-gpx-export`、あるいは両方�
 
 `editablePointRadius` の既定値は `100` で、クリックした点の前後にある点数を指定します。非負の整数と `Infinity` に対応します。操作の詳細はプラグインガイドを参照してください。 [Track Editor ガイド（英語）](../plugins/x-track-editor/README.md)
 
-**GPX出力：** **GPX export**を開き、エントリーを選んで**Export GPX**でダウンロードします。`creator`の標準は`"Tilia"`で、出力GPXのcreatorを設定します。編集した下書きは先にコピーとして保存し、出力ツールでその新しいエントリーを選びます。
+**GPX export** を開き、**Layer** で GPX エントリーを選び、**Include** で **Waypoints**、**Routes**、**Tracks** のうち出力する種別を選びます。地図で非表示のエントリーも選べます。**Export GPX** を押した時点で登録されている最新のデータが出力されます。編集した下書きを出力するには、先に **Save Copy** で保存し、新しいエントリーを選びます。`creator` は出力 GPX の `creator` 属性を設定し、既定値は `"Tilia"` です。
+
+既定では全種別が選択されています。パネルを閉じて開き直しても、選んだエントリーと種別の選択は保持されます。エントリーを切り替えても種別の選択は引き継がれます。件数が 0 の種別はチェックが付いた状態で無効になり、その種別が選べるようになると以前の選択状態が適用されます。プラグインを再導入すると選択は既定の状態に戻ります。
+
+空の GPX エントリーも出力できます。選べる種別をすべて解除して出力した場合も、対応するメタデータは保持されます。**Export GPX** が無効になるのは、出力対象の GPX エントリーがない場合だけです。出力ファイルは対応するメタデータと選んだ種別の階層を保持し、空のルート、トラック、セグメントも含みます。
+
+出力ファイルでは経度 `+180` を `-180` として記録します。出力に点が 1 つ以上ある場合、ファイルに含まれる全地点の緯度・経度の最小値と最大値を、出力時の座標に基づいて計算し、メタデータの `bounds` に記録します。反子午線をまたぐ場合も同じ計算を使います。出力に点がなければ `bounds` は省略されます。
 
 <a id="route-search"></a>
 
