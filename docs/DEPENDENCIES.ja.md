@@ -11,7 +11,7 @@ LeafletはNodeテスト用であり、ブラウザのサンプルとfixtureは�
 | ライブラリ | バージョン | 上流の配布元 | 同梱ファイル | ライセンス |
 | --- | --- | --- | --- | --- |
 | Leaflet | 2.0.0-beta.4 | [公式リリースZIP](https://github.com/Leaflet/Leaflet/releases/download/v2.0.0-beta.4/leaflet.zip) | `leaflet.js`（ESM）、`leaflet.js.map`、`leaflet.css`、`LICENSE` | BSD-2-Clause |
-| leaflet-partially-editable-polyline | 0.4.0 | [公式タグのソースアーカイブ](https://api.github.com/repos/hiroaki/leaflet-partially-editable-polyline/tarball/v0.4.0) | `plugins/x-track-editor/vendor/`内のJS、CSS、`LICENSE` | 0BSD |
+| leaflet-partially-editable-polyline | 0.4.0 | [公式タグのソースアーカイブ](https://api.github.com/repos/hiroaki/leaflet-partially-editable-polyline/tarball/v0.4.0) | `plugins/x-gpx-editor/vendor/`内のJS、CSS、`LICENSE` | 0BSD |
 | exifr | 7.1.3 | [公式npm tarball](https://registry.npmjs.org/exifr/-/exifr-7.1.3.tgz) | `dist/lite.esm.js`を`lite.esm.js`として配置、`LICENSE` | MIT |
 
 同梱ファイルはすべて、上流配布物とバイト単位で一致する未改変のコピーです。
@@ -28,7 +28,7 @@ inline SVGを使うため、配信する`images/`ディレクトリはありま�
 未改変のESMファイルと同じディレクトリに配置します。
 
 エディタープラグインは、従来のプラグイン所有・バージョンなしのvendorパスを維持します。
-[manifest](../plugins/x-track-editor/vendor/manifest.json)にv0.4.0の取得元、タグオブジェクト、
+[manifest](../plugins/x-gpx-editor/vendor/manifest.json)にv0.4.0の取得元、タグオブジェクト、
 リリースコミット、アーカイブと同梱ファイルのSHA-256を記録し、`version`にリリース番号を記録しています。
 正式版のJavaScriptは、`startEditing()`のゼロ始まりインデックス指定と同期的な編集終了に対応します。
 `tests/editor-vendor-integrity.test.js`で一覧とファイルハッシュを検証します。

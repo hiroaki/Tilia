@@ -23,7 +23,7 @@ function reveal(element, scroller, header) {
 }
 
 export function describeInvalidInput(input, error, messageId) {
-  input.classList.toggle("tilia-track-editor-cell-input-invalid", Boolean(error));
+  input.classList.toggle("tilia-gpx-editor-cell-input-invalid", Boolean(error));
   if (error) {
     input.setAttribute("aria-invalid", "true");
     input.setAttribute("aria-describedby", messageId);
@@ -89,7 +89,7 @@ export function createCellTable({ container, scope }, {
   }
 
   function focusOutside(direction) {
-    const panel = list.closest(".tilia-track-editor-panel");
+    const panel = list.closest(".tilia-gpx-editor-panel");
     const position = direction > 0 ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING;
     const candidates = [...panel.querySelectorAll(focusTargets)];
     if (direction < 0) candidates.reverse();
@@ -127,7 +127,7 @@ export function createCellTable({ container, scope }, {
   function startInput(record, slot, field, cell) {
     const inputScope = record.scope.child({ label: "editor-cell-input" });
     const input = createInput(document, field, cell, inputScope);
-    input.className = "tilia-track-editor-cell-input";
+    input.className = "tilia-gpx-editor-cell-input";
     input.setAttribute("aria-label", `${field.label} value`);
     const state = { cell, input, inputScope, slot };
     active = state;
@@ -168,7 +168,7 @@ export function createCellTable({ container, scope }, {
     if (rowSelector) {
       const heading = document.createElement("th");
       heading.scope = "row";
-      const button = createButton("", "tilia-track-editor-cell");
+      const button = createButton("", "tilia-gpx-editor-cell");
       heading.append(button);
       row.append(heading);
       record.select = button;
@@ -176,8 +176,8 @@ export function createCellTable({ container, scope }, {
       listen(rowScope, button, "dblclick", () => rowSelector.edit(id), report);
     } else {
       listen(rowScope, row, "focusin", () => {
-        body.querySelector(".tilia-track-editor-inspector-row-focused")?.classList.remove("tilia-track-editor-inspector-row-focused");
-        row.classList.add("tilia-track-editor-inspector-row-focused");
+        body.querySelector(".tilia-gpx-editor-inspector-row-focused")?.classList.remove("tilia-gpx-editor-inspector-row-focused");
+        row.classList.add("tilia-gpx-editor-inspector-row-focused");
         callbacks.focusPoint(id);
       }, report);
     }
@@ -185,7 +185,7 @@ export function createCellTable({ container, scope }, {
       const td = document.createElement("td");
       row.append(td);
       if (field.property === "name") td.className = "tilia-editor-name";
-      const button = createButton("", "tilia-track-editor-cell");
+      const button = createButton("", "tilia-gpx-editor-cell");
       td.append(button);
       record.cells.set(field.property, { td, button });
       listen(rowScope, button, "click", event => {
@@ -204,7 +204,7 @@ export function createCellTable({ container, scope }, {
     list,
     errorMessage,
     showError,
-    focusFirst: () => body.querySelector(".tilia-track-editor-cell")?.focus(),
+    focusFirst: () => body.querySelector(".tilia-gpx-editor-cell")?.focus(),
     update({ points, selected: nextSelected, cell, enabled: nextEnabled, positions, key = label, emptyMessage,
       resetScroll = false }) {
       const switchList = scrollPositions !== positions || listKey !== key;
@@ -242,7 +242,7 @@ export function createCellTable({ container, scope }, {
           button.setAttribute("aria-pressed", String(point.id === selected));
           button.disabled = !enabled;
         } else {
-          record.row.classList.toggle("tilia-track-editor-inspector-row-focused", point.id === selected);
+          record.row.classList.toggle("tilia-gpx-editor-inspector-row-focused", point.id === selected);
         }
         for (const field of fields) {
           const { button } = record.cells.get(field.property);

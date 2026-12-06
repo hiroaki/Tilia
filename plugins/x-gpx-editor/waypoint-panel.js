@@ -60,9 +60,9 @@ export function createWaypointPanel({ container, scope }, callbacks, report) {
   const document = container.ownerDocument;
   const root = document.createElement("div");
   root.className = "tilia-editor-mode";
-  const add = createButton("Add Waypoint", "tilia-track-editor-action tilia-editor-add");
-  const edit = createButton("Edit", "tilia-track-editor-action");
-  const remove = createButton("Delete", "tilia-track-editor-action tilia-editor-danger");
+  const add = createButton("Add Waypoint", "tilia-gpx-editor-action tilia-editor-add");
+  const edit = createButton("Edit", "tilia-gpx-editor-action");
+  const remove = createButton("Delete", "tilia-gpx-editor-action tilia-editor-danger");
   const footer = createPointSelectionFooter(document, edit, remove);
   const list = createPointRows({ container, scope }, callbacks, report);
   root.append(list.list, list.errorMessage, add, footer.root);
@@ -150,9 +150,9 @@ export function openWaypointDialog({ container, scope, point, onClose, onCommit,
   message.id = `${title.id}-error`;
   message.setAttribute("role", "alert");
   const actions = document.createElement("div");
-  actions.className = "tilia-track-editor-actions";
-  const cancel = createButton("Cancel", "tilia-track-editor-action");
-  const ok = createButton("OK", "tilia-track-editor-action tilia-editor-primary");
+  actions.className = "tilia-gpx-editor-actions";
+  const cancel = createButton("Cancel", "tilia-gpx-editor-action");
+  const ok = createButton("OK", "tilia-gpx-editor-action tilia-editor-primary");
   ok.type = "submit";
   actions.append(cancel, ok);
   form.append(message, actions);

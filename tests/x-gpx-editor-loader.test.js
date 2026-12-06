@@ -15,15 +15,15 @@ import { gpxExportPlugin } from "../plugins/x-gpx-export/loader.js";
 import { routeSearchPlugin } from "../plugins/x-route-search/loader.js";
 import {
   recoverSelectionConsistencyFailure,
-  trackEditorPlugin,
-} from "../plugins/x-track-editor/loader.js";
+  gpxEditorPlugin,
+} from "../plugins/x-gpx-editor/loader.js";
 
-describe("x-track-editor plugin definition", () => {
+describe("x-gpx-editor plugin definition", () => {
   it("declares its UI dependencies", () => {
-    expect(trackEditorPlugin.id).toBe("x-track-editor");
-    expect(trackEditorPlugin.requires).toEqual(["tilia-gpx-domain", "tilia-panel", "tilia-toolbar"]);
-    expect(trackEditorPlugin.stylesheets).toBeUndefined();
-    expect(typeof trackEditorPlugin.setup).toBe("function");
+    expect(gpxEditorPlugin.id).toBe("x-gpx-editor");
+    expect(gpxEditorPlugin.requires).toEqual(["tilia-gpx-domain", "tilia-panel", "tilia-toolbar"]);
+    expect(gpxEditorPlugin.stylesheets).toBeUndefined();
+    expect(typeof gpxEditorPlugin.setup).toBe("function");
   });
 
   it("keeps status optional for repository plugins while preserving panel dependencies", () => {
@@ -45,7 +45,7 @@ describe("x-track-editor plugin definition", () => {
     recoverSelectionConsistencyFailure({ details, ...callbacks });
 
     expect(callbacks.reportError).toHaveBeenCalledWith(
-      "Track editor selection consistency failure",
+      "GPX Editor selection consistency failure",
       details,
     );
     expect(callbacks.cancelRectangleSelection).toHaveBeenCalledOnce();

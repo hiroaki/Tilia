@@ -417,7 +417,7 @@ const selectedTrack = app.domains.gpx.selection.resolve(current.entryId, current
 
 GPX候補には上記の種類とインデックスを使い、呼び出し側のリビジョンは指定しません。Photoは標準対象を使う`app.domains.photo.selection.createCandidate(id)`です。候補は一つのアプリケーションの一つの利用側に発行される不透明な値です。自作、シリアライズ、アプリケーション／プラグインcontext間の受け渡しをしないでください。ドメインの`selection.resolve(id, ref)`は不変のドメインデータ、解決不能な参照なら`null`を返します。不正な参照、不在・別ドメインのエントリーは例外になる場合があります。
 
-選択イベントは`{ previous, current, reason }`です。reasonは`requested`、`cleared`、`refreshed`、`remapped`、`domain-invalidated`、`entry-removed`、`resolution-failed`です。`subscribeRequests`は初期通知をせず、解除やドメイン更新に伴う調整も通知しません。要求通知は状態変更通知の後に行いますが、終了や利用側の無効化で通知されない場合があります。初期状態は別途`getCurrent()`で取得してください。ドメイン更新では参照を調整または無効化し、エントリー削除でその選択を消します。非表示化、レンダラー削除、ポップアップを閉じる操作では意味上の選択を消しません。同梱のサードパーティプラグイン x-track-editor は、セマンティック選択とは独立して、編集用ドラフトの選択状態を管理します。
+選択イベントは`{ previous, current, reason }`です。reasonは`requested`、`cleared`、`refreshed`、`remapped`、`domain-invalidated`、`entry-removed`、`resolution-failed`です。`subscribeRequests`は初期通知をせず、解除やドメイン更新に伴う調整も通知しません。要求通知は状態変更通知の後に行いますが、終了や利用側の無効化で通知されない場合があります。初期状態は別途`getCurrent()`で取得してください。ドメイン更新では参照を調整または無効化し、エントリー削除でその選択を消します。非表示化、レンダラー削除、ポップアップを閉じる操作では意味上の選択を消しません。同梱のサードパーティプラグイン x-gpx-editor は、セマンティック選択とは独立して、編集用ドラフトの選択状態を管理します。
 
 <a id="rendering-status"></a>
 

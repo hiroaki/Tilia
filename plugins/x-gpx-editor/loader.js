@@ -80,7 +80,7 @@ export function recoverSelectionConsistencyFailure({
   syncSelectionPresentation,
   setStatus,
 }) {
-  reportError("Track editor selection consistency failure", details);
+  reportError("GPX Editor selection consistency failure", details);
   cancelRectangleSelection();
   detachLocalEditing();
   clearSelection();
@@ -88,8 +88,8 @@ export function recoverSelectionConsistencyFailure({
   setStatus("The selected points no longer match the current track; editing was reset. Select the track and try again");
 }
 
-export const trackEditorPlugin = {
-  id: "x-track-editor",
+export const gpxEditorPlugin = {
+  id: "x-gpx-editor",
   requires: ["tilia-gpx-domain", "tilia-panel", "tilia-toolbar"],
   setup(context, options = {}) {
     const gpx = context.domains.require(gpxDomainKey);
@@ -98,11 +98,11 @@ export const trackEditorPlugin = {
     const map = context.map.advancedLeafletMap();
     const report = error => reportError(context, error);
     context.styles.use({ id: "tilia-gpx", href: new URL("../../src/gpx/styles.css", import.meta.url).href });
-    context.styles.use({ id: "x-track-editor", href: new URL("./styles.css", import.meta.url).href });
-    context.styles.use({ id: "x-track-editor-vendor", href: new URL("./vendor/leaflet-partially-editable-polyline.css", import.meta.url).href });
+    context.styles.use({ id: "x-gpx-editor", href: new URL("./styles.css", import.meta.url).href });
+    context.styles.use({ id: "x-gpx-editor-vendor", href: new URL("./vendor/leaflet-partially-editable-polyline.css", import.meta.url).href });
     let mount, panelContent, commonControls, trackPanel, waypointPanel, routePanel, gestureContainer;
     const openPanel = createOwnedPanelOpener(context.scope, panel, report);
-    context.ui.mountSurface({ id: "editor-gestures", surface: "floating", ariaLabel: "Track editor gestures",
+    context.ui.mountSurface({ id: "editor-gestures", surface: "floating", ariaLabel: "GPX Editor gestures",
       mount({ container }) {
         gestureContainer = container;
         Object.assign(container.style, { position: "absolute", inset: "0", pointerEvents: "none" });
@@ -113,7 +113,7 @@ export const trackEditorPlugin = {
     let activeTab = "waypoints";
 
     function setStatus(message) {
-      if (scopeIsOperational(context.scope)) { try { status?.set(`Track editor: ${message}`); } catch (error) { report(error); } }
+      if (scopeIsOperational(context.scope)) { try { status?.set(`GPX Editor: ${message}`); } catch (error) { report(error); } }
     }
 
     function getEntry(entryId) {
@@ -1270,11 +1270,11 @@ export const trackEditorPlugin = {
 
     function createCommonControls(scope) {
       const root = document.createElement("div");
-      root.className = "tilia-track-editor-common";
+      root.className = "tilia-gpx-editor-common";
       const before = document.createElement("div");
       const during = document.createElement("div");
       before.className = during.className = "tilia-editor-session-group";
-      const source = createSelect([], "tilia-track-editor-select");
+      const source = createSelect([], "tilia-gpx-editor-select");
       source.setAttribute("aria-label", "GPX");
       let entryIds = [];
       let options = [];
@@ -1283,18 +1283,18 @@ export const trackEditorPlugin = {
       }, report);
 
       function action(label, callback, style = "") {
-        const button = createButton(label, `tilia-track-editor-action ${style}`.trim());
+        const button = createButton(label, `tilia-gpx-editor-action ${style}`.trim());
         listen(scope, button, "click", callback, report);
         return button;
       }
-      const start = action("Start Edit", startEditing, "tilia-editor-primary tilia-track-editor-start");
+      const start = action("Start Edit", startEditing, "tilia-editor-primary tilia-gpx-editor-start");
       const create = action("Create new GPX", () => startSession(), "tilia-editor-secondary");
       const save = action("Save Copy", () => finishSession({ save: true }), "tilia-editor-primary");
       const cancel = action("Cancel", () => {
         return finishSession({ save: false, focusBefore: true });
       });
       const primaryActions = document.createElement("div");
-      primaryActions.className = "tilia-track-editor-actions tilia-track-editor-actions-primary";
+      primaryActions.className = "tilia-gpx-editor-actions tilia-gpx-editor-actions-primary";
       primaryActions.append(start, create);
       before.append(source, primaryActions);
 
@@ -1312,7 +1312,7 @@ export const trackEditorPlugin = {
       documentName.append(name, editName);
       heading.append(documentName, status);
       const actions = document.createElement("div");
-      actions.className = "tilia-track-editor-actions";
+      actions.className = "tilia-gpx-editor-actions";
       function historyAction(label, direction) {
         const button = action("", () => applyHistory(direction), "tilia-editor-icon");
         button.setAttribute("aria-label", label);
@@ -1389,12 +1389,12 @@ export const trackEditorPlugin = {
       const { scope } = value;
       const root = document.createElement("div");
       root.className = "tilia-editor-mode";
-      const picker = createSelect([], "tilia-track-editor-select");
+      const picker = createSelect([], "tilia-gpx-editor-select");
       picker.setAttribute("aria-label", "Draft track");
       const placeholder = editorOption("Choose a track", "");
       picker.append(placeholder);
 
-      const segmentPicker = createSelect([], "tilia-track-editor-select");
+      const segmentPicker = createSelect([], "tilia-gpx-editor-select");
       segmentPicker.setAttribute("aria-label", "Draft segment");
       const segmentPlaceholder = editorOption("No segment selected", "");
       segmentPicker.append(segmentPlaceholder);
@@ -1424,37 +1424,37 @@ export const trackEditorPlugin = {
       }
 
       function action(label, callback, style = "") {
-        const button = createButton(label, `tilia-track-editor-action ${style}`.trim());
+        const button = createButton(label, `tilia-gpx-editor-action ${style}`.trim());
         listen(scope, button, "click", callback, report);
         return button;
       }
 
       const trackActions = document.createElement("div");
-      trackActions.className = "tilia-track-editor-actions";
-      const add = action("Add Track", () => addTrackOrSegment(false), "tilia-track-editor-add-track");
+      trackActions.className = "tilia-gpx-editor-actions";
+      const add = action("Add Track", () => addTrackOrSegment(false), "tilia-gpx-editor-add-track");
       const edit = action("Edit Track", editTrack);
-      const remove = action("Delete Track", () => deleteTrackOrSegment(false), "tilia-track-editor-delete-track tilia-editor-danger");
+      const remove = action("Delete Track", () => deleteTrackOrSegment(false), "tilia-gpx-editor-delete-track tilia-editor-danger");
       trackActions.append(add, edit, remove);
 
       const segmentActions = document.createElement("div");
-      segmentActions.className = "tilia-track-editor-actions";
+      segmentActions.className = "tilia-gpx-editor-actions";
       const addSegment = action("Add Segment", () => addTrackOrSegment(true));
       const deleteSegment = action("Delete Segment", () => deleteTrackOrSegment(true), "tilia-editor-danger");
       segmentActions.append(addSegment, deleteSegment);
 
       const areaActions = document.createElement("div");
-      areaActions.className = "tilia-track-editor-actions tilia-editor-segment";
+      areaActions.className = "tilia-gpx-editor-actions tilia-editor-segment";
       const segmentMeta = document.createElement("p");
-      segmentMeta.className = "tilia-track-editor-intro";
+      segmentMeta.className = "tilia-gpx-editor-intro";
       const selectArea = action("Select area", () => {
         const current = beginTrackAction();
         if (!current?.localEditing) return;
         if (current.rectangleSelection.isActive()) current.rectangleSelection.cancel();
         else current.rectangleSelection.activate();
-      }, "tilia-track-editor-select-area");
+      }, "tilia-gpx-editor-select-area");
       areaActions.append(segmentMeta, selectArea);
 
-      const rangeId = `tilia-track-editor-range-${++nextRangeFormId}`;
+      const rangeId = `tilia-gpx-editor-range-${++nextRangeFormId}`;
       const rangeForm = document.createElement("form");
       rangeForm.noValidate = true;
       rangeForm.className = "tilia-editor-point-range";
@@ -1474,7 +1474,7 @@ export const trackEditorPlugin = {
         input.inputMode = "numeric";
         input.required = true;
         label.htmlFor = input.id;
-        input.className = "tilia-track-editor-select";
+        input.className = "tilia-gpx-editor-select";
         label.append(input);
         rangeForm.append(label);
         rangeInputs[field] = input;
@@ -1485,7 +1485,7 @@ export const trackEditorPlugin = {
           updateRangeError();
         }, report);
       }
-      const selectRange = createButton("Select", "tilia-track-editor-action");
+      const selectRange = createButton("Select", "tilia-gpx-editor-action");
       selectRange.type = "submit";
       rangeForm.append(selectRange);
 
@@ -1568,7 +1568,7 @@ export const trackEditorPlugin = {
       }
 
       const addPoint = action("Add Point", appendTrackPoint, "tilia-editor-add");
-      const deletePoints = action("Delete points", deleteSelectedPoints, "tilia-track-editor-delete-points tilia-editor-danger");
+      const deletePoints = action("Delete points", deleteSelectedPoints, "tilia-gpx-editor-delete-points tilia-editor-danger");
       const footer = createPointSelectionFooter(document, deletePoints);
       const inspector = createPointInspector(value, {
         getSession: () => canEditTracks() ? session : null,
@@ -1630,7 +1630,7 @@ export const trackEditorPlugin = {
           segmentMeta.textContent = segment ? `${countInSegment} ${countInSegment === 1 ? "point" : "points"} in segment` : "";
           selectArea.disabled = !enabled || !session?.localEditing;
           const areaActive = session?.rectangleSelection?.isActive() === true;
-          selectArea.classList.toggle("tilia-track-editor-select-area-active", areaActive);
+          selectArea.classList.toggle("tilia-gpx-editor-select-area-active", areaActive);
           selectArea.setAttribute("aria-pressed", String(areaActive));
 
           for (const [field, input] of Object.entries(rangeInputs)) {
@@ -1677,10 +1677,10 @@ export const trackEditorPlugin = {
       };
     }
 
-    registerLauncher(context, options, { kind: "action", label: "Track editor", iconText: "T",
-      className: "tilia-track-editor-control", activate() {
-        if (panel.isOpen("track-editor")) return panel.close("track-editor");
-        openPanel({ id: "track-editor", title: "Track Editor", mount(value) {
+    registerLauncher(context, options, { kind: "action", label: "GPX Editor", iconText: "E",
+      className: "tilia-gpx-editor-control", activate() {
+        if (panel.isOpen("gpx-editor")) return panel.close("gpx-editor");
+        openPanel({ id: "gpx-editor", title: "GPX Editor", mount(value) {
           mount = value;
           const preservePointInput = value.scope.guard(event => {
             if (event.button === 0 && (session?.waypointCell || session?.routeCell || session?.inspector.editingCell) &&
@@ -1803,4 +1803,4 @@ export const trackEditorPlugin = {
     container.addEventListener("keydown", onKeyDown, true);
   },
 };
-export default trackEditorPlugin;
+export default gpxEditorPlugin;

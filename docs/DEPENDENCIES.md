@@ -10,7 +10,7 @@ browser samples and fixtures load this checked-in distribution instead.
 | Library | Version | Upstream distribution | Included files | License |
 | --- | --- | --- | --- | --- |
 | Leaflet | 2.0.0-beta.4 | [Official release ZIP](https://github.com/Leaflet/Leaflet/releases/download/v2.0.0-beta.4/leaflet.zip) | `leaflet.js` (ESM), `leaflet.js.map`, `leaflet.css`, `LICENSE` | BSD-2-Clause |
-| leaflet-partially-editable-polyline | 0.4.0 | [Official tagged source archive](https://api.github.com/repos/hiroaki/leaflet-partially-editable-polyline/tarball/v0.4.0) | JS, CSS, `LICENSE` in `plugins/x-track-editor/vendor/` | 0BSD |
+| leaflet-partially-editable-polyline | 0.4.0 | [Official tagged source archive](https://api.github.com/repos/hiroaki/leaflet-partially-editable-polyline/tarball/v0.4.0) | JS, CSS, `LICENSE` in `plugins/x-gpx-editor/vendor/` | 0BSD |
 | exifr | 7.1.3 | [Official npm tarball](https://registry.npmjs.org/exifr/-/exifr-7.1.3.tgz) | `dist/lite.esm.js` stored as `lite.esm.js`, `LICENSE` | MIT |
 
 All included files are byte-for-byte upstream copies. The Leaflet ZIP SHA-256
@@ -25,7 +25,7 @@ inline SVG, so there is no `images/` directory to deploy. The included source ma
 stays beside the unchanged ESM file.
 
 The editor plugin retains its plugin-owned, unversioned vendor paths. Its
-[manifest](../plugins/x-track-editor/vendor/manifest.json) records the v0.4.0 source archive,
+[manifest](../plugins/x-gpx-editor/vendor/manifest.json) records the v0.4.0 source archive,
 tag object, release commit, and SHA-256 values for the archive and the included
 files. The `version` file records the upstream release. The upstream JavaScript
 includes zero-based `startEditing()` indices and synchronous editing teardown.

@@ -6,11 +6,11 @@ import { createScopeController } from "../src/ownership/index.js";
 import { createSemanticFoundation } from "../src/semantic-foundation.js";
 import { createApplicationSemanticApi, createSemanticCapabilityFactories } from "../src/semantic-capabilities.js";
 import { createPluginRuntime } from "../src/plugins/runtime/index.js";
-import { toGpxSource } from "../plugins/x-track-editor/draft.js";
-import { createEditorSession } from "../plugins/x-track-editor/session.js";
-import { getRouteAdditionError, getRoutePointAdditionError, prepareRouteOperation } from "../plugins/x-track-editor/route-operations.js";
-import { createTrackInsertOperation } from "../plugins/x-track-editor/track-operations.js";
-import { createWaypointInsertOperation } from "../plugins/x-track-editor/waypoint-operations.js";
+import { toGpxSource } from "../plugins/x-gpx-editor/draft.js";
+import { createEditorSession } from "../plugins/x-gpx-editor/session.js";
+import { getRouteAdditionError, getRoutePointAdditionError, prepareRouteOperation } from "../plugins/x-gpx-editor/route-operations.js";
+import { createTrackInsertOperation } from "../plugins/x-gpx-editor/track-operations.js";
+import { createWaypointInsertOperation } from "../plugins/x-gpx-editor/waypoint-operations.js";
 
 const position = { lat: 35, lon: 139 };
 const timestamp = Date.parse("2025-01-01T00:00:00.737Z");

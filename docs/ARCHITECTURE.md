@@ -65,7 +65,7 @@ A feature can consist of several plugins with different responsibilities:
 | UI contributor | Supply format-specific layer rows and popup content | `tilia-gpx-ui`, `tilia-photo-ui` |
 | Host or presenter | Arrange contributions or display current selection | `tilia-layers`, `tilia-map-selection-presenter` |
 | Application settings panel | Display and change settings through available domain APIs | `tilia-settings` |
-| Tool or overlay | Use domain data while owning independent operation/presentation resources | Track Editor, route search, Distance Markers |
+| Tool or overlay | Use domain data while owning independent operation/presentation resources | GPX Editor, route search, Distance Markers |
 
 This separation allows data to exist without a map renderer, a file handler to work without viewer controls, or an editor to keep its own session while the original view changes. Installing one role does not automatically install all the others; the [plugin guide](PLUGINS.md#choosing-plugins) gives concrete combinations.
 
@@ -211,9 +211,9 @@ Map resources use ordered bands for base maps, geometry, markers, overlays, sele
 
 Within each band, Tilia-managed private panes and shared band panes stack in the order in which they were first created, with later panes above earlier ones. This keeps their relative order stable across additional leases and reconnection without changing band z-index values or exposing a public numeric `order` option. Replacing a managed pane gives its replacement a new creation position. Tilia does not move or take ownership of standard Leaflet panes or externally owned panes, and does not guarantee stacking order relative to those panes at the same z-index. See [Map, UI, and styles](PLUGIN-OPERATIONS.md#map-ui-and-styles) for the lease and reconnection contract.
 
-The track editor places its draft and its vertex/midpoint handles in separate private panes in the `modal` band, using the vendored library's public `pane` and `handlePane` options, respectively. Drag helper lines retain the library's default placement; this does not establish a general exception for plugin resources. Draft clicks use native Leaflet layer hit-testing. Single-point segments use editor-owned CircleMarkers in the draft pane, above draft lines; during local editing their vendor vertex handles replace these circles.
+The GPX Editor places its draft and its vertex/midpoint handles in separate private panes in the `modal` band, using the vendored library's public `pane` and `handlePane` options, respectively. Drag helper lines retain the library's default placement; this does not establish a general exception for plugin resources. Draft clicks use native Leaflet layer hit-testing. Single-point segments use editor-owned CircleMarkers in the draft pane, above draft lines; during local editing their vendor vertex handles replace these circles.
 
-The vendored `PartiallyEditablePolyline` JavaScript and CSS files in `plugins/x-track-editor/vendor/` must not be modified directly within Tilia. Implement Tilia-specific behavior in the editor integration through the library's public API.
+The vendored `PartiallyEditablePolyline` JavaScript and CSS files in `plugins/x-gpx-editor/vendor/` must not be modified directly within Tilia. Implement Tilia-specific behavior in the editor integration through the library's public API.
 
 ### Panel ownership and layout
 
@@ -231,13 +231,13 @@ Chromium verification at `fec0bb3` confirmed that a minimal application renders 
 | --- | --- | --- |
 | JPEG input | Photo entry with metadata and saved location | EXIF parsing/input invocation |
 | Photo rendering | Domain data and saved inference survive GPX changes | Marker and popup/highlight resources |
-| Track Editor | Source entry; Save Copy creates a new entry | Independent draft, editing markers, selection, suppression |
+| GPX Editor | Source entry; Save Copy creates a new entry | Independent draft, editing markers, selection, suppression |
 | Route search | Successfully created GPX entries | Form, request, Start/Via/Goal markers |
 | Distance Markers | GPX data remains with its domain | Distance labels tied to the entry and overlay plugin |
 
 Photo inference occurs in the semantic domain, using an available GPX timeline when applicable. Later GPX changes do not silently recompute a saved Photo location; Photo commands can request recomputation.
 
-Track Editor captures the supported GPX document and keeps a session-wide operation history. Its draft remains independent after initialization. Source changes/deletion or renderer removal do not stop editing or prevent Save Copy. Cancel discards the draft and releases suppression; it does not restore or recreate the source. Saving commits values into a new entry, whose renderer creates new resources. Temporary editor layers are not transferred into persistent entry rendering.
+GPX Editor captures the supported GPX document and keeps a session-wide operation history. Its draft remains independent after initialization. Source changes/deletion or renderer removal do not stop editing or prevent Save Copy. Cancel discards the draft and releases suppression; it does not restore or recreate the source. Saving commits values into a new entry, whose renderer creates new resources. Temporary editor layers are not transferred into persistent entry rendering.
 
 ## Ownership, cancellation, and failure
 

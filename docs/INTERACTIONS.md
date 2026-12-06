@@ -206,7 +206,7 @@ Renderer build receives `input.interactions.createSurface({ id, target, group? }
 
 Physical input, arbitration, semantic selection, local state, and presentation are separate. Selection holds `{ entryId, domain, ref }`, requires a candidate issued to that consumer, and is validated by domain adapters. `context.selection` exposes `getCurrent`, `request`, `clear`, `subscribe`, and `subscribeRequests`; initial state must be read separately. Request notifications can represent repeated requests for the same selection; they are not physical click/modifier notifications. Scope/provider/application invalidation follows the [selection API](API.md#semantic-selection), including defined semantic errors.
 
-A plugin can remember coordinates in a variable or status panel without artificial entries, domain providers, or selection candidates. Map Selection Presenter observes semantic selection and owns highlights/popups; it does not own standard background clearing. Existing Track Editor and Route Search also use local session state and separate native listeners; those uses do not establish universal Host gesture guarantees.
+A plugin can remember coordinates in a variable or status panel without artificial entries, domain providers, or selection candidates. Map Selection Presenter observes semantic selection and owns highlights/popups; it does not own standard background clearing. Existing GPX Editor and Route Search also use local session state and separate native listeners; those uses do not establish universal Host gesture guarantees.
 
 ## Limits and unspecified behavior
 

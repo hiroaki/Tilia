@@ -222,7 +222,7 @@ In your browser, access the sample you placed in the `public` directory via HTTP
 
 - http://localhost:3000/samples/editor/localhost.html
 
-Click the "R" button to open Route Search in the shared right-side panel. Opening Layers or Track Editor replaces the search form. Reopen Route Search to return to your inputs and recent imports.
+Click the "R" button to open Route Search in the shared right-side panel. Opening Layers or GPX Editor replaces the search form. Reopen Route Search to return to your inputs and recent imports.
 
 Enter the start and end points for the route search, and click the "Search Routes" button to execute the search. While Route Search is open, right-click the map to specify points. Drag the markers to adjust them.
 

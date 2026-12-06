@@ -337,11 +337,11 @@ Do not remove the borrowed Map yourself. Map-attached effects end with it, while
 Entry visibility, temporary display suppression, semantic data, and editing sessions have different lifetimes. Match your Scope to the effect rather than treating every effect as part of the renderer.
 
 - **Entry-bound overlays:** The distance markers plugin uses `context.entries.bindPresentationLifetime(entryId, {scope})`. It withdraws synchronously when the entry is logically deleted, and joins cleanup before the final removal notification.
-- **Independent editor sessions:** Track Editor creates a detached draft of the supported GPX document. Source changes/deletion or renderer removal do not end editing or prevent Save Copy. Cancel discards the draft and releases temporary suppression; it never restores a source. App/editor disposal does end the session.
+- **Independent editor sessions:** GPX Editor creates a detached draft of the supported GPX document. Source changes/deletion or renderer removal do not end editing or prevent Save Copy. Cancel discards the draft and releases temporary suppression; it never restores a source. App/editor disposal does end the session.
 - **Temporary suppression:** editor suppression is separate from persistent entry/track visibility preferences. Release it without rewriting the user's visibility settings.
 - **Vendor interaction helpers:** the current editor retains its narrowly approved placement exception. It does not grant other plugins ownership of vendor internals or permission to bypass the ordinary guarded resource model. See the [architecture](ARCHITECTURE.md#ui-overlays-and-session-state).
 
-As an example, the bundled third-party x-track-editor plugin treats its vendored polyline as an owned composite and uses the library's public termination and removal methods. Because partial cleanup failures cannot necessarily be retried safely, the integration treats these operations as non-retryable, continues independent cleanup, and reports residual failures. It does not inspect private vendor internals or modify global Leaflet state to recover.
+As an example, the bundled third-party x-gpx-editor plugin treats its vendored polyline as an owned composite and uses the library's public termination and removal methods. Because partial cleanup failures cannot necessarily be retried safely, the integration treats these operations as non-retryable, continues independent cleanup, and reports residual failures. It does not inspect private vendor internals or modify global Leaflet state to recover.
 
 ## 9. Verify your plugin
 

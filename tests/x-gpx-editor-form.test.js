@@ -4,9 +4,9 @@ import {
   formatPointPropertyForEdit,
   formatTimestampForInspector,
   parsePointProperty,
-} from "../plugins/x-track-editor/form.js";
+} from "../plugins/x-gpx-editor/form.js";
 
-describe("x-track-editor point inspector formatting", () => {
+describe("x-gpx-editor point inspector formatting", () => {
   it("uses compact display precision without changing edit precision", () => {
     const point = { lat: 35.68123456789, lon: 139.76712345678, elevation: 42.14 };
     expect(formatPointProperty(point, "lat")).toBe("35.68123");

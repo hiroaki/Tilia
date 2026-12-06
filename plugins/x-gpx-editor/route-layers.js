@@ -196,7 +196,7 @@ export function createRouteLayers({ map, pane, scope, getRoute, isCurrent, onSel
     const layer = new Polyline(points.map(position), {
       pane, interactive: false, color, opacity, dashArray: "8 6",
       weight: lineWeight + (route.id === activeRouteId ? 2 : 0),
-      className: "tilia-track-editor-draft-route",
+      className: "tilia-gpx-editor-draft-route",
     });
     route.line = { scope: owner, layer };
     withdrawLayerOnAbort(owner, () => layer.remove(), { label: "draft-route-polyline", retry: "safe" }, report);

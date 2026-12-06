@@ -16,7 +16,7 @@ async function circles(page) {
   return page.evaluate(() => {
     const result = [];
     window.editorHarness.map.eachLayer(l => {
-      if (l.options?.className === 'tilia-track-editor-single-point') result.push([l.getLatLng().lat, l.getLatLng().lng]);
+      if (l.options?.className === 'tilia-gpx-editor-single-point') result.push([l.getLatLng().lat, l.getLatLng().lng]);
     });
     return result;
   });
@@ -29,7 +29,7 @@ async function setup(page, canvas, tracks, attributes = {}) {
     await app.domains.gpx.create(document);
     map.setView([35.68,139.76],16,{animate:false});
   }, { ...attributes, tracks });
-  await page.getByRole('button',{name:'Track editor',exact:true}).click();
+  await page.getByRole('button',{name:'GPX Editor',exact:true}).click();
   await page.getByRole('button',{name:'Start Edit',exact:true}).click();
   await page.getByRole("tab", { name: "Tracks" }).click();
 }
@@ -91,11 +91,11 @@ for (const canvas of [false,true]) {
       await page.mouse.move(first.x - 3, first.y - 3); await page.mouse.down();
       await page.mouse.move(first.x + first.width + 3, first.y + first.height + 3, { steps: 4 });
       await page.mouse.up();
-      await expect(page.locator('.tilia-track-editor-selection-shield')).toHaveCount(0);
-      await expect(page.locator('.tilia-track-editor-selection-ring')).toHaveCount(1);
+      await expect(page.locator('.tilia-gpx-editor-selection-shield')).toHaveCount(0);
+      await expect(page.locator('.tilia-gpx-editor-selection-ring')).toHaveCount(1);
       await page.getByRole('button', { name: 'Select area', exact: true }).click();
       await page.keyboard.press('Escape');
-      await expect(page.locator('.tilia-track-editor-selection-shield')).toHaveCount(0);
+      await expect(page.locator('.tilia-gpx-editor-selection-shield')).toHaveCount(0);
       const moved=(await circles(page))[0]; await click(page,...moved);
       await expect(page.locator(vertex)).toHaveCount(1);
       await click(page,35.678,139.765);
@@ -164,7 +164,7 @@ for (const canvas of [false, true]) {
             window.readdLayer = layer;
             layer.on('editingstart', () => window.readdStarts++);
           }
-          if (layer.options?.className === 'tilia-track-editor-single-point') window.readdMarker = layer;
+          if (layer.options?.className === 'tilia-gpx-editor-single-point') window.readdMarker = layer;
         });
       });
       let coordinate = [35.68,139.76];
@@ -190,7 +190,7 @@ for (const canvas of [false, true]) {
         coordinate = (await circles(page))[0];
         expect(coordinate[0]).toBeGreaterThan(35.68);
       }
-      await page.evaluate(() => window.editorHarness.app.unuse('x-track-editor'));
+      await page.evaluate(() => window.editorHarness.app.unuse('x-gpx-editor'));
       expect(await circles(page)).toEqual([]);
       await expect(page.locator(vertex)).toHaveCount(0);
       expect(await page.evaluate(() => ({
@@ -253,7 +253,7 @@ async function draftPresentation(page) {
   return page.evaluate(() => {
     const result = [];
     window.editorHarness.map.eachLayer(layer => {
-      if (!["tilia-track-editor-draft", "tilia-track-editor-single-point"].includes(layer.options?.className)) return;
+      if (!["tilia-gpx-editor-draft", "tilia-gpx-editor-single-point"].includes(layer.options?.className)) return;
       const coordinates = layer.getLatLngs?.() ?? [layer.getLatLng()];
       result.push({ interactive: layer.options.interactive, points: coordinates.map(({ lat, lng }) => [lat, lng]) });
     });
@@ -281,7 +281,7 @@ for (const canvas of [false, true]) {
     const cancel = page.getByRole("button", { name: "Cancel", exact: true });
     const create = page.getByRole("button", { name: "Create new GPX", exact: true });
     const source = page.getByRole("combobox", { name: "GPX" });
-    const handles = page.locator(`${vertex}, ${midpoint}, .tilia-track-editor-selection-ring`);
+    const handles = page.locator(`${vertex}, ${midpoint}, .tilia-gpx-editor-selection-ring`);
     const latInput = page.getByRole("spinbutton", { name: "Lat value" });
 
     try {
@@ -345,9 +345,9 @@ for (const canvas of [false, true]) {
       await expect(waypointPanel).toBeVisible();
       await expect(handles).toHaveCount(0);
 
-      await page.getByRole("button", { name: "Track editor", exact: true }).click();
+      await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
       await expect(page.getByRole("tablist")).toHaveCount(0);
-      await page.getByRole("button", { name: "Track editor", exact: true }).click();
+      await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
       await expect(waypointPanel).toBeVisible();
       await waypoints.focus();
       await waypoints.press("ArrowLeft");
@@ -360,15 +360,15 @@ for (const canvas of [false, true]) {
       await click(page, ...singleton);
       await expect(page.locator(vertex)).toHaveCount(1);
       await page.getByRole("button", { name: "Select area" }).click();
-      await expect(page.locator(".tilia-track-editor-selection-shield")).toHaveCount(1);
+      await expect(page.locator(".tilia-gpx-editor-selection-shield")).toHaveCount(1);
       const areaStart = await point(page, ...singleton);
       await page.mouse.move(areaStart.x - 15, areaStart.y - 15);
       await page.mouse.down();
       await page.mouse.move(areaStart.x + 15, areaStart.y + 15, { steps: 4 });
-      await expect(page.locator(".tilia-track-editor-selection-rectangle")).toBeVisible();
+      await expect(page.locator(".tilia-gpx-editor-selection-rectangle")).toBeVisible();
       await waypoints.press("Enter");
       await page.mouse.up();
-      await expect(page.locator(".tilia-track-editor-selection-shield")).toHaveCount(0);
+      await expect(page.locator(".tilia-gpx-editor-selection-shield")).toHaveCount(0);
       expect(await page.evaluate(() => window.editorHarness.map.dragging.enabled())).toBe(true);
       await expect(handles).toHaveCount(0);
       await tracks.click();
@@ -421,7 +421,7 @@ for (const canvas of [false, true]) {
       await page.mouse.up();
 
       await expect(waypoints).toHaveAttribute("aria-selected", "true");
-      await expect(page.locator(`${vertex}, ${midpoint}, .tilia-track-editor-selection-ring`)).toHaveCount(0);
+      await expect(page.locator(`${vertex}, ${midpoint}, .tilia-gpx-editor-selection-ring`)).toHaveCount(0);
       await expect(undo).toBeDisabled();
       await expect.poll(() => draftPresentation(page)).toEqual(original.map(layer => ({ ...layer, interactive: false })));
       await page.getByRole("tab", { name: "Tracks" }).click();
@@ -449,7 +449,7 @@ for (const action of ["delete", "open another cell"]) {
     const deletePoint = page.getByRole("button", { name: "Delete 1 point", exact: true });
     const undo = page.getByRole("button", { name: "Undo", exact: true });
     const redo = page.getByRole("button", { name: "Redo", exact: true });
-    const ring = page.locator(".tilia-track-editor-selection-ring");
+    const ring = page.locator(".tilia-gpx-editor-selection-ring");
 
     try {
       await click(page, ...start);
@@ -518,7 +518,7 @@ test("invalid inspector input preserves the draft during other track operations"
     await latitude.fill("");
 
     await page.getByRole("button", { name: "Select area", exact: true }).click();
-    await expect(page.locator(".tilia-track-editor-selection-shield")).toHaveCount(0);
+    await expect(page.locator(".tilia-gpx-editor-selection-shield")).toHaveCount(0);
     await undo.click();
     await expect(undo).toBeEnabled();
     await expect(redo).toBeDisabled();
@@ -548,10 +548,10 @@ test("invalid inspector input preserves the draft during other track operations"
     await page.mouse.move(marker.x - 15, marker.y - 15);
     await page.mouse.down();
     await page.mouse.move(marker.x + 15, marker.y + 15, { steps: 4 });
-    await expect(page.locator(".tilia-track-editor-selection-rectangle")).toBeVisible();
+    await expect(page.locator(".tilia-gpx-editor-selection-rectangle")).toBeVisible();
     await page.mouse.up();
-    await expect(page.locator(".tilia-track-editor-selection-rectangle")).toHaveCount(0);
-    await expect(page.locator(".tilia-track-editor-selection-shield")).toHaveCount(1);
+    await expect(page.locator(".tilia-gpx-editor-selection-rectangle")).toHaveCount(0);
+    await expect(page.locator(".tilia-gpx-editor-selection-shield")).toHaveCount(1);
     await expect(latitude).toBeFocused();
     await expect(latitude).toHaveValue("");
     await expect(latitude).toHaveAttribute("aria-invalid", "true");
@@ -623,8 +623,8 @@ for (const canvas of [false, true]) {
     const start = [35.68, 139.758];
     await setup(page, canvas, [{ segments: [{ points: [p(...start), p(35.68, 139.762)] }] }]);
     const map = page.locator("#map");
-    const panel = page.getByRole("dialog", { name: "Track Editor", exact: true });
-    const launcher = page.getByRole("button", { name: "Track editor", exact: true });
+    const panel = page.getByRole("dialog", { name: "GPX Editor", exact: true });
+    const launcher = page.getByRole("button", { name: "GPX Editor", exact: true });
     const latitude = page.getByRole("spinbutton", { name: "Lat value" });
     const undo = page.getByRole("button", { name: "Undo", exact: true });
     const redo = page.getByRole("button", { name: "Redo", exact: true });
@@ -756,8 +756,8 @@ for (const canvas of [false, true]) {
         if (!layer.getLatLngs && !layer.getLatLng) return;
         const options = layer.options;
         if (options.pane?.includes("editor-draft")) {
-          if (options.className === "tilia-track-editor-draft") result.tracks.push(layer.getLatLngs().length);
-          else if (options.className === "tilia-track-editor-single-point") result.singletons++;
+          if (options.className === "tilia-gpx-editor-draft") result.tracks.push(layer.getLatLngs().length);
+          else if (options.className === "tilia-gpx-editor-single-point") result.singletons++;
           else {
             const interactive = options.interactive !== false || (layer.getIcon && options.keyboard !== false);
             if (layer.getElement?.()?.classList.contains("tilia-waypoint-marker")) {
@@ -765,7 +765,7 @@ for (const canvas of [false, true]) {
               if (interactive) result.interactiveWaypoints++;
             } else {
               if (interactive) result.interactiveRoutes++;
-              if (options.className === "tilia-track-editor-draft-route") result.routes.push([layer.getLatLngs().length, options.dashArray]);
+              if (options.className === "tilia-gpx-editor-draft-route") result.routes.push([layer.getLatLngs().length, options.dashArray]);
               else if (options.icon?.options.className === "tilia-route-point-marker") result.routePoints.push(options.icon.options.html);
             }
           }
@@ -777,7 +777,7 @@ for (const canvas of [false, true]) {
     await select(ids.source);
     await expect(page.locator(".leaflet-popup")).toContainText("Source waypoint");
     await expect(page.locator(".tilia-selection-crosshair")).toHaveCount(1);
-    const editor = page.getByRole("button", { name: "Track editor", exact: true });
+    const editor = page.getByRole("button", { name: "GPX Editor", exact: true });
     const save = page.getByRole("button", { name: "Save Copy", exact: true });
     await editor.click();
     await page.getByRole("button", { name: "Start Edit", exact: true }).click();
@@ -892,7 +892,7 @@ test("document suppression withdraws both distance overlays and the elevation ma
   await chart.press("ArrowLeft");
   await expect.poll(counts).toBe(1);
 
-  await page.getByRole("button", { name: "Track editor", exact: true }).click();
+  await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
   await page.getByRole("button", { name: "Start Edit", exact: true }).click();
   await expect(milestone).toHaveCount(0);
   await expect(distance).toHaveCount(0);
@@ -917,7 +917,7 @@ test("large hidden mixed GPX uses one lease and reuses passive layers through ed
     }, { visible: false });
     map.setView([35.68, 139.758], 15, { animate: false });
     const geometry = layer => layer.options.pane?.includes("editor-draft") && (layer.getLatLng || layer.getLatLngs);
-    const track = layer => layer.options.className === "tilia-track-editor-draft";
+    const track = layer => layer.options.className === "tilia-gpx-editor-draft";
     const isPassive = layer => geometry(layer) && !track(layer);
     const draftLayers = () => {
       const layers = [];
@@ -943,7 +943,7 @@ test("large hidden mixed GPX uses one lease and reuses passive layers through ed
     });
   });
   const snapshot = () => page.evaluate(() => window.largeDraft.snapshot());
-  await page.getByRole("button", { name: "Track editor", exact: true }).click();
+  await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
   const start = page.getByRole("button", { name: "Start Edit", exact: true });
   const cancel = page.getByRole("button", { name: "Cancel", exact: true });
   const baseline = await pointerBaseline(page);
@@ -1016,7 +1016,7 @@ for (const canvas of [false, true]) {
           if (["geometry", "markers"].includes(band) && (layer.getLatLng || layer.getLatLngs)) during.push(draftLayers().length);
         };
         map.on("layeradd", onAdd);
-        await app.unuse("x-track-editor");
+        await app.unuse("x-gpx-editor");
         map.off("layeradd", onAdd);
         map.off("layerremove", onRemove);
         return {
@@ -1083,7 +1083,7 @@ for (const canvas of [false, true]) {
       };
     });
     await expect.poll(() => page.evaluate(() => window.withdrawalProbe.arm())).toBe(true);
-    await page.getByRole("button", { name: "Track editor", exact: true }).click();
+    await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
     await page.getByRole("button", { name: "Start Edit", exact: true }).click();
     const read = () => page.evaluate(() => window.withdrawalProbe.read());
     await expect.poll(read).toMatchObject({ held: true, pendingPreserved: true, additions: 1, overlaps: [false], oldMounted: false });
@@ -1100,18 +1100,18 @@ for (const failWithdrawal of [false, true]) {
     await page.waitForFunction(() => !!window.editorHarness);
     await page.evaluate(async () => {
       const { app } = window.editorHarness;
-      await app.unuse("x-track-editor");
+      await app.unuse("x-gpx-editor");
       const leases = window.shutdownProbeLeases = [];
       await app.use({ id: "x-shutdown-probe", setup(context) {
         context.rendering.subscribeSuppression(records => leases.push(records.length));
       } });
-      await app.use("x-track-editor");
+      await app.use("x-gpx-editor");
       await app.domains.gpx.create({
         name: "Shutdown source.gpx", waypoints: [{ name: "Original waypoint", lat: 35.68, lon: 139.76 }],
       });
     });
     await expect(page.locator('img[title="Original waypoint"]')).toHaveCount(1);
-    await page.getByRole("button", { name: "Track editor", exact: true }).click();
+    await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
     const result = await page.getByRole("button", { name: "Start Edit", exact: true }).evaluate(async (button, failWithdrawal) => {
       const { app, map } = window.editorHarness;
       if (failWithdrawal) {
@@ -1162,7 +1162,7 @@ for (const canvas of [false, true]) {
     await page.goto(`/tests/fixtures/editor.html?renderer=${canvas ? "canvas" : "svg"}`);
     await page.waitForFunction(() => !!window.editorHarness);
     await page.evaluate(() => window.editorHarness.map.setView([35.68, 139.76], 16, { animate: false }));
-    await page.getByRole("button", { name: "Track editor", exact: true }).click();
+    await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
     const create = page.getByRole("button", { name: "Create new GPX", exact: true });
     const add = page.getByRole("button", { name: "Add Track", exact: true });
     const remove = page.getByRole("button", { name: "Delete Track", exact: true });
@@ -1267,14 +1267,14 @@ for (const canvas of [false, true]) {
     const add = page.getByRole("button", { name: "Add Track", exact: true });
     const undo = page.getByRole("button", { name: "Undo", exact: true });
     const redo = page.getByRole("button", { name: "Redo", exact: true });
-    const editor = page.getByRole("button", { name: "Track editor", exact: true });
+    const editor = page.getByRole("button", { name: "GPX Editor", exact: true });
     const baseline = await pointerBaseline(page);
     const original = await page.evaluate(() => {
       const { app, map } = window.editorHarness;
       const unchanged = [];
       map.eachLayer(layer => {
         if (!layer.options.pane?.includes("editor-draft") || !(layer.getLatLng || layer.getLatLngs)) return;
-        if (layer.options.className !== "tilia-track-editor-draft" || layer.getLatLngs()[0].lat === 35.686) unchanged.push(layer);
+        if (layer.options.className !== "tilia-gpx-editor-draft" || layer.getLatLngs()[0].lat === 35.686) unchanged.push(layer);
       });
       window.unchangedDraftLayers = unchanged;
       return app.domains.gpx.getDocument(app.entries.list()[0].id).document;
@@ -1329,7 +1329,7 @@ for (const canvas of [false, true]) {
     expect((await documents())[0]).toEqual(original);
     await page.getByRole("button", { name: "Start Edit", exact: true }).click();
     await add.click();
-    await page.evaluate(() => window.editorHarness.app.unuse("x-track-editor"));
+    await page.evaluate(() => window.editorHarness.app.unuse("x-gpx-editor"));
     expect(await draftPresentation(page)).toEqual([]);
     expect(await page.evaluate(() => window.editorHarness.app.rendering.getSuppressionSnapshot())).toEqual([]);
   });
@@ -1339,7 +1339,7 @@ test("places a short diagonal track at the dateline on a narrow map", async ({ p
   await page.setViewportSize({ width: 280, height: 570 });
   await page.goto("/tests/fixtures/editor.html");
   await page.waitForFunction(() => !!window.editorHarness);
-  await page.getByRole("button", { name: "Track editor", exact: true }).click();
+  await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
   const create = page.getByRole("button", { name: "Create new GPX", exact: true });
   const add = page.getByRole("button", { name: "Add Track", exact: true });
   for (const view of [[85.05, 179.999, 10], [-85.05, -179.999, 10], [-85.05, 540.001, 17]]) {
@@ -1350,7 +1350,7 @@ test("places a short diagonal track at the dateline on a narrow map", async ({ p
     const { width, height, points } = await page.evaluate(() => {
       const { map } = window.editorHarness;
       let layer;
-      map.eachLayer(candidate => { if (candidate.options.className === "tilia-track-editor-draft") layer = candidate; });
+      map.eachLayer(candidate => { if (candidate.options.className === "tilia-gpx-editor-draft") layer = candidate; });
       const { x: width, y: height } = map.getSize();
       return {
         width, height, points: layer.getLatLngs().map(({ lat, lng }) => {
@@ -1382,7 +1382,7 @@ for (const canvas of [false, true]) {
     await page.goto(`/tests/fixtures/editor.html?renderer=${canvas ? "canvas" : "svg"}`);
     await page.waitForFunction(() => !!window.editorHarness);
     await page.evaluate(() => window.editorHarness.map.setView([0, 170], 2, { animate: false }));
-    await page.getByRole("button", { name: "Track editor", exact: true }).click();
+    await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
     await page.getByRole("button", { name: "Create new GPX", exact: true }).click();
     await page.getByRole("tab", { name: "Tracks" }).click();
     await page.getByRole("button", { name: "Add Track", exact: true }).click();
@@ -1422,7 +1422,7 @@ for (const canvas of [false, true]) {
     await page.waitForFunction(() => !!window.editorHarness);
     const setView = lon => page.evaluate(lon => window.editorHarness.map.setView([0, lon], 4, { animate: false }), lon);
     await setView(170);
-    await page.getByRole("button", { name: "Track editor", exact: true }).click();
+    await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
     await page.getByRole("button", { name: "Create new GPX", exact: true }).click();
     await page.getByRole("tab", { name: "Tracks" }).click();
     const add = page.getByRole("button", { name: "Add Track", exact: true });
@@ -1432,7 +1432,7 @@ for (const canvas of [false, true]) {
       const { map } = window.editorHarness;
       const visibleTracks = [];
       map.eachLayer(layer => {
-        if (layer.options.className !== "tilia-track-editor-draft") return;
+        if (layer.options.className !== "tilia-gpx-editor-draft") return;
         visibleTracks.push(layer.getLatLngs().every(point => map.getBounds().contains(point)));
       });
       return { center: map.getCenter().lng, visibleTracks };

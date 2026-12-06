@@ -8,9 +8,9 @@ export function createPointSelectionFooter(document, ...buttons) {
   const root = document.createElement("div");
   root.className = "tilia-editor-footer";
   const summary = document.createElement("p");
-  summary.className = "tilia-track-editor-point-meta";
+  summary.className = "tilia-gpx-editor-point-meta";
   const actions = document.createElement("div");
-  actions.className = "tilia-track-editor-actions";
+  actions.className = "tilia-gpx-editor-actions";
   actions.append(...buttons);
   root.append(summary, actions);
   return { root, summary };
@@ -18,11 +18,11 @@ export function createPointSelectionFooter(document, ...buttons) {
 
 export function mountEditorPanel({ container, scope }, { common, trackPanel, waypointPanel, routePanel, selectTab, hasPendingInput, report }) {
   const document = container.ownerDocument;
-  const prefix = `tilia-track-editor-${++nextPanelId}`;
+  const prefix = `tilia-gpx-editor-${++nextPanelId}`;
   const root = document.createElement("div");
-  root.className = "tilia-track-editor-panel";
+  root.className = "tilia-gpx-editor-panel";
   const tabList = document.createElement("div");
-  tabList.className = "tilia-track-editor-tabs";
+  tabList.className = "tilia-gpx-editor-tabs";
   tabList.setAttribute("role", "tablist");
   tabList.setAttribute("aria-label", "GPX editing modes");
 
@@ -31,7 +31,7 @@ export function mountEditorPanel({ container, scope }, { common, trackPanel, way
     ["routes", "Routes"],
     ["tracks", "Tracks"],
   ].map(([id, label]) => {
-    const button = createButton(label, "tilia-track-editor-tab");
+    const button = createButton(label, "tilia-gpx-editor-tab");
     button.id = `${prefix}-${id}-tab`;
     button.setAttribute("role", "tab");
     const content = document.createElement("div");
@@ -89,7 +89,7 @@ export function mountEditorPanel({ container, scope }, { common, trackPanel, way
     update({ activeTab, editing }) {
       selectedId = activeTab;
       updateTabStops(document.activeElement);
-      root.classList.toggle("tilia-track-editor-is-editing", editing);
+      root.classList.toggle("tilia-gpx-editor-is-editing", editing);
       intro.hidden = editing;
       for (const { id, button, content } of tabs) {
         const selected = id === activeTab;

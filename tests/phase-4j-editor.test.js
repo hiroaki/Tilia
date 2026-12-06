@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 vi.mock("leaflet", async () => ({ ...await import("./helpers/leaflet-ui.js"), LatLng: class { constructor(lat,lng) { this.lat=lat; this.lng=lng; } } }));
-vi.mock("../plugins/x-track-editor/vendor/leaflet-partially-editable-polyline.js", async () => {
+vi.mock("../plugins/x-gpx-editor/vendor/leaflet-partially-editable-polyline.js", async () => {
   const { Layer } = await import("./helpers/leaflet-ui.js");
   return { PartiallyEditablePolyline: class extends Layer {
     startEditing() { this.editing=true; this.fire("editingstart",{index:0}); return this; }
@@ -18,16 +18,16 @@ let f, release;
 let expectedDestroyFailure = false;
 afterEach(async()=>{ release?.(); release=null; if (expectedDestroyFailure) { await expect(f.app.destroy()).rejects.toMatchObject({ code: "APP_CLEANUP_FAILED" }); vi.unstubAllGlobals(); expectedDestroyFailure = false; } else await f?.close(); f=null; });
 const source = { name:"initial.gpx", tracks:[{segments:[{points:[{lat:1,lon:2,elevation:0},{lat:3,lon:4}]}]}], routes:[{points:[{lat:5,lon:6}]}], waypoints:[{lat:7,lon:8}] };
-const action = label => byClass(f.map.container,"tilia-track-editor-action").find(button=>(button.attributes["aria-label"] ?? button.textContent)===label).click();
+const action = label => byClass(f.map.container,"tilia-gpx-editor-action").find(button=>(button.attributes["aria-label"] ?? button.textContent)===label).click();
 async function start(options = {}, plugins = []) {
-  f=await uiFixture(["x-track-editor", ...plugins],options);
+  f=await uiFixture(["x-gpx-editor", ...plugins],options);
   f.map.latLngToContainerPoint=value=>({x:value.lng??value[1],y:value.lat??value[0]});
   f.map.dragging={enabled:()=>true,enable(){},disable(){}};
-  const entry=await f.app.domains.gpx.create(source); f.click("Track editor"); await settle(); action("Start Edit"); await settle();
-  byClass(f.map.container, "tilia-track-editor-tab").find(button => button.textContent === "Tracks").click();
+  const entry=await f.app.domains.gpx.create(source); f.click("GPX Editor"); await settle(); action("Start Edit"); await settle();
+  byClass(f.map.container, "tilia-gpx-editor-tab").find(button => button.textContent === "Tracks").click();
   return entry;
 }
-const draftLayer=()=>[...f.map.layers].find(layer=>layer.options.className==="tilia-track-editor-draft");
+const draftLayer=()=>[...f.map.layers].find(layer=>layer.options.className==="tilia-gpx-editor-draft");
 it("keeps detached edits/history and full Save Copy after source mutation/deletion; cancel never recreates the source",async()=>{
   const entry=await start(); const initial=f.app.domains.gpx.getDocument(entry.id).document; const old=draftLayer(); old.startEditing(); old.fire("pointchange",{index:0,latlng:{lat:9,lng:10}}); await settle();
   await f.app.domains.gpx.replaceData(entry.id,{...source,name:"external",metadata:{name:"Replacement"},routes:[],waypoints:[]},{expectedRevision:1}); await f.app.entries.remove(entry.id); await settle();
@@ -50,7 +50,7 @@ it("retains draft after failed create, then uses caller cancellation as the prec
   const gpx = f.app.domains.gpx;
   const original = gpx.getDocument(entry.id).document;
   f.map.getCenter = () => ({ lat: 13, lng: 14 });
-  byClass(f.map.container, "tilia-track-editor-tab").find(button => button.textContent === "Routes").click();
+  byClass(f.map.container, "tilia-gpx-editor-tab").find(button => button.textContent === "Routes").click();
   action("Add Point");
   action("Save Copy");
   await settle();
@@ -102,7 +102,7 @@ it("prevents duplicate saves and retains the full draft and history for retry af
   const entry = await start({ builtins }, ["tilia-gpx-renderer"]);
   const gpx = f.app.domains.gpx;
   const original = gpx.getDocument(entry.id).document;
-  const tab = name => byClass(f.map.container, "tilia-track-editor-tab").find(button => button.textContent === name).click();
+  const tab = name => byClass(f.map.container, "tilia-gpx-editor-tab").find(button => button.textContent === name).click();
   f.map.getCenter = () => ({ lat: 13, lng: 14 });
   tab("Routes");
   action("Add Point");
@@ -146,14 +146,14 @@ it("prevents duplicate saves and retains the full draft and history for retry af
 });
 
 it("aborts start before adding any draft layer when source withdrawal fails", async () => {
-  f = await uiFixture(["tilia-gpx-renderer", "x-track-editor"]);
+  f = await uiFixture(["tilia-gpx-renderer", "x-gpx-editor"]);
   await f.app.domains.gpx.create(source);
   await settle();
   const original = [...f.map.layers].find(layer => Array.isArray(layer.point));
   const remove = vi.spyOn(original, "remove").mockImplementation(() => { throw new Error("source withdrawal failed"); });
   const add = vi.spyOn(Layer.prototype, "addTo");
   try {
-    f.click("Track editor");
+    f.click("GPX Editor");
     action("Start Edit");
     await settle();
     expect(add).not.toHaveBeenCalled();
@@ -168,12 +168,12 @@ it("aborts start before adding any draft layer when source withdrawal fails", as
 });
 
 it("keeps photo interpolation on registered GPX values while the draft is edited", async () => {
-  f = await uiFixture(["x-track-editor", "tilia-photo-domain"]);
+  f = await uiFixture(["x-gpx-editor", "tilia-photo-domain"]);
   const { gpx, photo } = f.app.domains;
   const points = [{ lat: 1, lon: 2, timestamp: 1_000 }, { lat: 3, lon: 4, timestamp: 3_000 }];
   const entry = await gpx.create({ tracks: [{ segments: [{ points }] }] });
-  f.click("Track editor"); action("Start Edit"); await settle();
-  byClass(f.map.container, "tilia-track-editor-tab").find(button => button.textContent === "Tracks").click();
+  f.click("GPX Editor"); action("Start Edit"); await settle();
+  byClass(f.map.container, "tilia-gpx-editor-tab").find(button => button.textContent === "Tracks").click();
   const layer = draftLayer();
   layer.startEditing();
   layer.fire("pointchange", { index: 0, latlng: { lat: 9, lng: 10 } });
@@ -222,14 +222,14 @@ it("preserves postcommit copy when cancellation is triggered by the created call
 });
 it("keeps unresolved vendor child cleanup quarantined and blocks reinstall without retrying unverified records",async()=>{
   await start(); const layer=draftLayer(); const removal=vi.spyOn(layer,"remove"); const terminate=vi.spyOn(layer,"disableEditing").mockImplementation(()=>{throw new Error("vendor helper residue");});
-  let failure;try { await f.app.unuse("x-track-editor"); } catch(error) { failure=error; }
+  let failure;try { await f.app.unuse("x-gpx-editor"); } catch(error) { failure=error; }
   expect(failure).toMatchObject({code:"PLUGIN_TEARDOWN_FAILED"});
   expect(failure.cause.errors.map(error=>error.message)).toContain("vendor helper residue");
   expect(failure.cause.report.failures.some(record=>record.label==="vendor-edit-termination"&&record.retry==="never")).toBe(true);
   expect(removal).toHaveBeenCalledOnce();
-  expect(f.app.listPlugins()).not.toContain("x-track-editor");
-  await expect(f.app.use("x-track-editor")).rejects.toMatchObject({code:"PLUGIN_QUARANTINED"});
-  await expect(f.app.unuse("x-track-editor")).rejects.toMatchObject({code:"PLUGIN_TEARDOWN_FAILED"}); expect(terminate).toHaveBeenCalledOnce();
+  expect(f.app.listPlugins()).not.toContain("x-gpx-editor");
+  await expect(f.app.use("x-gpx-editor")).rejects.toMatchObject({code:"PLUGIN_QUARANTINED"});
+  await expect(f.app.unuse("x-gpx-editor")).rejects.toMatchObject({code:"PLUGIN_TEARDOWN_FAILED"}); expect(terminate).toHaveBeenCalledOnce();
   // No invented recovery: terminal/non-retry-safe residual intentionally remains.
   expectedDestroyFailure = true;
 });
@@ -269,7 +269,7 @@ it("keeps the active edit and undo/redo history across mode changes, and saves i
 });
 
 it("restores the source after one failed withdrawal so Start Edit can be retried", async () => {
-  f = await uiFixture(["tilia-gpx-renderer", "x-track-editor"]);
+  f = await uiFixture(["tilia-gpx-renderer", "x-gpx-editor"]);
   f.map.panes.set("mapPane", f.map.container);
   const entry = await f.app.domains.gpx.create(source);
   await settle();
@@ -277,11 +277,11 @@ it("restores the source after one failed withdrawal so Start Edit can be retried
   const attempts = vi.spyOn(original, "remove").mockImplementationOnce(() => { throw new Error("transient withdrawal failure"); });
   const add = vi.spyOn(Layer.prototype, "addTo");
   try {
-    f.click("Track editor");
+    f.click("GPX Editor");
     action("Start Edit");
     await settle();
     expect(attempts).toHaveBeenCalled();
-    expect(add.mock.instances.some(layer => layer.options.className === "tilia-track-editor-draft")).toBe(false);
+    expect(add.mock.instances.some(layer => layer.options.className === "tilia-gpx-editor-draft")).toBe(false);
     expect(draftLayer()).toBeUndefined();
     await vi.waitFor(() => {
       expect(f.context.rendering.getSuppressionSnapshot()).toEqual([]);
@@ -305,7 +305,7 @@ it("restores the source after one failed withdrawal so Start Edit can be retried
 });
 
 it("starts editing through a pre-existing renderer build failure with no drawing residue", async () => {
-  f = await uiFixture(["x-track-editor"]);
+  f = await uiFixture(["x-gpx-editor"]);
   const build = vi.fn(() => { throw new Error("renderer build failed"); });
   await f.app.use({ id: "x-failing-gpx-renderer", setup(context) {
     context.renderers.register(gpxDomainKey, { build });
@@ -313,7 +313,7 @@ it("starts editing through a pre-existing renderer build failure with no drawing
   const entry = await f.app.domains.gpx.create(source);
   await settle();
   expect(f.app.rendering.getStatus(entry.id)).toMatchObject({ state: "failed", cleanupResidualCount: 0 });
-  f.click("Track editor");
+  f.click("GPX Editor");
   action("Start Edit");
   await vi.waitFor(() => expect(draftLayer()).toBeDefined());
   action("Cancel");
@@ -322,7 +322,7 @@ it("starts editing through a pre-existing renderer build failure with no drawing
 });
 
 it("keeps the draft off the map when withdrawal fails during a held renderer retry", async () => {
-  f = await uiFixture(["x-track-editor"]);
+  f = await uiFixture(["x-gpx-editor"]);
   f.map.panes.set("mapPane", f.map.container);
   let finishBuild, original;
   let buildCount = 0;
@@ -349,13 +349,13 @@ it("keeps the draft off the map when withdrawal fails during a held renderer ret
   const published = [];
   const originalAdd = Layer.prototype.addTo;
   const add = vi.spyOn(Layer.prototype, "addTo").mockImplementation(function(map) {
-    if (this.options.className === "tilia-track-editor-draft") {
+    if (this.options.className === "tilia-gpx-editor-draft") {
       published.push({ originalStillMounted: map.layers.has(original) });
     }
     return originalAdd.call(this, map);
   });
   try {
-    f.click("Track editor");
+    f.click("GPX Editor");
     action("Start Edit");
     await settle();
     expect(originalAtRetry).toBe(true);

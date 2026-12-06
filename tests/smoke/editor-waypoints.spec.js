@@ -26,18 +26,18 @@ async function setup(page, renderer, source = null, { observeLeases = false } = 
   const id = await page.evaluate(async ({ source, observeLeases }) => {
     const { app, map } = window.editorHarness;
     if (observeLeases) {
-      await app.unuse("x-track-editor");
+      await app.unuse("x-gpx-editor");
       const leases = window.waypointShutdownLeases = [];
       await app.use({ id: "x-waypoint-shutdown-probe", setup(context) {
         context.rendering.subscribeSuppression(records => leases.push(records.length));
       } });
-      await app.use("x-track-editor");
+      await app.use("x-gpx-editor");
     }
     const entry = source && await app.domains.gpx.create(source);
     map.setView([35.68, 139.76], 16, { animate: false });
     return entry?.id ?? null;
   }, { source, observeLeases });
-  await button(page, "Track editor").click();
+  await button(page, "GPX Editor").click();
   await button(page, id ? "Start Edit" : "Create new GPX").click();
   await expect(button(page, "Save Copy")).toBeEnabled();
   return id;
@@ -168,7 +168,7 @@ for (const renderer of ["svg", "canvas"]) {
       const { map } = window.editorHarness;
       window.initialRoute = [];
       map.eachLayer(layer => {
-        if (layer.options.className === "tilia-track-editor-draft-route" ||
+        if (layer.options.className === "tilia-gpx-editor-draft-route" ||
             layer.options.icon?.options.className === "tilia-route-point-marker") window.initialRoute.push(layer);
         if (layer.getEditablePointRange) window.initialTrack = layer;
       });
@@ -179,7 +179,7 @@ for (const renderer of ["svg", "canvas"]) {
     await tab(page, "Waypoints").click();
     await page.evaluate(() => {
       window.editorHarness.map.eachLayer(layer => {
-        if (layer.options.className === "tilia-track-editor-draft") window.initialTrack = layer;
+        if (layer.options.className === "tilia-gpx-editor-draft") window.initialTrack = layer;
       });
     });
     const first = rows(page).nth(0), second = rows(page).nth(1);
@@ -222,7 +222,7 @@ for (const renderer of ["svg", "canvas"]) {
     const firstTrackLat = () => page.evaluate(() => {
       let lat;
       window.editorHarness.map.eachLayer(layer => {
-        if (layer.options.className === "tilia-track-editor-draft") lat = layer.getLatLngs()[0].lat;
+        if (layer.options.className === "tilia-gpx-editor-draft") lat = layer.getLatLngs()[0].lat;
       });
       return lat;
     });
@@ -341,7 +341,7 @@ test("validates pending input across controls, preserves it across panel closure
   const before = await positions(page);
   await moveMarker(page, bridge);
   expect(await positions(page)).toEqual(before);
-  const editor = button(page, "Track editor");
+  const editor = button(page, "GPX Editor");
   await editor.click();
   await expect(tab(page, "Waypoints")).toHaveCount(0);
   await editor.click();
@@ -482,7 +482,7 @@ for (const termination of ["unuse", "destroy"]) {
       });
       if (termination === "destroy") await app.destroy();
       else {
-        await app.unuse("x-track-editor");
+        await app.unuse("x-gpx-editor");
         if (app.rendering.getSuppressionSnapshot().length !== 0) throw new Error("Document lease leaked");
       }
       staleMarker.fire("dragend").fire("click");
@@ -617,7 +617,7 @@ for (const renderer of ["svg", "canvas"]) {
       const result = await button(page, "Add Waypoint").evaluate(async (button, failWithdrawal) => {
         const { app, map } = window.editorHarness;
         const isDraft = layer => layer.options.pane?.includes("editor-draft") && layer.getIcon && layer.options.alt === "";
-        const editorPanel = document.querySelector(".tilia-track-editor-panel");
+        const editorPanel = document.querySelector(".tilia-gpx-editor-panel");
         const mutations = new MutationObserver(() => {});
         mutations.observe(editorPanel, { childList: true, subtree: true });
         let marker, outcome, panelWrites;
@@ -666,7 +666,7 @@ for (const renderer of ["svg", "canvas"]) {
     await tab(page, "Waypoints").click();
     await rows(page).first().getByRole("button", { name: /Edit Name:/ }).click();
     const name = page.getByRole("textbox", { name: "Name value" });
-    const editor = button(page, "Track editor");
+    const editor = button(page, "GPX Editor");
     await name.fill("Pending name");
     for (const closer of [editor, button(page, "Close")]) {
       await closer.click();

@@ -53,7 +53,7 @@ for (const source of ["file", "drop", "url", "query"]) {
 test("app.load applies the provider limits while canonical writes, Save Copy, and export remain available", async ({ page }) => {
   await page.goto(fixture);
   const results = await page.evaluate(async ({ domain, valid, oversized }) => {
-    const app = window.lifecycle.create({ plugins: [domain, "tilia-gpx-input", "tilia-gpx-renderer", "x-track-editor"] });
+    const app = window.lifecycle.create({ plugins: [domain, "tilia-gpx-input", "tilia-gpx-renderer", "x-gpx-editor"] });
     await app.ready;
     const attempt = async xml => {
       try {
@@ -90,7 +90,7 @@ test("app.load applies the provider limits while canonical writes, Save Copy, an
   expect(results.imported).toBe("valid.gpx");
   expect(results.names).toEqual(["replacement.gpx", "valid.gpx"]);
 
-  await page.getByRole("button", { name: "Track editor", exact: true }).click();
+  await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
   await page.getByRole("combobox", { name: "GPX", exact: true }).selectOption({ label: "replacement.gpx" });
   await page.getByRole("button", { name: "Start Edit", exact: true }).click();
   await page.getByRole("button", { name: "Save Copy", exact: true }).click();

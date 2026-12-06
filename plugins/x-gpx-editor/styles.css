@@ -1,4 +1,4 @@
-.tilia-track-editor-selection-ring {
+.tilia-gpx-editor-selection-ring {
   box-sizing: border-box;
   border: 3px solid #2563eb;
   border-radius: 50%;
@@ -7,13 +7,13 @@
   pointer-events: none !important;
 }
 
-.tilia-track-editor-selection-ring-focused {
+.tilia-gpx-editor-selection-ring-focused {
   border-width: 4px;
   border-color: #f59e0b;
   box-shadow: 0 0 0 2px #fff;
 }
 
-.tilia-track-editor-selection-shield {
+.tilia-gpx-editor-selection-shield {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -22,7 +22,7 @@
   touch-action: none;
 }
 
-.tilia-track-editor-selection-rectangle {
+.tilia-gpx-editor-selection-rectangle {
   position: absolute;
   box-sizing: border-box;
   border: 2px solid #2563eb;
@@ -46,7 +46,7 @@
   outline-offset: 2px;
 }
 
-.tilia-track-editor-panel,
+.tilia-gpx-editor-panel,
 .tilia-waypoint-dialog {
   --editor-text: #1d2329;
   --editor-muted: #535e69;
@@ -68,16 +68,16 @@
   color: var(--editor-text);
 }
 
-.tilia-side-panel-body:has(> .tilia-panel-content > .tilia-track-editor-panel) {
+.tilia-side-panel-body:has(> .tilia-panel-content > .tilia-gpx-editor-panel) {
   container: editor-body / size;
   padding: 0.65rem;
 }
 
-.tilia-side-panel-body > .tilia-panel-content:has(> .tilia-track-editor-panel) {
+.tilia-side-panel-body > .tilia-panel-content:has(> .tilia-gpx-editor-panel) {
   height: 100%;
 }
 
-.tilia-track-editor-panel {
+.tilia-gpx-editor-panel {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
@@ -85,16 +85,16 @@
   font: 0.8125rem/1.35 system-ui, sans-serif;
 }
 
-.tilia-track-editor-panel [hidden] {
+.tilia-gpx-editor-panel [hidden] {
   display: none;
 }
 
-.tilia-track-editor-panel > [role="tabpanel"]:not([hidden]) {
+.tilia-gpx-editor-panel > [role="tabpanel"]:not([hidden]) {
   flex: 1;
   min-height: 0;
 }
 
-.tilia-track-editor-panel:not(.tilia-track-editor-is-editing) > [role="tabpanel"]:not([hidden]) {
+.tilia-gpx-editor-panel:not(.tilia-gpx-editor-is-editing) > [role="tabpanel"]:not([hidden]) {
   display: flex;
 }
 
@@ -119,7 +119,7 @@
   color: var(--editor-muted);
 }
 
-.tilia-track-editor-common {
+.tilia-gpx-editor-common {
   display: grid;
   flex: none;
   padding: 0.55rem;
@@ -133,13 +133,13 @@
 }
 
 /* Both groups contribute to the size, including when controls wrap. */
-.tilia-track-editor-panel .tilia-editor-session-group[hidden] {
+.tilia-gpx-editor-panel .tilia-editor-session-group[hidden] {
   display: flex;
   visibility: hidden;
 }
 
 .tilia-editor-session-heading,
-.tilia-track-editor-actions {
+.tilia-gpx-editor-actions {
   display: flex;
   align-items: center;
   gap: var(--editor-gap);
@@ -188,15 +188,15 @@
   margin-inline-start: auto;
 }
 
-.tilia-track-editor-actions {
+.tilia-gpx-editor-actions {
   flex-wrap: wrap;
 }
 
-.tilia-track-editor-actions-primary > .tilia-editor-primary {
+.tilia-gpx-editor-actions-primary > .tilia-editor-primary {
   flex: 1 1 auto;
 }
 
-:is(.tilia-track-editor-panel, .tilia-waypoint-dialog) :is(.tilia-track-editor-action, .tilia-track-editor-select),
+:is(.tilia-gpx-editor-panel, .tilia-waypoint-dialog) :is(.tilia-gpx-editor-action, .tilia-gpx-editor-select),
 .tilia-waypoint-dialog :is(input, textarea) {
   box-sizing: border-box;
   min-height: var(--editor-target);
@@ -208,30 +208,30 @@
   font: inherit;
 }
 
-.tilia-track-editor-panel .tilia-track-editor-select {
+.tilia-gpx-editor-panel .tilia-gpx-editor-select {
   width: 100%;
   text-overflow: ellipsis;
 }
 
-:is(.tilia-track-editor-panel, .tilia-waypoint-dialog) .tilia-editor-primary,
-.tilia-track-editor-panel .tilia-track-editor-select-area-active {
+:is(.tilia-gpx-editor-panel, .tilia-waypoint-dialog) .tilia-editor-primary,
+.tilia-gpx-editor-panel .tilia-gpx-editor-select-area-active {
   border-color: var(--editor-blue);
   background: var(--editor-blue);
   color: white;
 }
 
-.tilia-track-editor-panel .tilia-editor-secondary {
+.tilia-gpx-editor-panel .tilia-editor-secondary {
   border-color: transparent;
   background: transparent;
   color: var(--editor-blue-hover);
 }
 
-.tilia-track-editor-panel .tilia-editor-danger {
+.tilia-gpx-editor-panel .tilia-editor-danger {
   border-color: #e4aaa6;
   color: var(--editor-danger);
 }
 
-.tilia-track-editor-panel .tilia-editor-icon {
+.tilia-gpx-editor-panel .tilia-editor-icon {
   width: var(--editor-target);
   min-width: 24px;
   padding-inline: 0;
@@ -264,7 +264,7 @@
 .tilia-editor-move-up::before { transform: translateY(0.12em) rotate(-45deg); }
 .tilia-editor-move-down::before { transform: translateY(-0.12em) rotate(135deg); }
 
-.tilia-track-editor-panel .tilia-editor-add {
+.tilia-gpx-editor-panel .tilia-editor-add {
   border-color: #8596aa;
   border-style: dashed;
   color: var(--editor-blue-hover);
@@ -274,7 +274,7 @@
   content: "+ " / "";
 }
 
-.tilia-track-editor-panel :is(.tilia-track-editor-action, .tilia-track-editor-select):disabled {
+.tilia-gpx-editor-panel :is(.tilia-gpx-editor-action, .tilia-gpx-editor-select):disabled {
   border-color: var(--editor-line);
   background: #edf0f2;
   color: #616c77;
@@ -282,7 +282,7 @@
   cursor: default;
 }
 
-.tilia-track-editor-tabs {
+.tilia-gpx-editor-tabs {
   display: flex;
   gap: 0.15rem;
   padding: 0.15rem;
@@ -290,7 +290,7 @@
   background: #e6eaee;
 }
 
-.tilia-track-editor-panel .tilia-track-editor-tab {
+.tilia-gpx-editor-panel .tilia-gpx-editor-tab {
   flex: 1 1 0;
   min-width: 0;
   min-height: var(--editor-target);
@@ -302,7 +302,7 @@
   font: inherit;
 }
 
-.tilia-track-editor-panel .tilia-track-editor-tab[aria-selected="true"] {
+.tilia-gpx-editor-panel .tilia-gpx-editor-tab[aria-selected="true"] {
   border-color: var(--editor-line);
   background: var(--editor-surface);
   color: var(--editor-text);
@@ -310,14 +310,14 @@
   font-weight: 650;
 }
 
-.tilia-track-editor-intro,
-.tilia-track-editor-point-meta {
+.tilia-gpx-editor-intro,
+.tilia-gpx-editor-point-meta {
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--editor-muted);
 }
 
-.tilia-track-editor-point-meta {
+.tilia-gpx-editor-point-meta {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -433,32 +433,32 @@
   width: 5.5rem;
 }
 
-.tilia-track-editor-inspector-rows table {
+.tilia-gpx-editor-inspector-rows table {
   min-width: 20rem;
 }
 
-.tilia-track-editor-inspector-rows thead th:nth-child(3) {
+.tilia-gpx-editor-inspector-rows thead th:nth-child(3) {
   width: 2.6rem;
 }
 
-.tilia-track-editor-inspector-rows thead th:last-child {
+.tilia-gpx-editor-inspector-rows thead th:last-child {
   width: 9.4rem;
 }
 
-.tilia-editor-table-scroll :is(.tilia-waypoint-row-selected, .tilia-route-point-row-selected, .tilia-track-editor-inspector-row) {
+.tilia-editor-table-scroll :is(.tilia-waypoint-row-selected, .tilia-route-point-row-selected, .tilia-gpx-editor-inspector-row) {
   background: var(--editor-selected);
 }
 
-.tilia-editor-table-scroll .tilia-track-editor-inspector-row-focused > :first-child {
+.tilia-editor-table-scroll .tilia-gpx-editor-inspector-row-focused > :first-child {
   box-shadow: inset 3px 0 var(--editor-blue);
 }
 
-.tilia-editor-table-scroll .tilia-track-editor-cell[aria-pressed="true"] {
+.tilia-editor-table-scroll .tilia-gpx-editor-cell[aria-pressed="true"] {
   color: var(--editor-blue-hover);
   font-weight: 700;
 }
 
-.tilia-editor-table-scroll :is(.tilia-track-editor-cell, .tilia-track-editor-cell-input) {
+.tilia-editor-table-scroll :is(.tilia-gpx-editor-cell, .tilia-gpx-editor-cell-input) {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -481,26 +481,26 @@
   text-align: left;
 }
 
-.tilia-editor-table-scroll .tilia-track-editor-cell {
+.tilia-editor-table-scroll .tilia-gpx-editor-cell {
   cursor: text;
 }
 
-.tilia-editor-table-scroll .tilia-track-editor-cell[aria-pressed] {
+.tilia-editor-table-scroll .tilia-gpx-editor-cell[aria-pressed] {
   text-align: center;
   cursor: pointer;
 }
 
-.tilia-editor-table-scroll .tilia-track-editor-cell-input {
+.tilia-editor-table-scroll .tilia-gpx-editor-cell-input {
   border-color: var(--editor-blue);
   background: var(--editor-surface);
 }
 
-.tilia-editor-table-scroll .tilia-track-editor-cell-input:focus-visible {
+.tilia-editor-table-scroll .tilia-gpx-editor-cell-input:focus-visible {
   outline: 1px solid currentColor;
   outline-offset: -3px;
 }
 
-.tilia-editor-table-scroll .tilia-track-editor-cell-input-invalid,
+.tilia-editor-table-scroll .tilia-gpx-editor-cell-input-invalid,
 .tilia-editor-point-range input[aria-invalid="true"],
 .tilia-waypoint-dialog input[aria-invalid="true"] {
   border-color: var(--editor-danger);
@@ -515,11 +515,11 @@
   appearance: none;
 }
 
-.tilia-track-editor-inspector-rows tbody td:not(.tilia-editor-table-empty) {
+.tilia-gpx-editor-inspector-rows tbody td:not(.tilia-editor-table-empty) {
   padding-inline: 0;
 }
 
-.tilia-track-editor-inspector-rows :is(.tilia-track-editor-cell, input[type="number"]) {
+.tilia-gpx-editor-inspector-rows :is(.tilia-gpx-editor-cell, input[type="number"]) {
   padding-inline: 0.05rem;
   font-size: 0.72rem;
 }
@@ -540,45 +540,45 @@
   cursor: pointer;
 }
 
-:is(.tilia-track-editor-panel, .tilia-waypoint-dialog) :is(button, select, [role="tabpanel"]):focus-visible,
+:is(.tilia-gpx-editor-panel, .tilia-waypoint-dialog) :is(button, select, [role="tabpanel"]):focus-visible,
 .tilia-editor-point-range input:focus-visible {
   outline: 2px solid var(--editor-blue);
   outline-offset: 1px;
 }
 
-.tilia-editor-table-scroll .tilia-track-editor-cell:focus-visible {
+.tilia-editor-table-scroll .tilia-gpx-editor-cell:focus-visible {
   outline-offset: -3px;
 }
 
 @media (hover: hover) {
-  :is(.tilia-track-editor-panel, .tilia-waypoint-dialog) .tilia-track-editor-action:not(:disabled):hover,
-  .tilia-track-editor-panel .tilia-track-editor-tab:not([aria-selected="true"]):hover {
+  :is(.tilia-gpx-editor-panel, .tilia-waypoint-dialog) .tilia-gpx-editor-action:not(:disabled):hover,
+  .tilia-gpx-editor-panel .tilia-gpx-editor-tab:not([aria-selected="true"]):hover {
     background: var(--editor-hover);
   }
 
-  :is(.tilia-track-editor-panel, .tilia-waypoint-dialog) :is(.tilia-editor-primary, .tilia-track-editor-select-area-active):not(:disabled):hover {
+  :is(.tilia-gpx-editor-panel, .tilia-waypoint-dialog) :is(.tilia-editor-primary, .tilia-gpx-editor-select-area-active):not(:disabled):hover {
     background: var(--editor-blue-hover);
   }
 
-  .tilia-track-editor-panel .tilia-editor-danger:not(:disabled):hover {
+  .tilia-gpx-editor-panel .tilia-editor-danger:not(:disabled):hover {
     background: var(--editor-invalid);
   }
 
-  .tilia-editor-table-scroll tbody tr:not([class$="-selected"]):not(.tilia-track-editor-inspector-row):hover {
+  .tilia-editor-table-scroll tbody tr:not([class$="-selected"]):not(.tilia-gpx-editor-inspector-row):hover {
     background: var(--editor-hover);
   }
 
-  .tilia-editor-table-scroll .tilia-track-editor-cell[aria-pressed]:not(:disabled):hover {
+  .tilia-editor-table-scroll .tilia-gpx-editor-cell[aria-pressed]:not(:disabled):hover {
     background: transparent;
   }
 
-  .tilia-editor-table-scroll .tilia-track-editor-cell:not(:disabled, [aria-pressed]):hover {
+  .tilia-editor-table-scroll .tilia-gpx-editor-cell:not(:disabled, [aria-pressed]):hover {
     border-color: var(--editor-border);
   }
 }
 
 @media (any-pointer: coarse) {
-  .tilia-track-editor-panel,
+  .tilia-gpx-editor-panel,
   .tilia-waypoint-dialog {
     --editor-target: 2.375rem;
     --editor-row: 2.375rem;
@@ -586,8 +586,8 @@
 }
 
 @container editor-body (height < 29rem) {
-  .tilia-side-panel-body > .tilia-panel-content:has(> .tilia-track-editor-panel),
-  .tilia-track-editor-panel,
+  .tilia-side-panel-body > .tilia-panel-content:has(> .tilia-gpx-editor-panel),
+  .tilia-gpx-editor-panel,
   .tilia-editor-mode {
     height: auto;
   }
@@ -636,7 +636,7 @@
   resize: vertical;
 }
 
-.tilia-waypoint-dialog .tilia-track-editor-actions {
+.tilia-waypoint-dialog .tilia-gpx-editor-actions {
   justify-content: flex-end;
   margin-top: 0.75rem;
 }

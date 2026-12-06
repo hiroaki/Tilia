@@ -35,10 +35,10 @@ async function start(page, renderer, input = source, limits) {
     await app.domains.gpx.create(input);
     await app.use({ id: "x-close-editor-probe", async setup(context) {
       const { panelServiceKey } = await import("/src/plugins/contracts/panel.js");
-      window.closeEditorPanel = () => context.services.require(panelServiceKey).close("track-editor");
+      window.closeEditorPanel = () => context.services.require(panelServiceKey).close("gpx-editor");
     } });
   }, input);
-  await button(page, "Track editor").click();
+  await button(page, "GPX Editor").click();
   await button(page, "Start Edit").click();
   await expect(button(page, "Save Copy")).toBeEnabled();
   await tab(page, "Routes").click();
@@ -55,7 +55,7 @@ function routeDrawing(page) {
       if (element?.dataset.routePointId) {
         result.markers.push({ id: element.dataset.routePointId, num: Number(element.textContent),
           aria: element.getAttribute("aria-label"), position: location(layer.getLatLng()), drag: layer.dragging?.enabled() });
-      } else if (layer.options.className === "tilia-track-editor-draft-route") {
+      } else if (layer.options.className === "tilia-gpx-editor-draft-route") {
         const renderer = map.getRenderer(layer);
         result.lines.push({ kind: renderer instanceof Canvas ? "canvas" : renderer instanceof SVG ? "svg" : "other",
           positions: layer.getLatLngs().map(location) });
@@ -93,7 +93,7 @@ async function watchZoomEnd(page) {
 test("route names stay intact and same-named routes can be edited and deleted by ID", async ({ page }) => {
   await page.goto("/tests/fixtures/editor.html?renderer=svg");
   await page.waitForFunction(() => window.editorHarness);
-  await button(page, "Track editor").click();
+  await button(page, "GPX Editor").click();
   await button(page, "Create new GPX").click();
   await tab(page, "Routes").click();
   await button(page, "Add Route").click();
@@ -216,13 +216,13 @@ for (const renderer of ["svg", "canvas"]) {
     await expect(lon).toHaveAttribute("aria-invalid", "true");
     expect(await page.evaluate(() => window.editorHarness.app.entries.list().length)).toBe(1);
     await button(page, "Close").click();
-    await button(page, "Track editor").click();
+    await button(page, "GPX Editor").click();
     await expect(lon).toBeFocused();
     await expect(lon).toHaveValue("180");
     await lon.fill("139.758");
     await button(page, "Close").click();
     expect((await routeDrawing(page)).markers.find(marker => marker.id === a).position).toEqual([35.681, 139.757]);
-    await button(page, "Track editor").click();
+    await button(page, "GPX Editor").click();
     await expect(lon).toBeFocused();
     await expect(lon).toHaveValue("139.758");
     await lon.press("Shift+Tab");
@@ -262,7 +262,7 @@ for (const renderer of ["svg", "canvas"]) {
     await modal.getByLabel("Name", { exact: true }).fill("Discarded by close");
     await page.evaluate(() => window.closeEditorPanel());
     await expect(modal).toHaveCount(0);
-    await button(page, "Track editor").click();
+    await button(page, "GPX Editor").click();
     await expect(rowControl(row, /Edit Name: Changed/)).toBeVisible();
     await button(page, "Edit Point").click();
     await modal.getByLabel("Name", { exact: true }).fill("Discarded by Cancel");
@@ -379,7 +379,7 @@ for (const renderer of ["svg", "canvas"]) {
       expect(restored.markers.map(marker => marker.position)).toEqual(initial.markers.map(marker => marker.position));
       if (interrupt === "route") await picker(page).selectOption({ index: 0 });
       if (interrupt === "tab") await tab(page, "Routes").click();
-      if (interrupt === "panel") await button(page, "Track editor").click();
+      if (interrupt === "panel") await button(page, "GPX Editor").click();
       await expect(button(page, "Undo")).toBeDisabled();
       await markerFor(page, a).click();
     }
@@ -396,7 +396,7 @@ for (const renderer of ["svg", "canvas"]) {
     expect((await routeDrawing(page)).lines).toEqual(final.lines);
     await button(page, "Undo").click();
     await begin();
-    await page.evaluate(() => window.editorHarness.app.unuse("x-track-editor"));
+    await page.evaluate(() => window.editorHarness.app.unuse("x-gpx-editor"));
     await page.mouse.up();
     expect(await routeDrawing(page)).toEqual({ lines: [], markers: [] });
     expect(await page.evaluate(() => window.editorHarness.app.rendering.getSuppressionSnapshot())).toEqual([]);
@@ -454,7 +454,7 @@ test.describe("Route touch gestures", () => {
       test(`pre-drag Route cancellation preserves draft, icon and Redo (${renderer}, pinch=${pinch})`, async ({ page }) => {
         const errors = [];
         page.on("pageerror", error => errors.push(error.stack));
-        await page.route("**/plugins/x-track-editor/session.js", async route => {
+        await page.route("**/plugins/x-gpx-editor/session.js", async route => {
           const response = await route.fetch();
           await route.fulfill({ response, body: (await response.text())
             .replace("export function createEditorSession(", "function createEditorSession(") +
@@ -627,7 +627,7 @@ test.describe("Route touch gestures", () => {
                 await button(page, "Save Copy").evaluate(el => el.click());
                 await expect(button(page, "Start Edit")).toBeEnabled();
               } else if (end === "Cancel") await button(page, "Cancel").evaluate(el => el.click());
-              else if (end === "unuse") await page.evaluate(() => window.editorHarness.app.unuse("x-track-editor"));
+              else if (end === "unuse") await page.evaluate(() => window.editorHarness.app.unuse("x-gpx-editor"));
               else await page.evaluate(() => window.editorHarness.destroy());
 
               await send("touchMove", [shift(a, 46, -20)]);
@@ -644,7 +644,7 @@ test.describe("Route touch gestures", () => {
                 expect(drawing.markers.map(marker => marker.position)).toEqual(initial.markers.map(marker => marker.position));
                 if (end === "route") await picker(page).selectOption({ index: 0 });
                 if (end === "tab") await tab(page, "Routes").click();
-                if (end === "panel") await button(page, "Track editor").click();
+                if (end === "panel") await button(page, "GPX Editor").click();
                 await expect(button(page, "Undo")).toBeDisabled();
               } else {
                 expect(count).toBeLessThanOrEqual(idleListeners);

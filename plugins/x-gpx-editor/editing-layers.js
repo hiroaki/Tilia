@@ -73,7 +73,7 @@ export function createDraftTrackLayers({
       const child = scope.child({ label: `draft-segment:${segment.id}` });
       const SegmentLayer = editable ? PartiallyEditablePolyline : Polyline;
       const layer = new SegmentLayer(toDraftCoordinates(segment), {
-        ...options, interactive: editable, className: "tilia-track-editor-draft",
+        ...options, interactive: editable, className: "tilia-gpx-editor-draft",
       });
       let terminated = false;
       if (editable) {
@@ -117,7 +117,7 @@ export function createDraftTrackLayers({
             radius: 6, fillColor: layer.options.color, fillOpacity: 1,
             color: "#fff", weight: 2, opacity: 1,
             interactive: editable, bubblingPointerEvents: false,
-            className: "tilia-track-editor-single-point",
+            className: "tilia-gpx-editor-single-point",
           });
           const marker = singlePointMarker;
           withdrawLayerOnAbort(child, () => marker.remove(), { label: "single-point-marker", retry: "safe" }, report);

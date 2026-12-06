@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
 import { normalizeGpxDocument } from "../src/gpx/document.js";
-import { createDraftDocument, toGpxSource } from "../plugins/x-track-editor/draft.js";
-import { createHistory } from "../plugins/x-track-editor/history.js";
+import { createDraftDocument, toGpxSource } from "../plugins/x-gpx-editor/draft.js";
+import { createHistory } from "../plugins/x-gpx-editor/history.js";
 import {
   applyWaypointOperation,
   createWaypointDeleteOperation,
   createWaypointPatchOperation,
   findDraftWaypoint,
-} from "../plugins/x-track-editor/waypoint-operations.js";
+} from "../plugins/x-gpx-editor/waypoint-operations.js";
 
 it("restores exact waypoint attributes and order without sharing draft, history, or save objects", () => {
   const source = normalizeGpxDocument({ waypoints: [

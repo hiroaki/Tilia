@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createRectangleSelection,
   selectPointIdsInContainerBounds,
-} from "../plugins/x-track-editor/rectangle-selection.js";
+} from "../plugins/x-gpx-editor/rectangle-selection.js";
 
-describe("x-track-editor rectangle selection", () => {
+describe("x-gpx-editor rectangle selection", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });

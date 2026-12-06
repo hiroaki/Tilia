@@ -28,7 +28,7 @@ async function openEditor(page, data = source) {
     await app.domains.gpx.create(data);
     map.setView([35.68, 139.76], 16, { animate: false });
   }, data);
-  await button(page, "Track editor").click();
+  await button(page, "GPX Editor").click();
 }
 
 async function readDocuments(page) {
@@ -62,14 +62,14 @@ test("session controls follow the lifecycle and preserve a pending cell through 
   await expect(save).toBeDisabled();
   await expect(lat).toHaveAccessibleDescription(/Enter a latitude/);
   await button(page, "Close").click();
-  await button(page, "Track editor").click();
+  await button(page, "GPX Editor").click();
   await expect(tab(page, "Routes")).toHaveAttribute("aria-selected", "true");
   await expect(lat).toBeFocused();
   await expect(lat).toHaveValue("95.89128");
   await button(page, "Layers").click();
   await expect(page.getByRole("dialog", { name: "Layers" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Route points" })).toHaveCount(0);
-  await button(page, "Track editor").click();
+  await button(page, "GPX Editor").click();
   await expect(lat).toBeFocused();
   await expect(lat).toHaveValue("95.89128");
   await button(page, "Cancel").click();
@@ -77,7 +77,7 @@ test("session controls follow the lifecycle and preserve a pending cell through 
   await expect(save).toHaveCount(0);
   expect(await readDocuments(page)).toHaveLength(1);
   await button(page, "Close").click();
-  await button(page, "Track editor").click();
+  await button(page, "GPX Editor").click();
   await expect(tab(page, "Waypoints")).toHaveAttribute("aria-selected", "true");
 });
 

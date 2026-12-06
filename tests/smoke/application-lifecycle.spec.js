@@ -77,7 +77,7 @@ test("application destruction ends active native editor drag and pointer handler
     const entry = await app.domains.gpx.create(data);
     await app.selection.request(app.domains.gpx.selection.createCandidate(entry.id, { kind: "track", trackIndex: 0 }));
   }, data);
-  await page.getByRole("button", { name: "Track editor", exact: true }).click();
+  await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
   await page.getByRole("button", { name: "Start Edit", exact: true }).click();
   await page.getByRole("tab", { name: "Tracks" }).click();
   const draftPoint = await page.evaluate(() => {
@@ -124,7 +124,7 @@ test("destroy during rectangle capture releases the pointer and removes gesture 
     await app.domains.gpx.create(data);
     document.addEventListener("pointerdown", event => window.lastPointer = event.pointerId, true);
   }, data);
-  await page.getByRole("button", { name: "Track editor", exact: true }).click();
+  await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
   await page.getByRole("button", { name: "Start Edit", exact: true }).click();
   await page.getByRole("tab", { name: "Tracks" }).click();
   const draftPoint = await page.evaluate(() => {
@@ -139,11 +139,11 @@ test("destroy during rectangle capture releases the pointer and removes gesture 
   const box = await page.locator("#map").boundingBox();
   await page.mouse.move(box.x + 400, box.y + 300); await page.mouse.down();
   await page.mouse.move(box.x + 480, box.y + 370);
-  await expect(page.locator(".tilia-track-editor-selection-rectangle")).toHaveCount(1);
+  await expect(page.locator(".tilia-gpx-editor-selection-rectangle")).toHaveCount(1);
   expect(await page.evaluate(() => window.lifecycle.container.hasPointerCapture(window.lastPointer))).toBe(true);
   await page.evaluate(() => window.lifecycle.app.destroy()); await page.mouse.up();
   expect(await page.evaluate(() => window.lifecycle.container.hasPointerCapture(window.lastPointer))).toBe(false);
-  await expect(page.locator(".tilia-track-editor-selection-shield,.tilia-track-editor-selection-rectangle,.tilia-track-editor-draft")).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-editor-selection-shield,.tilia-gpx-editor-selection-rectangle,.tilia-gpx-editor-draft")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -305,7 +305,7 @@ test("destroy joins pending source-independent Save Copy handoff without recreat
     const map = app.map, remove = map.remove.bind(map);
     window.mapRemoved = false; map.remove = () => { window.mapRemoved = true; return remove(); };
   }, data);
-  await page.getByRole("button", { name: "Track editor", exact: true }).click();
+  await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
   await page.getByRole("button", { name: "Start Edit", exact: true }).click();
   await page.getByRole("tab", { name: "Tracks" }).click();
   const draftPoint = await page.evaluate(() => {
@@ -323,6 +323,6 @@ test("destroy joins pending source-independent Save Copy handoff without recreat
   expect(await page.evaluate(() => ({ aborted: window.saveSignal.aborted, done: window.destroyDone, map: window.mapRemoved }))).toEqual({ aborted: true, done: false, map: false });
   await page.evaluate(async () => { window.releaseSave(); await window.closing; });
   expect(await page.evaluate(() => ({ done: window.destroyDone, map: window.mapRemoved }))).toEqual({ done: true, map: true });
-  await expect(page.locator(".tilia-track-editor-panel,.tilia-track-editor-draft,.tilia-ui-surface-root,.leaflet-pane")).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-editor-panel,.tilia-gpx-editor-draft,.tilia-ui-surface-root,.leaflet-pane")).toHaveCount(0);
   expect(errors).toEqual([]);
 });

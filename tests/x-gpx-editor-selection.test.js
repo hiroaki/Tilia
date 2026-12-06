@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createDraftDocument } from "../plugins/x-track-editor/draft.js";
+import { createDraftDocument } from "../plugins/x-gpx-editor/draft.js";
 import {
   createEmptySelection,
   createPointSelection,
@@ -10,8 +10,8 @@ import {
   reconcileSelection,
   resolveEditablePointDomain,
   resolveSelectedPoints,
-} from "../plugins/x-track-editor/selection.js";
-import { describePointSelection } from "../plugins/x-track-editor/form.js";
+} from "../plugins/x-gpx-editor/selection.js";
+import { describePointSelection } from "../plugins/x-gpx-editor/form.js";
 
 function createDraft() {
   return createDraftDocument({
@@ -32,7 +32,7 @@ function createDraft() {
   });
 }
 
-describe("x-track-editor selection helpers", () => {
+describe("x-gpx-editor selection helpers", () => {
   it("resolves inclusive editable ranges, including truncated edge ranges", () => {
     const draft = createDraft();
     const track = draft.tracks[0];

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 async function loadGpx(page, name, fixture = "/tests/fixtures/sample-track.gpx") {
   // This launcher is installed after Drop in the sample's normal bootstrap.
   // Navigation alone does not wait for asynchronous plugin installation.
-  await expect(page.getByRole("button", { name: "Track editor", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "GPX Editor", exact: true })).toBeVisible();
   await page.evaluate(async ({ fileName, fixturePath }) => {
     const target = document.querySelector("#map");
     const response = await fetch(fixturePath);
@@ -16,10 +16,10 @@ async function loadGpx(page, name, fixture = "/tests/fixtures/sample-track.gpx")
 
 async function startDraftEditing(page, name = "sample-track.gpx", fixture) {
   await loadGpx(page, name, fixture);
-  await page.getByRole("button", { name: "Track editor" }).click();
+  await page.getByRole("button", { name: "GPX Editor" }).click();
   await page.getByRole("button", { name: "Start Edit" }).click();
   await page.getByRole("tab", { name: "Tracks" }).click();
-  await page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft').click({ force: true });
+  await page.locator('[data-tilia-map-band="geometry"] path, .tilia-gpx-editor-draft').click({ force: true });
   await expect(page.locator(".leaflet-partially-editable-polyline-point")).not.toHaveCount(0);
 }
 
@@ -28,59 +28,59 @@ test("editor displays draft segments immediately when editing starts", async ({ 
   await page.goto("/tests/fixtures/editor.html");
   await loadGpx(page, "sample-track.gpx");
 
-  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft')).toHaveCount(1);
-  await page.getByRole("button", { name: "Track editor" }).click();
+  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-gpx-editor-draft')).toHaveCount(1);
+  await page.getByRole("button", { name: "GPX Editor" }).click();
   await page.getByRole("button", { name: "Start Edit" }).click();
   await page.getByRole("tab", { name: "Tracks" }).click();
-  await expect(page.locator(".tilia-track-editor-panel")).toHaveClass(/tilia-track-editor-is-editing/);
+  await expect(page.locator(".tilia-gpx-editor-panel")).toHaveClass(/tilia-gpx-editor-is-editing/);
   await expect(page.getByRole("button", { name: /Delete \d+ points?/ })).toHaveCount(0);
-  await page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft').click({ force: true });
+  await page.locator('[data-tilia-map-band="geometry"] path, .tilia-gpx-editor-draft').click({ force: true });
   await expect(page.locator(".leaflet-partially-editable-polyline-point")).not.toHaveCount(0);
 
   await page.getByRole("button", { name: /Edit Lat:/ }).click();
   await page.getByRole("spinbutton", { name: "Lat value" }).fill("35.700000");
   await page.getByRole("spinbutton", { name: "Lat value" }).blur();
   await page.getByRole("button", { name: "Select area" }).click();
-  await expect(page.locator(".tilia-track-editor-selection-shield")).toHaveCount(1);
+  await expect(page.locator(".tilia-gpx-editor-selection-shield")).toHaveCount(1);
   await page.getByRole("button", { name: "Save Copy" }).click();
-  await expect(page.locator(".tilia-track-editor-selection-shield")).toHaveCount(0);
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(0);
-  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft')).toHaveCount(2);
-  await expect(page.locator(".tilia-track-editor-panel")).not.toHaveClass(/tilia-track-editor-is-editing/);
+  await expect(page.locator(".tilia-gpx-editor-selection-shield")).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(0);
+  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-gpx-editor-draft')).toHaveCount(2);
+  await expect(page.locator(".tilia-gpx-editor-panel")).not.toHaveClass(/tilia-gpx-editor-is-editing/);
 });
 
 test("editor can start again after cancel without retaining draft layers", async ({ page }) => {
   await page.goto("/tests/fixtures/editor.html");
   await loadGpx(page, "sample-track.gpx");
-  await page.getByRole("button", { name: "Track editor" }).click();
+  await page.getByRole("button", { name: "GPX Editor" }).click();
 
   await page.getByRole("button", { name: "Start Edit" }).click();
   await page.getByRole("tab", { name: "Tracks" }).click();
-  await page.locator(".tilia-track-editor-draft").click({ force: true });
+  await page.locator(".tilia-gpx-editor-draft").click({ force: true });
   await page.getByRole("button", { name: "Select area" }).click();
-  await expect(page.locator(".tilia-track-editor-selection-shield")).toHaveCount(1);
+  await expect(page.locator(".tilia-gpx-editor-selection-shield")).toHaveCount(1);
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.locator(".tilia-track-editor-selection-shield")).toHaveCount(0);
-  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft')).toHaveCount(1);
+  await expect(page.locator(".tilia-gpx-editor-selection-shield")).toHaveCount(0);
+  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-gpx-editor-draft')).toHaveCount(1);
 
   await page.getByRole("button", { name: "Start Edit" }).click();
   await page.getByRole("tab", { name: "Tracks" }).click();
-  await page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft').click({ force: true });
+  await page.locator('[data-tilia-map-band="geometry"] path, .tilia-gpx-editor-draft').click({ force: true });
   await expect(page.locator(".leaflet-partially-editable-polyline-point")).not.toHaveCount(0);
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft')).toHaveCount(1);
+  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-gpx-editor-draft')).toHaveCount(1);
 });
 
 test("point marker click selects it, midpoint click does not, and map background clears selection", async ({ page }) => {
   await page.goto("/tests/fixtures/editor.html");
   await startDraftEditing(page);
 
-  const inspectorLatitude = page.locator(".tilia-track-editor-inspector-row .tilia-track-editor-cell").first();
+  const inspectorLatitude = page.locator(".tilia-gpx-editor-inspector-row .tilia-gpx-editor-cell").first();
   const pointMarkers = page.locator(".leaflet-partially-editable-polyline-point");
   const newPointMarkers = page.locator(".leaflet-partially-editable-polyline-new-point");
   const markerCount = await pointMarkers.count();
   await pointMarkers.first().dispatchEvent("click");
-  const selectionRings = page.locator(".tilia-track-editor-selection-ring");
+  const selectionRings = page.locator(".tilia-gpx-editor-selection-ring");
   await expect(selectionRings).toHaveCount(1);
   await expect(selectionRings).toHaveCSS("pointer-events", "none");
   const clickedLatitude = await inspectorLatitude.textContent();
@@ -95,7 +95,7 @@ test("point marker click selects it, midpoint click does not, and map background
   await page.locator("#map").dispatchEvent("click");
   await expect(pointMarkers).toHaveCount(0);
   await expect(selectionRings).toHaveCount(0);
-  await expect(page.locator(".tilia-track-editor-inspector-row")).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-editor-inspector-row")).toHaveCount(0);
 });
 
 test("editor marker drags preserve selection and update the form only for the selected point", async ({ page }) => {
@@ -104,11 +104,11 @@ test("editor marker drags preserve selection and update the form only for the se
 
   const pointMarkers = page.locator(".leaflet-partially-editable-polyline-point");
   await pointMarkers.first().dispatchEvent("click");
-  const selectionRing = page.locator(".tilia-track-editor-selection-ring");
+  const selectionRing = page.locator(".tilia-gpx-editor-selection-ring");
   await expect(selectionRing).toHaveCount(1);
   const initialRingBox = await selectionRing.boundingBox();
   expect(initialRingBox).not.toBeNull();
-  const inspectorLatitude = page.locator(".tilia-track-editor-inspector-row .tilia-track-editor-cell").first();
+  const inspectorLatitude = page.locator(".tilia-gpx-editor-inspector-row .tilia-gpx-editor-cell").first();
   const selectedLatitude = await inspectorLatitude.textContent();
   const unselectedMarker = pointMarkers.last();
   let box = await unselectedMarker.boundingBox();
@@ -140,19 +140,19 @@ test("point inspector edits one cell with validation, cancellation, focus, and h
   await page.goto("/tests/fixtures/editor.html");
   await startDraftEditing(page);
 
-  const row = page.locator(".tilia-track-editor-inspector-row");
+  const row = page.locator(".tilia-gpx-editor-inspector-row");
   await expect(row).toHaveCount(1);
-  const latCell = row.locator(".tilia-track-editor-cell").nth(0);
-  const lonCell = row.locator(".tilia-track-editor-cell").nth(1);
-  const elevationCell = row.locator(".tilia-track-editor-cell").nth(2);
-  const timeCell = row.locator(".tilia-track-editor-cell").nth(3);
-  const originalValues = await row.locator(".tilia-track-editor-cell").allTextContents();
+  const latCell = row.locator(".tilia-gpx-editor-cell").nth(0);
+  const lonCell = row.locator(".tilia-gpx-editor-cell").nth(1);
+  const elevationCell = row.locator(".tilia-gpx-editor-cell").nth(2);
+  const timeCell = row.locator(".tilia-gpx-editor-cell").nth(3);
+  const originalValues = await row.locator(".tilia-gpx-editor-cell").allTextContents();
 
   await latCell.click();
   const latInput = page.getByRole("spinbutton", { name: "Lat value" });
   await expect(latInput).toHaveCount(1);
-  await expect(page.locator(".tilia-track-editor-cell-input")).toHaveCount(1);
-  await expect(page.locator(".tilia-track-editor-selection-ring-focused")).toHaveCount(1);
+  await expect(page.locator(".tilia-gpx-editor-cell-input")).toHaveCount(1);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring-focused")).toHaveCount(1);
   await latInput.fill("");
   await latInput.blur();
   await expect(page.getByRole("spinbutton", { name: "Lat value" })).toHaveValue("");
@@ -186,10 +186,10 @@ test("point inspector edits one cell with validation, cancellation, focus, and h
 
   await latCell.click();
   await page.locator(".leaflet-partially-editable-polyline-point").last().dispatchEvent("click");
-  await expect(page.locator(".tilia-track-editor-cell-input")).toHaveCount(0);
-  await expect(page.locator(".tilia-track-editor-inspector-row")).toHaveCount(1);
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(1);
-  await expect(page.locator(".tilia-track-editor-selection-ring-focused")).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-editor-cell-input")).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-editor-inspector-row")).toHaveCount(1);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(1);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring-focused")).toHaveCount(0);
 });
 
 test("insert, undo, and redo preserve the existing selection", async ({ page }) => {
@@ -198,9 +198,9 @@ test("insert, undo, and redo preserve the existing selection", async ({ page }) 
 
   const pointMarkers = page.locator(".leaflet-partially-editable-polyline-point");
   await pointMarkers.first().dispatchEvent("click");
-  const selectionRing = page.locator(".tilia-track-editor-selection-ring");
+  const selectionRing = page.locator(".tilia-gpx-editor-selection-ring");
   await expect(selectionRing).toHaveCount(1);
-  const inspectorLatitude = page.locator(".tilia-track-editor-inspector-row .tilia-track-editor-cell").first();
+  const inspectorLatitude = page.locator(".tilia-gpx-editor-inspector-row .tilia-gpx-editor-cell").first();
   const selectedLatitude = await inspectorLatitude.textContent();
   const insertionMarker = page.locator(".leaflet-partially-editable-polyline-new-point").first();
   const box = await insertionMarker.boundingBox();
@@ -210,7 +210,7 @@ test("insert, undo, and redo preserve the existing selection", async ({ page }) 
   await page.mouse.move(box.x + (box.width / 2) + 15, box.y + (box.height / 2) - 15, { steps: 4 });
   await page.mouse.up();
 
-  const inspectorRows = page.locator(".tilia-track-editor-inspector-row");
+  const inspectorRows = page.locator(".tilia-gpx-editor-inspector-row");
   await expect(inspectorRows).toHaveCount(1);
   await expect(inspectorLatitude).toHaveText(selectedLatitude);
   await expect(pointMarkers).toHaveCount(4);
@@ -234,9 +234,9 @@ test("deleting selected and unselected points only removes deleted IDs from sele
   await startDraftEditing(page);
 
   const pointMarkers = page.locator(".leaflet-partially-editable-polyline-point");
-  const inspectorLatitude = page.locator(".tilia-track-editor-inspector-row .tilia-track-editor-cell").first();
+  const inspectorLatitude = page.locator(".tilia-gpx-editor-inspector-row .tilia-gpx-editor-cell").first();
   await pointMarkers.last().dispatchEvent("click");
-  const selectionRing = page.locator(".tilia-track-editor-selection-ring");
+  const selectionRing = page.locator(".tilia-gpx-editor-selection-ring");
   await expect(selectionRing).toHaveCount(1);
   const selectedLatitude = await inspectorLatitude.textContent();
 
@@ -247,14 +247,14 @@ test("deleting selected and unselected points only removes deleted IDs from sele
 
   await pointMarkers.last().dispatchEvent("contextmenu");
   await expect(pointMarkers).toHaveCount(1);
-  await expect(page.locator(".tilia-track-editor-inspector-row")).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-editor-inspector-row")).toHaveCount(0);
   await expect(selectionRing).toHaveCount(0);
-  await expect(page.getByRole("tabpanel", { name: "Tracks" }).locator(".tilia-track-editor-point-meta")).toHaveText("No editable point selected");
+  await expect(page.getByRole("tabpanel", { name: "Tracks" }).locator(".tilia-gpx-editor-point-meta")).toHaveText("No editable point selected");
 
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(pointMarkers).toHaveCount(2);
-  await expect(page.locator(".tilia-track-editor-inspector-row")).toHaveCount(0);
-  await expect(page.getByRole("tabpanel", { name: "Tracks" }).locator(".tilia-track-editor-point-meta")).toHaveText("No editable point selected");
+  await expect(page.locator(".tilia-gpx-editor-inspector-row")).toHaveCount(0);
+  await expect(page.getByRole("tabpanel", { name: "Tracks" }).locator(".tilia-gpx-editor-point-meta")).toHaveText("No editable point selected");
   await expect(selectionRing).toHaveCount(0);
 });
 
@@ -270,7 +270,7 @@ test("area selection replaces selection with one point and restores normal editi
   const selectArea = page.getByRole("button", { name: "Select area" });
   await selectArea.click();
   await expect(selectArea).toHaveAttribute("aria-pressed", "true");
-  const shield = page.locator(".tilia-track-editor-selection-shield");
+  const shield = page.locator(".tilia-gpx-editor-selection-shield");
   await expect(shield).toHaveCount(1);
   await page.mouse.move(firstMarkerBox.x - 2, firstMarkerBox.y - 2);
   await page.mouse.down();
@@ -279,22 +279,22 @@ test("area selection replaces selection with one point and restores normal editi
 
   await expect(shield).toHaveCount(0);
   await expect(selectArea).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(1);
-  await expect(page.locator(".tilia-track-editor-inspector-row")).toHaveCount(1);
-  await expect(page.locator(".tilia-track-editor-inspector-row .tilia-track-editor-cell")).toHaveCount(4);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(1);
+  await expect(page.locator(".tilia-gpx-editor-inspector-row")).toHaveCount(1);
+  await expect(page.locator(".tilia-gpx-editor-inspector-row .tilia-gpx-editor-cell")).toHaveCount(4);
 
   await page.getByRole("button", { name: "Delete 1 point" }).click();
   await expect(pointMarkers).toHaveCount(2);
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(0);
-  await expect(page.locator(".tilia-track-editor-inspector-row")).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-editor-inspector-row")).toHaveCount(0);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(pointMarkers).toHaveCount(3);
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(0);
   await page.getByRole("button", { name: "Redo" }).click();
   await expect(pointMarkers).toHaveCount(2);
 
   await pointMarkers.last().dispatchEvent("click");
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(1);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(1);
 });
 
 test("empty area selection retries, multiple selection succeeds, and Escape cancels", async ({ page }) => {
@@ -303,7 +303,7 @@ test("empty area selection retries, multiple selection succeeds, and Escape canc
 
   const pointMarkers = page.locator(".leaflet-partially-editable-polyline-point");
   await pointMarkers.first().dispatchEvent("click");
-  const originalRingBox = await page.locator(".tilia-track-editor-selection-ring").boundingBox();
+  const originalRingBox = await page.locator(".tilia-gpx-editor-selection-ring").boundingBox();
   expect(originalRingBox).not.toBeNull();
   const markerBoxes = await Promise.all(Array.from(
     { length: await pointMarkers.count() },
@@ -314,7 +314,7 @@ test("empty area selection retries, multiple selection succeeds, and Escape canc
 
   const selectArea = page.getByRole("button", { name: "Select area" });
   await selectArea.click();
-  const shield = page.locator(".tilia-track-editor-selection-shield");
+  const shield = page.locator(".tilia-gpx-editor-selection-shield");
   const shieldBox = await shield.boundingBox();
   expect(shieldBox).not.toBeNull();
   const markerCenters = markerBoxes.map((box) => ({
@@ -342,7 +342,7 @@ test("empty area selection retries, multiple selection succeeds, and Escape canc
 
   await expect(shield).toHaveCount(1);
   await expect(selectArea).toHaveAttribute("aria-pressed", "true");
-  expect(await page.locator(".tilia-track-editor-selection-ring").boundingBox()).toEqual(originalRingBox);
+  expect(await page.locator(".tilia-gpx-editor-selection-ring").boundingBox()).toEqual(originalRingBox);
 
   const left = Math.min(markerBoxes[0].x, markerBoxes[1].x) - 2;
   const top = Math.min(markerBoxes[0].y, markerBoxes[1].y) - 2;
@@ -354,31 +354,31 @@ test("empty area selection retries, multiple selection succeeds, and Escape canc
   await page.mouse.up();
 
   await expect(shield).toHaveCount(0);
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(2);
-  await expect(page.getByRole("tabpanel", { name: "Tracks" }).locator(".tilia-track-editor-point-meta")).toHaveText("2 points selected");
-  await expect(page.locator(".tilia-track-editor-inspector-row")).toHaveCount(2);
-  await expect(page.locator(".tilia-track-editor-inspector-row .tilia-track-editor-cell")).toHaveCount(8);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(2);
+  await expect(page.getByRole("tabpanel", { name: "Tracks" }).locator(".tilia-gpx-editor-point-meta")).toHaveText("2 points selected");
+  await expect(page.locator(".tilia-gpx-editor-inspector-row")).toHaveCount(2);
+  await expect(page.locator(".tilia-gpx-editor-inspector-row .tilia-gpx-editor-cell")).toHaveCount(8);
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
 
   await selectArea.click();
   await expect(shield).toHaveCount(1);
   await selectArea.click();
   await expect(shield).toHaveCount(0);
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(2);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(2);
   await selectArea.click();
   await expect(shield).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(shield).toHaveCount(0);
   await expect(selectArea).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(2);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(2);
 
   await page.getByRole("button", { name: "Delete 2 points" }).click();
   await expect(pointMarkers).toHaveCount(1);
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(0);
-  await expect(page.getByRole("tabpanel", { name: "Tracks" }).locator(".tilia-track-editor-point-meta")).toHaveText("No editable point selected");
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(0);
+  await expect(page.getByRole("tabpanel", { name: "Tracks" }).locator(".tilia-gpx-editor-point-meta")).toHaveText("No editable point selected");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(pointMarkers).toHaveCount(3);
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
   await page.getByRole("button", { name: "Redo" }).click();
   await expect(pointMarkers).toHaveCount(1);
@@ -403,22 +403,22 @@ test("bulk delete keeps the empty segment and track and Undo restores their poin
   await page.mouse.down();
   await page.mouse.move(right, bottom);
   await page.mouse.up();
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(3);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(3);
   await page.getByRole("button", { name: "Delete 3 points" }).click();
   await expect(pointMarkers).toHaveCount(0);
-  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft')).toHaveCount(0);
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(0);
+  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-gpx-editor-draft')).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Select area" })).toBeDisabled();
 
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft')).toHaveCount(1);
+  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-gpx-editor-draft')).toHaveCount(1);
   await expect(pointMarkers).toHaveCount(0);
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Select area" })).toBeDisabled();
   await page.getByRole("button", { name: "Redo" }).click();
-  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft')).toHaveCount(0);
+  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-gpx-editor-draft')).toHaveCount(0);
   await page.getByRole("button", { name: "Undo" }).click();
-  await page.locator(".tilia-track-editor-draft").click({ force: true });
+  await page.locator(".tilia-gpx-editor-draft").click({ force: true });
   await expect(pointMarkers).toHaveCount(3);
 });
 
@@ -434,15 +434,15 @@ test("editor point deletion ends local editing when the segment is empty", async
   await expect(pointMarkers).toHaveCount(1);
   await pointMarkers.first().dispatchEvent("contextmenu");
   await expect(pointMarkers).toHaveCount(0);
-  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft')).toHaveCount(0);
+  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-gpx-editor-draft')).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Delete Track", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Add Point", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await page.locator(".tilia-track-editor-single-point").click();
+  await page.locator(".tilia-gpx-editor-single-point").click();
   await expect(pointMarkers).toHaveCount(1);
   await page.getByRole("button", { name: "Redo", exact: true }).click();
   await expect(pointMarkers).toHaveCount(0);
-  await expect(page.locator(".tilia-track-editor-draft")).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-editor-draft")).toHaveCount(0);
 });
 
 test("clicking a normal track selects its GPX source without starting a session", async ({ page }) => {
@@ -450,15 +450,15 @@ test("clicking a normal track selects its GPX source without starting a session"
   await loadGpx(page, "first.gpx");
   await expect(page.locator('[data-tilia-map-band="geometry"] path')).toHaveCount(1);
   await loadGpx(page, "second.gpx");
-  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-track-editor-draft')).toHaveCount(2);
+  await expect(page.locator('[data-tilia-map-band="geometry"] path, .tilia-gpx-editor-draft')).toHaveCount(2);
 
-  await page.getByRole("button", { name: "Track editor" }).click();
+  await page.getByRole("button", { name: "GPX Editor" }).click();
   const sourceSelect = page.getByRole("combobox", { name: "GPX", exact: true });
   await expect(sourceSelect).toHaveValue("0");
   await page.locator('[data-tilia-map-band="geometry"] path').nth(1).dispatchEvent("click");
 
   await expect(sourceSelect).toHaveValue("1");
-  await expect(page.locator(".tilia-track-editor-panel")).not.toHaveClass(/tilia-track-editor-is-editing/);
+  await expect(page.locator(".tilia-gpx-editor-panel")).not.toHaveClass(/tilia-gpx-editor-is-editing/);
   await expect(page.locator(".leaflet-partially-editable-polyline-point")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start Edit" })).toBeEnabled();
 });
@@ -471,14 +471,14 @@ test("displays multiple draft tracks and transfers local editing between segment
   await expect(normalPaths).toHaveCount(4);
   await expect(page.locator('[data-tilia-map-band="geometry"] path[stroke-dasharray]')).toHaveCount(1);
 
-  await page.getByRole("button", { name: "Track editor" }).click();
+  await page.getByRole("button", { name: "GPX Editor" }).click();
   await page.getByRole("button", { name: "Start Edit" }).click();
   await page.getByRole("tab", { name: "Tracks" }).click();
-  const paths = page.locator(".tilia-track-editor-draft");
+  const paths = page.locator(".tilia-gpx-editor-draft");
   await expect(paths).toHaveCount(3);
   await paths.first().click({ force: true });
   await expect(page.locator(".leaflet-partially-editable-polyline-point")).not.toHaveCount(0);
-  const inspectorLatitude = page.locator(".tilia-track-editor-inspector-row .tilia-track-editor-cell").first();
+  const inspectorLatitude = page.locator(".tilia-gpx-editor-inspector-row .tilia-gpx-editor-cell").first();
   const firstSelectionLatitude = await inspectorLatitude.textContent();
   const firstMarkerCount = await page.locator(".leaflet-partially-editable-polyline-point").count();
   await paths.nth(2).click({ force: true });
@@ -495,9 +495,9 @@ test("displays multiple draft tracks and transfers local editing between segment
   await expect(input).toBeFocused();
   await expect(input).toHaveValue("35.101");
   await input.press("Escape");
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(1);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(1);
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(0);
   await expect(normalPaths).toHaveCount(3);
   await expect(page.locator('[data-tilia-map-band="geometry"] path[stroke-dasharray]')).toHaveCount(0);
   await expect(paths).toHaveCount(0);
@@ -528,7 +528,7 @@ for (const preferCanvas of [false, true]) {
   test(`editing handles retain pane order across restart (${preferCanvas ? "Canvas" : "SVG"})`, async ({ page }) => {
     await withEditorHarness(page, preferCanvas, async () => {
       await loadGpx(page, "sample-track.gpx");
-      await page.getByRole("button", { name: "Track editor" }).click();
+      await page.getByRole("button", { name: "GPX Editor" }).click();
       const verify = async () => {
         const result = await page.evaluate(() => {
           const map = document.querySelector("#map");
@@ -575,7 +575,7 @@ for (const preferCanvas of [false, true]) {
 test("failed handles pane acquisition releases draft lease and allows retry", async ({ page }) => {
   await withEditorHarness(page, false, async () => {
     await loadGpx(page, "sample-track.gpx");
-    await page.getByRole("button", { name: "Track editor" }).click();
+    await page.getByRole("button", { name: "GPX Editor" }).click();
     await page.evaluate(() => window.editorHarness.failNextHandlesPane());
     await page.getByRole("button", { name: "Start Edit" }).click();
     await expect(page.locator('#map [data-tilia-map-band="modal"]')).toHaveCount(0);

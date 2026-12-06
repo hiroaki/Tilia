@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createDraftDocument, toGpxSource } from "../plugins/x-track-editor/draft.js";
+import { createDraftDocument, toGpxSource } from "../plugins/x-gpx-editor/draft.js";
 import { normalizeGpxDocument, updateGpxPoint } from "../src/gpx/document.js";
 
 const sourceInput = { name: "route.gpx", tracks: [{ segments: [{ points: [{ lat: 35, lon: 135, elevation: 10, timestamp: 1000 }, { lat: 35.1, lon: 135.1, elevation: null, timestamp: null }] }] }] };

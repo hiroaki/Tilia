@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("leaflet", () => import("./helpers/leaflet-ui.js"));
 import { createScopeController } from "../src/ownership/index.js";
-import { createSelectionOverlay } from "../plugins/x-track-editor/selection-overlay.js";
+import { createSelectionOverlay } from "../plugins/x-gpx-editor/selection-overlay.js";
 import { settle } from "./helpers/scoped-dom.js";
 it("owns noninteractive selection-band rings and withdraws old rings on replacement/closure", async () => {
   const controller = createScopeController(); await controller.commit(); const scope = controller.scope.child();
@@ -19,7 +19,7 @@ it("owns noninteractive selection-band rings and withdraws old rings on replacem
   expect([...map.layers][0]).toBe(layers[0]);
   expect([...map.layers][1]).toBe(layers[1]);
   expect(layers[0].options.icon.options.className).toContain("focused");
-  expect(layers[1].options.icon.options.className).toBe("tilia-track-editor-selection-ring");
+  expect(layers[1].options.icon.options.className).toBe("tilia-gpx-editor-selection-ring");
   expect([...map.layers].every(marker => !marker.options.interactive && !marker.options.keyboard)).toBe(true);
   overlay.sync([{pointId:"new",point:{lat:5,lon:6}}]); await settle(); expect(map.layers.size).toBe(1);
   await scope.dispose(); expect(map.layers.size).toBe(0); overlay.sync([{point:{lat:7,lon:8}}]); expect(map.layers.size).toBe(0);

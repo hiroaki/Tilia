@@ -4,7 +4,7 @@ import {
   createInsertedDraftPoint,
   findDraftSegment,
   toGpxSource,
-} from "../plugins/x-track-editor/draft.js";
+} from "../plugins/x-gpx-editor/draft.js";
 import {
   applyOperation,
   createDeleteOperation,
@@ -16,8 +16,8 @@ import {
   createTrackDeleteOperation,
   createTrackInsertOperation,
   createTrackPatchOperation,
-} from "../plugins/x-track-editor/track-operations.js";
-import { createHistory } from "../plugins/x-track-editor/history.js";
+} from "../plugins/x-gpx-editor/track-operations.js";
+import { createHistory } from "../plugins/x-gpx-editor/history.js";
 import { normalizeGpxDocument } from "../src/gpx/document.js";
 
 function createSource() {
@@ -42,7 +42,7 @@ function createSource() {
   });
 }
 
-describe("x-track-editor draft and history", () => {
+describe("x-gpx-editor draft and history", () => {
   it("replays track insertion and deletion with point edits, preserving IDs, order and attributes", () => {
     const original = createSource();
     const source = normalizeGpxDocument({

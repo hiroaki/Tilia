@@ -20,7 +20,7 @@ const source = {
 async function prepare(page, renderer, data = source) {
   // Capture the production session in this test's browser module response.
   // Commands still enter through the private editor session used by the loader.
-  await page.route("**/plugins/x-track-editor/session.js", async route => {
+  await page.route("**/plugins/x-gpx-editor/session.js", async route => {
     const response = await route.fetch();
     const body = await response.text();
     await route.fulfill({
@@ -46,7 +46,7 @@ async function prepare(page, renderer, data = source) {
       return identities.get(layer);
     };
     const draft = layer => layer.options.pane?.includes("editor-draft");
-    const routeLine = layer => draft(layer) && layer.options.className === "tilia-track-editor-draft-route";
+    const routeLine = layer => draft(layer) && layer.options.className === "tilia-gpx-editor-draft-route";
     const routeMarker = layer => draft(layer) && layer.getElement?.()?.classList.contains("tilia-route-point-marker");
     function layers(predicate) {
       const matches = [];
@@ -67,7 +67,7 @@ async function prepare(page, renderer, data = source) {
           weight: layer.options.weight, dash: layer.options.dashArray, renderer: map.getRenderer(layer) instanceof Canvas ? "Canvas" : map.getRenderer(layer) instanceof SVG ? "SVG" : "unknown",
         }));
         const other = layers(layer => draft(layer) &&
-          (layer.options.className === "tilia-track-editor-draft" || layer.getElement?.()?.classList.contains("tilia-waypoint-marker")))
+          (layer.options.className === "tilia-gpx-editor-draft" || layer.getElement?.()?.classList.contains("tilia-waypoint-marker")))
           .map(identity);
         const originals = layers(layer => !draft(layer) && layer.getElement?.()?.classList.contains("tilia-route-point-marker")).length;
         return { points, lines, other, originals, leases: app.rendering.getSuppressionSnapshot().length };
@@ -87,7 +87,7 @@ async function prepare(page, renderer, data = source) {
     };
     return data ? (await app.domains.gpx.create(data)).id : null;
   }, data);
-  await button(page, "Track editor").click();
+  await button(page, "GPX Editor").click();
   return sourceId;
 }
 
@@ -142,7 +142,7 @@ for (const renderer of ["svg", "canvas"]) {
     await expect(page.getByRole("tablist")).toHaveCount(0);
     await expect(page.locator(".tilia-route-point-active")).toHaveCount(0);
     expect((await read(page)).points.map(p => p.instance)).toEqual(before.points.map(p => p.instance));
-    await button(page, "Track editor").click();
+    await button(page, "GPX Editor").click();
     await expect(tab(page, "Routes")).toHaveAttribute("aria-selected", "true");
     await expect(picker(page)).toHaveValue(multi);
     await expect(selected(page)).toHaveAttribute("data-route-point-id", first);
@@ -153,7 +153,7 @@ for (const renderer of ["svg", "canvas"]) {
 
     await tab(page, "Tracks").click();
     await page.evaluate(() => {
-      const [line] = window.routeProbe.layers(layer => layer.options.className === "tilia-track-editor-draft");
+      const [line] = window.routeProbe.layers(layer => layer.options.className === "tilia-gpx-editor-draft");
       line.fire("click", { latlng: line.getLatLngs()[0] });
     });
     await page.getByRole("button", { name: /Edit Lat:/ }).click();
@@ -339,7 +339,7 @@ for (const renderer of ["svg", "canvas"]) {
           overlap.push(probe.layers(probe.routeMarker).length + probe.layers(probe.routeLine).length);
         }
       });
-      await app.unuse("x-track-editor");
+      await app.unuse("x-gpx-editor");
       return { overlap, listeners: removed.map(marker => ["click", "keydown", "add"].filter(type => marker.listens(type))),
         sameSource: app.domains.gpx.get(id).snapshot === snapshot, ...probe.read() };
     }, id);
@@ -383,7 +383,7 @@ for (const renderer of ["svg", "canvas"]) {
         const { routeMarker, layers, routeLine } = window.routeProbe;
         const session = window.routeEditorSession;
         let marker, shutdown;
-        const panel = document.querySelector(".tilia-track-editor-panel");
+        const panel = document.querySelector(".tilia-gpx-editor-panel");
         const observer = new MutationObserver(() => {});
         observer.observe(panel, { childList: true, subtree: true });
         map.once("layeradd", ({ layer }) => {

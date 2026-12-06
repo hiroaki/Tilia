@@ -10,9 +10,9 @@ for (const canvas of [false, true]) for (const custom of [false, true]) {
     await page.waitForFunction(() => window.fixtureReady);
     await page.evaluate(async ({ canvas, custom }) => {
       const L = await import('leaflet');
-      const { PartiallyEditablePolyline } = await import('/plugins/x-track-editor/vendor/leaflet-partially-editable-polyline.js');
+      const { PartiallyEditablePolyline } = await import('/plugins/x-gpx-editor/vendor/leaflet-partially-editable-polyline.js');
       const style = document.createElement('link'); style.rel = 'stylesheet';
-      style.href = '/plugins/x-track-editor/vendor/leaflet-partially-editable-polyline.css'; document.head.append(style);
+      style.href = '/plugins/x-gpx-editor/vendor/leaflet-partially-editable-polyline.css'; document.head.append(style);
       await new Promise((resolve, reject) => { style.onload = resolve; style.onerror = reject; });
       const app = window.lifecycle.create({ plugins: [], baseMapOptions: { tileUrl: '/tiles/{z}/{x}/{y}.png', center: [35.68,139.76], zoom: 16, mapOptions: { renderer: canvas ? new L.Canvas() : new L.SVG() } } });
       await app.ready;
@@ -89,7 +89,7 @@ async function openVendorMap(page, canvas) {
   await page.waitForFunction(() => window.fixtureReady);
   await page.evaluate(async canvas => {
     const { Canvas, SVG, LatLng } = await import("leaflet");
-    const { PartiallyEditablePolyline } = await import("/plugins/x-track-editor/vendor/leaflet-partially-editable-polyline.js");
+    const { PartiallyEditablePolyline } = await import("/plugins/x-gpx-editor/vendor/leaflet-partially-editable-polyline.js");
     const app = window.lifecycle.create({ plugins: [], baseMapOptions: {
       tileUrl: "/tiles/{z}/{x}/{y}.png", center: [35.68, 139.76], zoom: 16,
       mapOptions: { renderer: canvas ? new Canvas() : new SVG() },

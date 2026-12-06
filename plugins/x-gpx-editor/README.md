@@ -1,6 +1,6 @@
-# Track Editor
+# GPX Editor
 
-Track Editor (`x-track-editor`) edits tracks, routes, their points, and waypoints in an independent GPX draft. Save Copy registers the edited document as a new GPX entry.
+GPX Editor (`x-gpx-editor`) edits tracks, routes, their points, and waypoints in an independent GPX draft. Save Copy registers the edited document as a new GPX entry.
 
 Use it for focused corrections and cleanup. By default, only a limited number of points around the location you click, within one segment, are available for editing at a time. Try the [editor sample](../../samples/editor/localhost.html) using the [development server](../../docs/DEVELOPMENT.md#local-server).
 
@@ -16,10 +16,10 @@ import { createDefaultTiliaApp } from "./src/index.js";
 const app = createDefaultTiliaApp("map", {
   plugins: [
     "tilia-gpx-input", "tilia-gpx-renderer", "tilia-file-import",
-    "tilia-status", "x-track-editor", "x-gpx-export",
+    "tilia-status", "x-gpx-editor", "x-gpx-export",
   ],
   pluginOptions: {
-    "x-track-editor": { editablePointRadius: 100 },
+    "x-gpx-editor": { editablePointRadius: 100 },
   },
 });
 await app.ready;
@@ -41,7 +41,7 @@ Set `editablePointRadius` to a nonnegative integer or `Infinity`. The default va
 ## Basic workflow
 
 1. Load a GPX file.
-2. Open **Track editor**, choose the GPX source, and select **Start Edit**.
+2. Open **GPX Editor**, choose the GPX source, and select **Start Edit**.
 3. In **Tracks**, click a draft track line (or the circle for a single-point segment) near the correction to show point markers for editing.
 4. Change track point positions or values. Open **Waypoints** to make waypoint changes in the same session. Use **Undo** and **Redo** as needed.
 5. Select **Save Copy** to add the edited entry, or **Cancel** to discard the draft.

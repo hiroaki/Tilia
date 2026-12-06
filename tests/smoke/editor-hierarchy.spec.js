@@ -19,13 +19,13 @@ const source = {
 const button = (page, name) => page.getByRole("button", { name, exact: typeof name === "string" });
 const tab = (page, name) => page.getByRole("tab", { name, exact: true });
 const picker = (page, kind) => page.getByRole("combobox", { name: `Draft ${kind}`, exact: true });
-const rows = page => page.locator(".tilia-track-editor-inspector-row");
+const rows = page => page.locator(".tilia-gpx-editor-inspector-row");
 const handles = page => page.locator(".leaflet-partially-editable-polyline-point");
 const midpoints = page => page.locator(".leaflet-partially-editable-polyline-new-point");
-const rings = page => page.locator(".tilia-track-editor-selection-ring");
+const rings = page => page.locator(".tilia-gpx-editor-selection-ring");
 
 async function setup(page, { renderer = "svg", data = source, useExport = false, radius } = {}) {
-  await page.route("**/plugins/x-track-editor/session.js", async route => {
+  await page.route("**/plugins/x-gpx-editor/session.js", async route => {
     const response = await route.fetch();
     const body = (await response.text()).replace("export function createEditorSession(", "function createEditorSession(");
     await route.fulfill({ response, body: body + `
@@ -51,8 +51,8 @@ async function setup(page, { renderer = "svg", data = source, useExport = false,
     const { app, map } = window.editorHarness;
     if (useExport) await app.use("x-gpx-export");
     if (radius !== undefined) {
-      await app.unuse("x-track-editor");
-      await app.use("x-track-editor", { editablePointRadius: radius });
+      await app.unuse("x-gpx-editor");
+      await app.use("x-gpx-editor", { editablePointRadius: radius });
     }
     const { id } = await app.domains.gpx.create(data);
     map.setView([35.68, 139.76], 16, { animate: false });
@@ -72,7 +72,7 @@ function segmentIds(page, trackIndex = 0) {
 }
 
 async function start(page, tracks = false) {
-  await button(page, "Track editor").click();
+  await button(page, "GPX Editor").click();
   await button(page, "Start Edit").click();
   await expect(button(page, "Save Copy")).toBeEnabled();
   if (tracks) await tab(page, "Tracks").click();
@@ -213,7 +213,7 @@ test("segment selectors, structural edits, and history preserve valid selection 
     map.eachLayer(layer => {
       if (layer.getLatLngs?.()[0]?.lat === 35.677 ||
           layer.getElement?.()?.classList.contains("tilia-waypoint-marker") ||
-          layer.options.className === "tilia-track-editor-draft-route") window.unrelatedHierarchyLayers.push(layer);
+          layer.options.className === "tilia-gpx-editor-draft-route") window.unrelatedHierarchyLayers.push(layer);
     });
   });
   await track.selectOption({ label: "Survey" });
@@ -292,7 +292,7 @@ for (const renderer of ["svg", "canvas"]) {
       const handle = await handles(page).elementHandle();
       await button(page, "Close").click();
       await expect(handles(page)).toHaveCount(1);
-      await button(page, "Track editor").click();
+      await button(page, "GPX Editor").click();
       await expect(handles(page)).toHaveCount(1);
       expect(await handle.evaluate(node => node.isConnected)).toBe(true);
       await expect(segment).toHaveValue(segmentId);
@@ -353,7 +353,7 @@ for (const renderer of ["svg", "canvas"]) {
       const cancel = document.querySelector(".tilia-editor-cancel");
       window.appendSync = { loaded: 0, started: 0 };
       const cancelOnDraftLayer = ({ layer }) => {
-        if (layer.options.className !== "tilia-track-editor-draft") return;
+        if (layer.options.className !== "tilia-gpx-editor-draft") return;
         map.off("layeradd", cancelOnDraftLayer);
         window.appendSync.loaded++;
         layer.on("editingstart", () => window.appendSync.started++);
@@ -384,8 +384,8 @@ for (const renderer of ["svg", "canvas"]) {
       const sizes = [], { map } = window.editorHarness;
       let singletons = 0;
       map.eachLayer(layer => {
-        if (layer.options.className === "tilia-track-editor-draft") sizes.push(layer.getLatLngs().length);
-        if (layer.options.className === "tilia-track-editor-single-point") singletons++;
+        if (layer.options.className === "tilia-gpx-editor-draft") sizes.push(layer.getLatLngs().length);
+        if (layer.options.className === "tilia-gpx-editor-single-point") singletons++;
       });
       return { sizes, singletons };
     });
@@ -552,7 +552,7 @@ test("range validation, page boundaries, and segment-local form values", async (
   }
 
   await page.evaluate(() => {
-    const body = document.querySelector(".tilia-track-editor-inspector-rows tbody");
+    const body = document.querySelector(".tilia-gpx-editor-inspector-rows tbody");
     const insert = body.insertBefore;
     window.peakTrackRows = 0;
     body.insertBefore = function (row, before) {
@@ -623,7 +623,7 @@ test("paging commits cells by ID, restores pending input, and deletes the full s
   await expect(pageStatus(page)).toHaveText("101–200 of 201 selected");
   await latitude.fill("35.681");
   await button(page, "Close").click();
-  await button(page, "Track editor").click();
+  await button(page, "GPX Editor").click();
   await expect(pageStatus(page)).toHaveText("101–200 of 201 selected");
   await expect(rangeInput(page, "Count")).toHaveValue("201");
   await expect(latitude).toHaveValue("35.681");
@@ -647,7 +647,7 @@ test("paging commits cells by ID, restores pending input, and deletes the full s
   await button(rows(page).last(), /Edit Time:/).focus();
   await expect(rings(page)).toHaveCount(201);
   await expect(handles(page)).toHaveCount(201);
-  await expect(page.locator(".tilia-track-editor-selection-ring-focused")).toHaveCount(1);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring-focused")).toHaveCount(1);
   await page.getByRole("button", { name: /Edit Time:/ }).last().press("Enter");
   await page.getByLabel("Time value", { exact: true }).press("Tab");
   await expect(button(page, "Previous")).toBeFocused();
@@ -718,7 +718,7 @@ for (const renderer of ["svg", "canvas"]) {
       map.eachLayer(layer => {
         const name = layer.options?.icon?.options?.className;
         if (name?.startsWith("leaflet-partially-editable-polyline-") ||
-            name?.startsWith("tilia-track-editor-selection-ring")) layers.push(layer);
+            name?.startsWith("tilia-gpx-editor-selection-ring")) layers.push(layer);
       });
       return layers;
     });
@@ -732,7 +732,7 @@ for (const renderer of ["svg", "canvas"]) {
     expect(await page.evaluate(() => window.editorHarness.map.hasLayer(window.rangeTrackLayer))).toBe(true);
     expect(await viewport()).toEqual(initialView);
     await button(rows(page).first(), /Edit Lat:/).focus();
-    await expect(page.locator(".tilia-track-editor-selection-ring-focused")).toHaveCount(1);
+    await expect(page.locator(".tilia-gpx-editor-selection-ring-focused")).toHaveCount(1);
     expect(await oldLayers.evaluate(layers => layers.every(layer => window.editorHarness.map.hasLayer(layer)))).toBe(true);
     await chooseTrackOnMap(page, 35.68);
     await expect(rows(page)).toHaveCount(1);
@@ -758,7 +758,7 @@ for (const renderer of ["svg", "canvas"]) {
       const { map } = window.editorHarness;
       let added = 0;
       map.on("layeradd", event => {
-        if (event.layer.options?.icon?.options?.className?.includes("tilia-track-editor-selection-ring")) added++;
+        if (event.layer.options?.icon?.options?.className?.includes("tilia-gpx-editor-selection-ring")) added++;
       });
       return { get added() { return added; } };
     });
@@ -766,7 +766,7 @@ for (const renderer of ["svg", "canvas"]) {
     await button(page, "Previous").click();
     await expect(pageStatus(page)).toHaveText("1–100 of 111 selected");
     await expect(button(rows(page).first(), /Edit Lat:/)).toBeFocused();
-    await expect(page.locator(".tilia-track-editor-selection-ring-focused")).toHaveCount(1);
+    await expect(page.locator(".tilia-gpx-editor-selection-ring-focused")).toHaveCount(1);
     expect(await countRingCreations.evaluate(counter => counter.added)).toBe(0);
     await selectRange(page, 1, 201);
     await expect(handles(page)).toHaveCount(201);
@@ -786,7 +786,7 @@ test("short panel reveals the new page and focuses its first cell when paging co
   await button(page, "Next").click();
   await expect(pageStatus(page)).toHaveText("101–200 of 201 selected");
   await expect(button(rows(page).first(), /Edit Lat:/)).toBeFocused();
-  const scroller = page.locator(".tilia-track-editor-inspector-rows");
+  const scroller = page.locator(".tilia-gpx-editor-inspector-rows");
   expect(await scroller.evaluate(element => element.scrollTop)).toBe(0);
   await page.evaluate(() => window.editorHarness.destroy());
   await expect(rows(page)).toHaveCount(0);
@@ -954,11 +954,11 @@ for (const renderer of ["svg", "canvas"]) {
       window.editorHarness.map.eachLayer(layer => {
         const icon = layer.options?.icon?.options?.className;
         if (icon?.startsWith("leaflet-partially-editable-polyline-") ||
-            icon?.startsWith("tilia-track-editor-selection-ring")) found.push(layer);
+            icon?.startsWith("tilia-gpx-editor-selection-ring")) found.push(layer);
       });
       return found;
     });
-    await page.evaluate(() => window.editorHarness.app.unuse("x-track-editor"));
+    await page.evaluate(() => window.editorHarness.app.unuse("x-gpx-editor"));
     await expect(handles(page)).toHaveCount(0);
     await expect(midpoints(page)).toHaveCount(0);
     await expect(rings(page)).toHaveCount(0);

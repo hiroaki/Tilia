@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 
 it("pins the unmodified editor release and verifies its file inventory", () => {
-  const directory = new URL("../plugins/x-track-editor/vendor/", import.meta.url);
+  const directory = new URL("../plugins/x-gpx-editor/vendor/", import.meta.url);
   const manifest = JSON.parse(readFileSync(new URL("manifest.json", directory)));
   expect(manifest.name).toBe("leaflet-partially-editable-polyline");
   expect(manifest.version).toBe("0.4.0");

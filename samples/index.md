@@ -26,9 +26,9 @@ If you incorporate a plugin that accepts query parameters, you can switch the in
 - [./viewer/index.html?gpx=../gpx/awaji-sa.gpx](./viewer/index.html?gpx=../gpx/awaji-sa.gpx) (Awaji Service Area)
 - [./viewer/index.html?gpx=../gpx/tateyama.gpx](./viewer/index.html?gpx=../gpx/tateyama.gpx) (Tateyama Hiking)
 
-### Editor Sample
+### GPX Editor Sample
 
-This sample allows you to try out the route searching and track editing features (note: there are some limitations, see "About the backend for route searching" below). You can also download the results as a GPX file.
+This sample allows you to try out route search and GPX editing (note: there are some limitations, see "About the backend for route searching" below). You can also download the results as a GPX file.
 - [./editor/editor.html](./editor/editor.html)
 
 
@@ -39,7 +39,7 @@ Tilia basically works only on the client side, but since it is difficult to comp
 In the current version, we created a project called [Phloem](https://github.com/hiroaki/Phloem) as a gateway between Tilia and the routing engine. Phloem acts as a routing facade for Tilia and forwards requests to the routing engine through an internal adapter.
 
 <!--
-Also, the routing engine working on the backend of this sample uses a self-hosted GraphHopper instance. However, since GraphHopper consumes a lot of memory, and the demo is hosted on limited server resources, the routing data is limited to the Chiyoda-ku area of Tokyo, and route searches are restricted to walking routes only. Therefore, **when using the editor sample, please ensure that both the start and destination are within Chiyoda-ku**. (The sample shows that range with a polygon)
+Also, the routing engine working on the backend of this sample uses a self-hosted GraphHopper instance. However, since GraphHopper consumes a lot of memory, and the demo is hosted on limited server resources, the routing data is limited to the Chiyoda-ku area of Tokyo, and route searches are restricted to walking routes only. Therefore, **when using the GPX Editor sample, please ensure that both the start and destination are within Chiyoda-ku**. (The sample shows that range with a polygon)
 
 If you want to perform route searches for various regions of the world, it is realistic to use the GraphHopper official API service. By creating an account and obtaining an API key, you can set it in Phloem and use route searching from Tilia. You need to build a Phloem server, but if you can use Docker, you can start Phloem with a single command line. For details, please refer to the [Phloem Setup Guide](./editor/guide.html).
 

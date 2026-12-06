@@ -100,7 +100,7 @@ export function createRectangleSelection({ map, scope, parent, onComplete, onAct
     state.pointerId = event.pointerId;
     state.start = containerPoint(event);
     state.rectangle = document.createElement("div");
-    state.rectangle.className = "tilia-track-editor-selection-rectangle";
+    state.rectangle.className = "tilia-gpx-editor-selection-rectangle";
     shield.appendChild(state.rectangle);
     container.setPointerCapture?.(event.pointerId);
     updateRectangle(state, state.start);
@@ -175,7 +175,7 @@ export function createRectangleSelection({ map, scope, parent, onComplete, onAct
       gesture.defer(() => clearDrag(state), { label: "release-rectangle-gesture", retry: "safe" });
       if (restoreDragging) map.dragging.disable();
       shield = document.createElement("div");
-      shield.className = "tilia-track-editor-selection-shield";
+      shield.className = "tilia-gpx-editor-selection-shield";
       bind(container, "pointerdown", onPointerDown, true, gesture);
       bind(container, "pointermove", onPointerMove, true, gesture);
       bind(container, "pointerup", onPointerUp, true, gesture);

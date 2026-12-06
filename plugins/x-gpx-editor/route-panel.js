@@ -8,7 +8,7 @@ export function createRoutePanel({ container, scope }, callbacks, report) {
   const document = container.ownerDocument;
   const root = document.createElement("div");
   root.className = "tilia-editor-mode";
-  const picker = createSelect([], "tilia-track-editor-select");
+  const picker = createSelect([], "tilia-gpx-editor-select");
   picker.setAttribute("aria-label", "Draft route");
   const placeholder = document.createElement("option");
   placeholder.value = "";
@@ -16,7 +16,7 @@ export function createRoutePanel({ container, scope }, callbacks, report) {
   const list = createPointRows({ container, scope }, callbacks, report, { routePoints: true });
   function buildLimitMessage() {
     const message = document.createElement("p");
-    message.className = "tilia-track-editor-intro";
+    message.className = "tilia-gpx-editor-intro";
     message.setAttribute("aria-live", "polite");
     return message;
   }
@@ -24,7 +24,7 @@ export function createRoutePanel({ container, scope }, callbacks, report) {
   const pointLimitMessage = buildLimitMessage();
 
   function action(label, callback, style = "") {
-    const button = createButton(label, `tilia-track-editor-action ${style}`.trim());
+    const button = createButton(label, `tilia-gpx-editor-action ${style}`.trim());
     listen(scope, button, "click", callback, report);
     return button;
   }
@@ -42,7 +42,7 @@ export function createRoutePanel({ container, scope }, callbacks, report) {
     button.textContent = "";
   }
   const routeActions = document.createElement("div");
-  routeActions.className = "tilia-track-editor-actions";
+  routeActions.className = "tilia-gpx-editor-actions";
   routeActions.append(addRoute, editRoute, deleteRoute);
   const footer = createPointSelectionFooter(document, editPoint, deletePoint, moveUp, moveDown);
   root.append(picker, routeActions, routeLimitMessage, list.list, list.errorMessage, addPoint, pointLimitMessage, footer.root);

@@ -136,7 +136,7 @@ test("Route installs its shared Panel dependency and Status works without Layers
 for (const { plugins, panels } of [
   { plugins: [], panels: 0 },
   { plugins: ["tilia-panel"], panels: 1 },
-  { plugins: ["tilia-layers", "x-track-editor"], panels: 1 },
+  { plugins: ["tilia-layers", "x-gpx-editor"], panels: 1 },
 ]) {
   test(`Route Search has no effects with ${plugins.join(", ") || "no plugins"}`, async ({ page }) => {
     const routeRequests = [];
@@ -151,8 +151,8 @@ for (const { plugins, panels } of [
     if (plugins.includes("tilia-layers")) {
       await page.getByRole("button", { name: "Layers", exact: true }).click();
       await expect(page.getByRole("dialog", { name: "Layers", exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "Track editor", exact: true }).click();
-      await expect(page.getByRole("dialog", { name: "Track Editor", exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
+      await expect(page.getByRole("dialog", { name: "GPX Editor", exact: true })).toBeVisible();
       await expect(page.locator(".tilia-layers-panel-content")).toHaveCount(0);
     }
     expect(routeRequests).toEqual([]);

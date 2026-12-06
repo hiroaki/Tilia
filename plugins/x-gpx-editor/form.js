@@ -73,8 +73,8 @@ export function makeInspectorCell(pointId, point, property, keyboard) {
 export function createPointInspector(mount, callbacks, report) {
   return createCellTable(mount, {
     label: "Selected track points",
-    className: "tilia-track-editor-inspector-rows",
-    rowClass: "tilia-track-editor-inspector-row",
+    className: "tilia-gpx-editor-inspector-rows",
+    rowClass: "tilia-gpx-editor-inspector-row",
     rowIdAttribute: "pointId",
     fields: FIELD_DEFINITIONS,
     valueFor: formatPointProperty,
