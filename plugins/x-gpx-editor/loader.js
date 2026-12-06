@@ -519,6 +519,7 @@ export const gpxEditorPlugin = {
         onRouteEdit: operation => syncRouteChange(initialized, operation, true),
         report,
       });
+      if (globalThis.__tiliaTouchUndo) globalThis.__tiliaTouchUndo.session = initialized;
       session = Object.assign(initialized, {
         selection: createEmptySelection(),
         selectedTrackId: null,
@@ -804,26 +805,31 @@ export const gpxEditorPlugin = {
     }
 
     function applyHistory(direction) {
+      const probe = globalThis.__tiliaTouchUndo;
+      const abort = reason => probe?.state("applyHistory.abort", reason);
+      probe?.state("applyHistory.enter", direction);
       const current = session;
-      if (!isCurrentSession(current) || current.saving || current.buildingTracks || !commitActiveInput()) return;
+      if (!isCurrentSession(current)) return abort("session inactive");
+      if (current.saving) return abort("saving");
+      if (current.buildingTracks) return abort("building tracks");
+      if (!commitActiveInput()) return abort("active input guard");
       current.waypointLayers.cancelDrag();
-      if (!isCurrentSession(current)) return;
+      if (!isCurrentSession(current)) return abort("session inactive after waypoint cancellation");
       current.routeLayers.cancelDrag();
-      if (!isCurrentSession(current)) return;
+      if (!isCurrentSession(current)) return abort("session inactive after route cancellation");
       const restoreHint = captureRestoreHint();
       const selection = current.selection;
       const selectedPointCount = () => findDraftSegment(current.draft, selection.trackId, selection.segmentId)?.points.length;
       const oldCount = selection.source === "form" ? selectedPointCount() : undefined;
       const operation = direction === "undo" ? current.history.undo() : current.history.redo();
-      if (!operation) {
-        return;
-      }
+      if (!operation) return abort("no history operation");
       // A successful structural history operation changes the selected segment's count or removes it.
       if (oldCount !== undefined && selectedPointCount() !== oldCount) clearSelection();
       if (operation.routeId) syncRouteChange(current, operation);
       else if (operation.waypointId) syncWaypoint(operation.waypointId);
       else if (operation.type === "entry-rename" || operation.type === "track-patch") renderPanel();
       else syncTrackLayers(operation.trackId, { restoreHint, operation });
+      probe?.state("applyHistory.complete");
     }
 
     function commitActiveInput() {
@@ -1034,6 +1040,7 @@ export const gpxEditorPlugin = {
       if (!isCurrentSession(current)) return;
       const point = findDraftWaypoint(current.draft, id);
       current.waypointLayers.sync(id, point);
+      globalThis.__tiliaTouchUndo?.state("waypoint.layer.synced");
       if (!isCurrentSession(current)) return;
       if (current.selectedWaypointId === id && !point) current.selectedWaypointId = null;
       syncWaypointMode();
@@ -1314,7 +1321,19 @@ export const gpxEditorPlugin = {
       const actions = document.createElement("div");
       actions.className = "tilia-gpx-editor-actions";
       function historyAction(label, direction) {
-        const button = action("", () => applyHistory(direction), "tilia-editor-icon");
+        const button = action("", () => {
+          const probe = globalThis.__tiliaTouchUndo;
+          if (direction !== "undo" || !probe?.active) return applyHistory(direction);
+          probe.state("undo.handler.enter");
+          try {
+            return applyHistory(direction);
+          } catch (error) {
+            probe.state("undo.handler.error", String(error).slice(0, 200));
+            throw error;
+          } finally {
+            probe.state("undo.handler.end");
+          }
+        }, "tilia-editor-icon");
         button.setAttribute("aria-label", label);
         button.title = label;
         const namespace = "http://www.w3.org/2000/svg";
@@ -1365,6 +1384,7 @@ export const gpxEditorPlugin = {
           start.disabled = !selectedEntry;
           undo.disabled = !session?.history.canUndo() || saving;
           redo.disabled = !session?.history.canRedo() || saving;
+          globalThis.__tiliaTouchUndo?.state("history.controls.updated");
           editName.disabled = !editing || saving || session.buildingTracks;
           before.hidden = editing;
           during.hidden = !editing;

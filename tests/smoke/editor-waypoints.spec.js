@@ -137,8 +137,8 @@ test("display names survive selection, history, and export without becoming GPX 
   expect(xml).toContain("<name>Shared</name>");
 });
 
-function positions(page, id = null) {
-  return page.evaluate(id => {
+function positions(page, id = null, recordUndoRead = false) {
+  return page.evaluate(({ id, recordUndoRead }) => {
     const result = [];
     window.editorHarness.map.eachLayer(layer => {
       const element = layer.getElement?.();
@@ -147,8 +147,110 @@ function positions(page, id = null) {
         result.push({ lat, lon: lng });
       }
     });
+    if (recordUndoRead) window.__tiliaTouchUndo.state("coordinate.read", result);
     return result;
-  }, id);
+  }, { id, recordUndoRead });
+}
+
+// Temporary probe for the SVG pinch case on the investigation branch.
+function installTouchUndoProbe() {
+  const events = [];
+  const windowErrors = new Set();
+  let dropped = 0;
+  const control = label => document.querySelector(`button[aria-label="${label}"]`);
+  const probe = window.__tiliaTouchUndo = {
+    active: false,
+    mark(name, detail) {
+      if (!probe.active) return;
+      if (events.length === 96) {
+        dropped++;
+        return;
+      }
+      events.push({ ms: performance.now(), name, detail });
+    },
+    state(name, detail) {
+      if (!probe.active) return;
+      try {
+        const { map } = window.editorHarness;
+        const { draft, selectedWaypointId, history } = probe.session;
+        const point = draft.waypoints.find(point => point.id === selectedWaypointId);
+        let layer = null;
+        map.eachLayer(item => {
+          if (item.getElement?.()?.dataset.waypointId !== selectedWaypointId) return;
+          const { lat, lng } = item.getLatLng();
+          layer = [lat, lng];
+        });
+        probe.mark(name, {
+          detail,
+          history: history.diagnosticCounts(),
+          draft: point ? [point.lat, point.lon] : null,
+          layer,
+          undoDisabled: control("Undo")?.disabled ?? null,
+          redoDisabled: control("Redo")?.disabled ?? null,
+        });
+      } catch (error) {
+        probe.mark("probe.error", String(error).slice(0, 200));
+      }
+    },
+    arm() {
+      const undo = control("Undo");
+      const record = (name, event) => {
+        const target = event.target.closest?.("button, [data-waypoint-id]") ?? event.target;
+        probe.mark(name, {
+          target: target.getAttribute?.("aria-label") ?? target.dataset?.waypointId ?? target.nodeName,
+          undo: undo?.contains(event.target) ?? false,
+          disabled: undo?.disabled ?? null,
+          pointerType: event.pointerType,
+          pointerId: event.pointerId,
+          trusted: event.isTrusted,
+          prevented: event.defaultPrevented,
+          touches: event.touches?.length,
+        });
+      };
+      for (const type of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "touchcancel", "click"]) {
+        document.addEventListener(type, event => record(`document.${type}`, event), { capture: true, passive: true });
+      }
+      undo?.addEventListener("click", event => record("undo.target.click", event), { capture: true, passive: true });
+      window.addEventListener("error", event => {
+        const message = event.message.slice(0, 200);
+        if (windowErrors.has(message) || windowErrors.size >= 4) return;
+        windowErrors.add(message);
+        probe.mark("window.error", message);
+      });
+      probe.active = true;
+    },
+    finish() {
+      probe.state("observation.end");
+      probe.active = false;
+      return { events, dropped };
+    },
+  };
+}
+
+async function logTouchUndo(page, node, before, actual, immediateError) {
+  let browser;
+  let timer;
+  const observeFailure = immediateError && node.compareStart !== undefined;
+  try {
+    const observation = page.evaluate(async delay => {
+      const probe = window.__tiliaTouchUndo;
+      probe.mark("observation.begin");
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+      return probe.finish();
+    }, observeFailure ? 1750 : 0);
+    browser = observeFailure ? await Promise.race([observation, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("diagnostic observation timed out")),
+        Math.max(0, 1950 - (performance.now() - node.failure)));
+    })]) : await observation;
+  } catch (error) {
+    browser = { error: String(error).slice(0, 200) };
+  } finally {
+    clearTimeout(timer);
+  }
+  const repeat = test.info().repeatEachIndex;
+  const json = JSON.stringify({ repeat, node, before, actual, immediatePassed: !immediateError, browser });
+  const line = Buffer.byteLength(json) <= 20_000 ? json : JSON.stringify({ repeat, error: "diagnostic cap exceeded" });
+  console.log(`TOUCH_UNDO ${line}`);
 }
 
 async function moveMarker(page, marker, { end = true } = {}) {
@@ -551,6 +653,8 @@ test.describe("waypoint drag to pinch", () => {
 
   for (const renderer of ["svg", "canvas"]) {
     test(`discards waypoint movement when a touch becomes a pinch (${renderer})`, async ({ page }) => {
+      const diagnose = renderer === "svg" && process.env.TILIA_TOUCH_UNDO_DIAGNOSTICS === "1";
+      if (diagnose) await page.addInitScript(installTouchUndoProbe);
       await setup(page, renderer, original);
       await tab(page, "Waypoints").tap();
       const marker = markers(page).first();
@@ -586,15 +690,45 @@ test.describe("waypoint drag to pinch", () => {
         expect(await positions(page)).toEqual(before);
         await expect(undo).toBeDisabled();
       }
-      await page.evaluate(() => window.editorHarness.map.setView([35.68, 139.76], 16, { animate: false }));
+      const node = {};
+      node.clockStart = performance.now();
+      const browserClock = await page.evaluate(diagnose => {
+        window.editorHarness.map.setView([35.68, 139.76], 16, { animate: false });
+        if (diagnose) {
+          window.__tiliaTouchUndo.arm();
+          return performance.now();
+        }
+      }, diagnose);
+      node.clockEnd = performance.now();
+      node.browserClock = browserClock;
       const box = await marker.boundingBox();
       const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
       await dispatch("touchStart", [{ x, y }]);
       await dispatch("touchMove", [{ x: x + 36, y: y - 22 }]);
+      node.dragEndSend = performance.now();
       await dispatch("touchEnd", []);
+      node.dragEndReturn = performance.now();
       await expect.poll(() => positions(page)).not.toEqual(before);
-      await undo.tap();
-      expect(await positions(page)).toEqual(before);
+      if (diagnose) {
+        let actual;
+        try {
+          node.tapStart = performance.now();
+          await undo.tap();
+          node.tapReturn = performance.now();
+          actual = await positions(page, null, true);
+          node.compareStart = performance.now();
+          expect(actual).toEqual(before);
+          node.compareEnd = performance.now();
+        } catch (error) {
+          node.failure = performance.now();
+          await logTouchUndo(page, node, before, actual, error);
+          throw error;
+        }
+        await logTouchUndo(page, node, before, actual);
+      } else {
+        await undo.tap();
+        expect(await positions(page)).toEqual(before);
+      }
       await expect(undo).toBeDisabled();
       await expect(button(page, "Redo")).toBeEnabled();
       await cdp.detach();
