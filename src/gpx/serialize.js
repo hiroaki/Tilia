@@ -59,42 +59,50 @@ function validateText(source) {
   for (const [wi, point] of (source.waypoints ?? []).entries()) check(point, `waypoints[${wi}]`, ["name", "description", "symbol"]);
 }
 
-export function serializeGpxSource(source, { creator = "Tilia" } = {}) {
+export function serializeGpxSource(source, { creator = "Tilia", includeBounds = false } = {}) {
   const document = normalizeGpxDocument(source);
   validateText(source);
-  const lines = ['<?xml version="1.0" encoding="UTF-8"?>',
-    `<gpx version="1.1" creator="${escapeXml(creator, "creator")}" xmlns="http://www.topografix.com/GPX/1/1">`];
-  const emit = (indent, tag, value, field) => {
-    if (value !== null && value !== undefined && value !== "") lines.push(`${indent}<${tag}>${escapeXml(value, field)}</${tag}>`);
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      `<gpx version="1.1" creator="${escapeXml(creator, "creator")}" xmlns="http://www.topografix.com/GPX/1/1">`,
+  ];
+  const metadata = [];
+  const bounds = includeBounds ? { minlat: Infinity, minlon: Infinity, maxlat: -Infinity, maxlon: -Infinity } : null;
+  const emit = (output, indent, tag, value, field) => {
+    if (value !== null && value !== undefined && value !== "") output.push(`${indent}<${tag}>${escapeXml(value, field)}</${tag}>`);
   };
-  const names = (value, indent, path) => {
-    emit(indent, "name", value.name, `${path}.name`);
-    emit(indent, "desc", value.description, `${path}.description`);
+  const names = (output, value, indent, path) => {
+    emit(output, indent, "name", value.name, `${path}.name`);
+    emit(output, indent, "desc", value.description, `${path}.description`);
   };
   const point = (value, indent, tag, path) => {
-    lines.push(`${indent}<${tag} lat="${formatGpxDecimal(value.lat)}" lon="${formatGpxDecimal(value.lon)}">`);
-    emit(`${indent}  `, "ele", value.elevation === null ? null : formatGpxDecimal(value.elevation), `${path}.elevation`);
-    emit(`${indent}  `, "time", formatTimestamp(value.timestamp, `${path}.timestamp`), `${path}.timestamp`);
-    names(value, `${indent}  `, path);
-    emit(`${indent}  `, "sym", value.symbol, `${path}.symbol`);
+    const { lat } = value;
+    const lon = value.lon === 180 ? -180 : value.lon;
+    if (bounds) {
+      bounds.minlat = Math.min(bounds.minlat, lat);
+      bounds.minlon = Math.min(bounds.minlon, lon);
+      bounds.maxlat = Math.max(bounds.maxlat, lat);
+      bounds.maxlon = Math.max(bounds.maxlon, lon);
+    }
+    lines.push(`${indent}<${tag} lat="${formatGpxDecimal(lat)}" lon="${formatGpxDecimal(lon)}">`);
+    emit(lines, `${indent}  `, "ele", value.elevation === null ? null : formatGpxDecimal(value.elevation), `${path}.elevation`);
+    emit(lines, `${indent}  `, "time", formatTimestamp(value.timestamp, `${path}.timestamp`), `${path}.timestamp`);
+    names(lines, value, `${indent}  `, path);
+    emit(lines, `${indent}  `, "sym", value.symbol, `${path}.symbol`);
     lines.push(`${indent}</${tag}>`);
   };
-  if (document.metadata.name || document.metadata.description || document.metadata.timestamp !== null) {
-    lines.push("  <metadata>");
-    names(document.metadata, "    ", "metadata");
-    emit("    ", "time", formatTimestamp(document.metadata.timestamp, "metadata.timestamp"), "metadata.timestamp");
-    lines.push("  </metadata>");
-  }
+  names(metadata, document.metadata, "    ", "metadata");
+  emit(metadata, "    ", "time", formatTimestamp(document.metadata.timestamp, "metadata.timestamp"), "metadata.timestamp");
   document.waypoints.forEach((value, wi) => point(value, "  ", "wpt", `waypoints[${wi}]`));
   document.routes.forEach((route, ri) => {
     lines.push("  <rte>");
-    names(route, "    ", `routes[${ri}]`);
+    names(lines, route, "    ", `routes[${ri}]`);
     route.points.forEach((value, pi) => point(value, "    ", "rtept", `routes[${ri}].points[${pi}]`));
     lines.push("  </rte>");
   });
   document.tracks.forEach((track, ti) => {
     lines.push("  <trk>");
-    names(track, "    ", `tracks[${ti}]`);
+    names(lines, track, "    ", `tracks[${ti}]`);
     track.segments.forEach((segment, si) => {
       lines.push("    <trkseg>");
       segment.points.forEach((value, pi) => point(value, "      ", "trkpt", `tracks[${ti}].segments[${si}].points[${pi}]`));
@@ -102,6 +110,12 @@ export function serializeGpxSource(source, { creator = "Tilia" } = {}) {
     });
     lines.push("  </trk>");
   });
+  if (bounds && bounds.minlat !== Infinity) {
+    const attributes = Object.entries(bounds).map(([name, value]) => `${name}="${formatGpxDecimal(value)}"`);
+    metadata.push(`    <bounds ${attributes.join(" ")}/>`);
+  }
+  // The header slot keeps metadata ahead of points without moving the serialized body.
+  if (metadata.length) lines[0] += `\n  <metadata>\n${metadata.join("\n")}\n  </metadata>`;
   lines.push("</gpx>");
   return lines.join("\n");
 }

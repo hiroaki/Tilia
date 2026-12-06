@@ -9,8 +9,8 @@ test("4J-A exports rich immutable GPX and reimports its supported values", async
   await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
   await page.evaluate(async () => {
     const data = { name: "Rich.GPX", metadata: { name: "Rich", description: "<&>", timestamp: 0 },
-      tracks: [{ name: "Track", segments: [{ points: [{ lat: 35.68, lon: 139.76, elevation: 0, timestamp: 0 }, { lat: 35.69, lon: 139.77 }] }] }],
-      routes: [{ name: "Route", points: [{ lat: 35.70, lon: 139.78 }] }], waypoints: [{ name: "<&>", lat: 35.71, lon: 139.79 }] };
+      tracks: [{ name: "Track", segments: [{ points: [{ lat: 35.68, lon: 139.76, elevation: 0, timestamp: 0 }, { lat: 35.69, lon: 179.8 }] }, { points: [] }] }],
+      routes: [{ name: "Route", points: [{ lat: 35.70, lon: -179.7 }] }], waypoints: [{ name: "<&>", lat: 35.71, lon: 180 }] };
     const entry = await window.phase4j.app.domains.gpx.create(data, { visible: false });
     window.phase4j.original = window.phase4j.app.domains.gpx.getDocument(entry.id).document;
   });
@@ -20,6 +20,7 @@ test("4J-A exports rich immutable GPX and reimports its supported values", async
   const download = await pending; expect(download.suggestedFilename()).toBe("Rich.GPX");
   const xml = await readFile(await download.path(), "utf8");
   expect(xml).toContain("&lt;&amp;&gt;"); expect(xml).toContain("<ele>0</ele>");
+  expect(xml).toContain('<bounds minlat="35.68" minlon="-180" maxlat="35.71" maxlon="179.8"/>');
   const result = await page.evaluate(async xml => {
     const { parseGpxText } = await import("/src/gpx/parse.js");
     const { app, original } = window.phase4j;
@@ -28,8 +29,177 @@ test("4J-A exports rich immutable GPX and reimports its supported values", async
     await app.unuse("x-gpx-export");
     return { original, round, anchors: document.querySelectorAll(".tilia-gpx-export-download").length };
   }, xml);
-  expect(result.round).toEqual(result.original); expect(result.anchors).toBe(0); expect(errors).toEqual([]);
+  expect(result.original.waypoints[0].lon).toBe(180);
+  expect(result.round).toEqual({ ...result.original, waypoints: [{ ...result.original.waypoints[0], lon: -180 }] });
+  expect(result.anchors).toBe(0); expect(errors).toEqual([]);
 });
+
+test("GPX Export filters a real download and retains keyboard state across revisions without Editor", async ({ page }) => {
+  const errors = [];
+  const downloads = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("download", download => downloads.push(download.suggestedFilename()));
+  await page.goto("/tests/fixtures/application-lifecycle.html");
+  await page.waitForFunction(() => window.fixtureReady);
+  await page.evaluate(async () => {
+    const app = window.lifecycle.create({ plugins: ["tilia-gpx-domain"] });
+    await app.ready;
+  });
+  const launcher = page.getByRole("button", { name: "GPX export", exact: true });
+  await expect(launcher).toHaveCount(0);
+  await page.evaluate(() => window.lifecycle.app.use("x-gpx-export"));
+  await launcher.click();
+  const select = page.getByRole("combobox", { name: "Layer" });
+  const include = page.getByRole("group", { name: "Include" });
+  const waypoints = include.getByRole("checkbox", { name: /^Waypoints/ });
+  const routes = include.getByRole("checkbox", { name: /^Routes/ });
+  const tracks = include.getByRole("checkbox", { name: /^Tracks/ });
+  const button = page.getByRole("button", { name: "Export GPX", exact: true });
+  await expect(select).toBeDisabled();
+  await expect(button).toBeDisabled();
+  await expect(page.getByText("No GPX document is available.")).toBeVisible();
+  const opacity = () => button.evaluate(node => Number(getComputedStyle(node).opacity));
+  await expect.poll(opacity).toBeLessThan(1);
+  const disabledOpacity = await opacity();
+  await button.click({ force: true });
+  await button.focus();
+  await expect(button).not.toBeFocused();
+  expect(downloads).toEqual([]);
+
+  const id = await page.evaluate(async () => {
+    const { gpx } = window.lifecycle.app.domains;
+    await gpx.create({ name: "Empty document", metadata: { name: "Empty metadata" } });
+    const entry = await gpx.create({
+      name: "Hidden survey",
+      metadata: { name: "Survey metadata" },
+      waypoints: [{ lat: 35.68, lon: 180 }],
+      tracks: [{ name: "Empty segment", segments: [{ points: [] }] }],
+    }, { visible: false });
+    return entry.id;
+  });
+  await select.selectOption({ label: "Hidden survey" });
+  await expect(button).toBeEnabled();
+  await expect.poll(opacity).toBeGreaterThan(disabledOpacity);
+  await expect(waypoints).toHaveAccessibleName("Waypoints (1)");
+  await expect(routes).toHaveAccessibleName("Routes (0)");
+  await expect(tracks).toHaveAccessibleName("Tracks (1)");
+  for (const box of [waypoints, routes, tracks]) await expect(box).toBeChecked();
+  await expect(routes).toBeDisabled();
+  await select.focus();
+  await page.keyboard.press("Tab");
+  await expect(waypoints).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(waypoints).not.toBeChecked();
+
+  await page.evaluate(async id => {
+    const { gpx } = window.lifecycle.app.domains;
+    const { document, revision } = gpx.getDocument(id);
+    await gpx.replaceData(id, { ...document, waypoints: [...document.waypoints, { lat: 35.69, lon: 139.77 }] }, { expectedRevision: revision });
+  }, id);
+  await expect(waypoints).toHaveAccessibleName("Waypoints (2)");
+  await expect(waypoints).not.toBeChecked();
+  await expect(waypoints).toBeFocused();
+  await tracks.uncheck();
+  await expect(button).toBeEnabled();
+  await page.evaluate(async id => {
+    const { gpx } = window.lifecycle.app.domains;
+    const { document, revision } = gpx.getDocument(id);
+    window.lifecycle.savedWaypoints = document.waypoints;
+    await gpx.replaceData(id, { ...document, waypoints: [], routes: [{ name: "Latest route", points: [] }] }, { expectedRevision: revision });
+  }, id);
+  await expect(waypoints).toHaveAccessibleName("Waypoints (0)");
+  await expect(waypoints).toBeDisabled();
+  await expect(waypoints).toBeChecked();
+  await expect(routes).toHaveAccessibleName("Routes (1)");
+  await expect(routes).toBeEnabled();
+  await expect(routes).toBeChecked();
+  await page.evaluate(async id => {
+    const { gpx } = window.lifecycle.app.domains;
+    const { document, revision } = gpx.getDocument(id);
+    await gpx.replaceData(id, { ...document, waypoints: window.lifecycle.savedWaypoints }, { expectedRevision: revision });
+  }, id);
+  await expect(waypoints).toBeEnabled();
+  await expect(waypoints).not.toBeChecked();
+  await expect(tracks).not.toBeChecked();
+
+  const downloadGpx = async (filename, expectedChildren, metadata, activate = () => button.click()) => {
+    const pending = page.waitForEvent("download");
+    await activate();
+    const download = await pending;
+    expect(download.suggestedFilename()).toBe(filename);
+    const xml = await readFile(await download.path(), "utf8");
+    const parsed = await page.evaluate(xml => {
+      const { documentElement } = new DOMParser().parseFromString(xml, "application/xml");
+      return {
+        children: [...documentElement.children].map(node => node.localName),
+        metadata: documentElement.querySelector("metadata > name")?.textContent,
+      };
+    }, xml);
+    expect(parsed).toEqual({ children: expectedChildren, metadata });
+    return xml;
+  };
+  expect(await downloadGpx("Hidden survey.gpx", ["metadata", "rte"], "Survey metadata")).toContain("Latest route");
+  await routes.uncheck();
+  for (const box of [waypoints, routes, tracks]) await expect(box).not.toBeChecked();
+  await expect(button).toBeEnabled();
+  const excluded = await downloadGpx("Hidden survey.gpx", ["metadata"], "Survey metadata", () => button.press("Enter"));
+  expect(excluded).not.toContain("<bounds");
+
+  await select.selectOption({ label: "Empty document" });
+  for (const box of [waypoints, routes, tracks]) {
+    await expect(box).toBeChecked();
+    await expect(box).toBeDisabled();
+  }
+  await expect(waypoints).toHaveAccessibleName("Waypoints (0)");
+  await expect(routes).toHaveAccessibleName("Routes (0)");
+  await expect(tracks).toHaveAccessibleName("Tracks (0)");
+  await expect(button).toBeEnabled();
+  const empty = await downloadGpx("Empty document.gpx", ["metadata"], "Empty metadata");
+  expect(empty).not.toContain("<bounds");
+  await select.selectOption({ label: "Hidden survey" });
+  await expect(waypoints).toHaveAccessibleName("Waypoints (2)");
+  await expect(routes).toHaveAccessibleName("Routes (1)");
+  await expect(tracks).toHaveAccessibleName("Tracks (1)");
+  for (const box of [waypoints, routes, tracks]) {
+    await expect(box).toBeEnabled();
+    await expect(box).not.toBeChecked();
+  }
+  await waypoints.check();
+  const waypointsOnly = await downloadGpx("Hidden survey.gpx", ["metadata", "wpt", "wpt"], "Survey metadata");
+  expect(waypointsOnly).toContain('<wpt lat="35.68" lon="-180">');
+  expect(waypointsOnly).toContain('<bounds minlat="35.68" minlon="-180" maxlat="35.69" maxlon="139.77"/>');
+  await launcher.click();
+  await expect(include).toHaveCount(0);
+  await launcher.click();
+  await expect(select.locator("option:checked")).toHaveText("Hidden survey");
+  await expect(waypoints).toHaveAccessibleName("Waypoints (2)");
+  await expect(routes).toHaveAccessibleName("Routes (1)");
+  await expect(tracks).toHaveAccessibleName("Tracks (1)");
+  await expect(waypoints).toBeChecked();
+  await expect(routes).not.toBeChecked();
+  await expect(tracks).not.toBeChecked();
+  await downloadGpx("Hidden survey.gpx", ["metadata", "wpt", "wpt"], "Survey metadata");
+  await waypoints.uncheck();
+  await tracks.check();
+  const emptyTrack = await downloadGpx("Hidden survey.gpx", ["metadata", "trk"], "Survey metadata");
+  expect(emptyTrack).toContain("<trkseg>");
+  expect(emptyTrack).not.toContain("<bounds");
+
+  await page.evaluate(() => window.lifecycle.app.entries.clear());
+  await expect(select).toBeDisabled();
+  await expect(button).toBeDisabled();
+  expect(downloads).toEqual([
+    "Hidden survey.gpx", "Hidden survey.gpx", "Empty document.gpx",
+    "Hidden survey.gpx", "Hidden survey.gpx", "Hidden survey.gpx",
+  ]);
+
+  await page.evaluate(() => window.lifecycle.app.unuse("x-gpx-export"));
+  await expect(launcher).toHaveCount(0);
+  await expect(include).toHaveCount(0);
+  await expect(page.locator(".tilia-gpx-export-download")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 for (const tracksOnly of [false, true]) {
   test(`Save Copy exports and reimports ${tracksOnly ? "tracks only" : "the full GPX document"}`, async ({ page }) => {
     await page.goto("/tests/fixtures/phase-4j/");
