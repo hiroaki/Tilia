@@ -1,0 +1,149 @@
+name: Investigate touch smoke failures
+
+on:
+  push:
+    branches:
+      - investigate/touch-smoke-ci
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Playwright ${{ matrix.playwright }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        playwright: ['1.65.0', '1.64.1', '1.65.2']
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLAYWRIGHT_VERSION: ${{ matrix.playwright }}
+      npm_config_fetch_retries: '0'
+      EVIDENCE: ${{ runner.temp }}/touch-smoke
+      BASELINE_SHA: 9cc73d73507f445c7227c8408cc38a14732b5c80
+      TOUCH_TESTS: 'pinch and native touchcancel discard Route preview \((svg|canvas)\)$|taps to select, discards a cancelled drag, and commits a completed drag$|discards waypoint movement when a touch becomes a pinch \((svg|canvas)\)$'
+
+    steps:
+      - name: Checkout investigation branch
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+
+      - name: Verify the baseline tree
+        run: |
+          mkdir -p "$EVIDENCE"
+          {
+            printf 'Workflow commit: %s\n' "$(git rev-parse HEAD)"
+            printf 'Baseline commit: %s\n' "$BASELINE_SHA"
+            git merge-base --is-ancestor "$BASELINE_SHA" HEAD
+            test "$(git diff --name-only "$BASELINE_SHA" HEAD)" = .github/workflows/investigate-touch-smoke.yml
+            uname -sm
+            cat /etc/os-release
+            printf 'Runner: %s %s\n' "$RUNNER_OS" "$RUNNER_ARCH"
+            printf 'Image: %s %s\n' "$ImageOS" "$ImageVersion"
+          } | tee "$EVIDENCE/environment.log"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.1'
+          cache: npm
+
+      - name: Install baseline dependencies
+        run: |
+          {
+            node --version
+            npm --version
+          } | tee -a "$EVIDENCE/environment.log"
+          npm ci 2>&1 | tee "$EVIDENCE/npm-ci.log"
+
+      - name: Apply the comparison Playwright version
+        if: matrix.playwright != '1.65.0'
+        run: |
+          cp package-lock.json "$RUNNER_TEMP/tilia-baseline-lock.json"
+          npm install --save-dev --save-exact --no-audit --no-fund "@playwright/test@$PLAYWRIGHT_VERSION" 2>&1 | tee "$EVIDENCE/npm-playwright.log"
+          git diff -- package.json package-lock.json > "$EVIDENCE/dependency.diff"
+          node --input-type=commonjs <<'NODE' | tee -a "$EVIDENCE/environment.log"
+          const assert = require("node:assert/strict");
+          const fs = require("node:fs");
+          const read = path => JSON.parse(fs.readFileSync(path, "utf8"));
+          const withoutPlaywright = lock => {
+            delete lock.packages[""].devDependencies["@playwright/test"];
+            for (const name of ["@playwright/test", "playwright", "playwright-core"]) {
+              delete lock.packages["node_modules/" + name];
+            }
+            return lock;
+          };
+          assert.deepEqual(withoutPlaywright(read("package-lock.json")), withoutPlaywright(read(process.env.RUNNER_TEMP + "/tilia-baseline-lock.json")));
+          console.log("All other lockfile entries match the baseline.");
+          NODE
+
+      - name: Install matching Chromium
+        run: ./node_modules/.bin/playwright install --with-deps chromium 2>&1 | tee "$EVIDENCE/browser-install.log"
+
+      - name: Record the installed versions and launched browser
+        run: |
+          DEBUG=pw:browser node --input-type=commonjs <<'NODE' 2>&1 | tee -a "$EVIDENCE/environment.log"
+          const assert = require("node:assert/strict");
+          const fs = require("node:fs");
+          const { chromium } = require("playwright");
+          (async () => {
+            for (const name of ["@playwright/test", "playwright", "playwright-core"]) {
+              const { version } = require(name + "/package.json");
+              console.log(name, version);
+              assert.equal(version, process.env.PLAYWRIGHT_VERSION);
+            }
+            const manifest = JSON.parse(fs.readFileSync("node_modules/playwright-core/browsers.json", "utf8"));
+            const shell = manifest.browsers.find(browser => browser.name === "chromium-headless-shell");
+            console.log("Chrome Headless Shell:", shell.browserVersion, "revision", shell.revision);
+            const browser = await chromium.launch({ headless: true });
+            try {
+              console.log("Launched Chromium:", browser.version());
+              assert.equal(browser.version(), shell.browserVersion);
+            } finally {
+              await browser.close();
+            }
+          })().catch(error => { console.error(error); process.exitCode = 1; });
+          NODE
+
+      - name: Verify the five selected tests
+        run: |
+          ./node_modules/.bin/playwright test \
+            tests/smoke/editor-route-editing.spec.js tests/smoke/editor-waypoints.spec.js \
+            --project=regression --grep "$TOUCH_TESTS" --list --reporter=list \
+            | tee "$EVIDENCE/selected-tests.log"
+          grep -Fx 'Total: 5 tests in 2 files' "$EVIDENCE/selected-tests.log"
+
+      - name: Run 50 targeted cases
+        id: targeted
+        run: |
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="$EVIDENCE/targeted.json"
+          export PLAYWRIGHT_HTML_OUTPUT_DIR="$EVIDENCE/targeted-report"
+          ./node_modules/.bin/playwright test \
+            tests/smoke/editor-route-editing.spec.js tests/smoke/editor-waypoints.spec.js \
+            --project=regression --grep "$TOUCH_TESTS" --workers=2 --repeat-each=10 --retries=0 \
+            --reporter=list,json,html --trace=retain-on-failure --output="$EVIDENCE/targeted-results" \
+            2>&1 | tee "$EVIDENCE/targeted.log"
+
+      - name: Run full baseline once if the targeted cases pass
+        if: matrix.playwright == '1.65.0' && steps.targeted.outcome == 'success'
+        run: |
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="$EVIDENCE/full.json"
+          export PLAYWRIGHT_HTML_OUTPUT_DIR="$EVIDENCE/full-report"
+          npm run test:smoke -- --workers=2 --retries=0 --reporter=list,json,html \
+            --output="$EVIDENCE/full-results" 2>&1 | tee "$EVIDENCE/full.log"
+
+      - name: Upload logs and Playwright reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: touch-smoke-playwright-${{ matrix.playwright }}
+          path: ${{ runner.temp }}/touch-smoke
+          retention-days: 7
+          if-no-files-found: error
