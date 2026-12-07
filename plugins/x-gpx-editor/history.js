@@ -11,16 +11,12 @@ export function createHistory(applyOperation) {
       return true;
     },
     undo() {
-      const probe = globalThis.__tiliaTouchUndo;
-      probe?.state("history.undo.begin");
       const operation = undoStack.pop();
       if (!operation) {
         return null;
       }
       applyOperation(operation, "reverse");
-      probe?.state("history.undo.draft", operation.type);
       redoStack.push(operation);
-      probe?.state("history.undo.complete", operation.type);
       return operation;
     },
     redo() {
@@ -37,9 +33,6 @@ export function createHistory(applyOperation) {
     },
     canRedo() {
       return redoStack.length > 0;
-    },
-    diagnosticCounts() {
-      return { undo: undoStack.length, redo: redoStack.length };
     },
   };
 }
