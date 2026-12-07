@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { instrumentPointerListeners, pointerBaseline } from "../helpers/pointer-listeners.js";
 import { dragTouch } from "../helpers/touch-drag.js";
-import { logTouchUndoFailure, observeTouchUndo } from "../helpers/touch-undo-diagnostics.js";
 
 const sourcePoint = {
   name: "Bridge", lat: 35.6801234567, lon: 139.7581234567,
@@ -498,7 +497,6 @@ for (const termination of ["unuse", "destroy"]) {
 }
 
 test.describe("touch waypoint editing", () => {
-  test.afterEach(logTouchUndoFailure);
   test.use({ hasTouch: true });
 
   test("taps to select, discards a cancelled drag, and commits a completed drag", async ({ page }) => {
@@ -530,7 +528,6 @@ test.describe("touch waypoint editing", () => {
     expect(await positions(page)).toEqual(before);
     await expect(button(page, "Undo")).toBeDisabled();
     const { x, y } = await contact();
-    await observeTouchUndo(marker);
     await dragTouch(cdp, { x, y }, { x: x + 36, y: y - 36 }, { beforeRelease: expectPreview });
     expect(await positions(page)).not.toEqual(before);
     await button(page, "Undo").tap();
@@ -558,7 +555,6 @@ test("preserves unchanged legacy longitude and timestamp when editing a waypoint
 });
 
 test.describe("waypoint drag to pinch", () => {
-  test.afterEach(logTouchUndoFailure);
   test.use({ hasTouch: true });
 
   for (const renderer of ["svg", "canvas"]) {
@@ -601,7 +597,6 @@ test.describe("waypoint drag to pinch", () => {
       await page.evaluate(() => window.editorHarness.map.setView([35.68, 139.76], 16, { animate: false }));
       const box = await marker.boundingBox();
       const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
-      await observeTouchUndo(marker);
       await dragTouch(cdp, { x, y }, { x: x + 36, y: y - 22 });
       await expect.poll(() => positions(page)).not.toEqual(before);
       await undo.tap();

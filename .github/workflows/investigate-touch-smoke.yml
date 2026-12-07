@@ -1,4 +1,4 @@
-name: Verify paced touch smoke tests
+name: Verify full Tilia regression
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   observe:
-    name: Repeat five touch cases on Chromium
+    name: Unit and full Chromium smoke regression
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -18,7 +18,7 @@ jobs:
         shell: bash
     env:
       npm_config_fetch_retries: '0'
-      TOUCH_TESTS: 'pinch and native touchcancel discard Route preview \((svg|canvas)\)$|taps to select, discards a cancelled drag, and commits a completed drag$|discards waypoint movement when a touch becomes a pinch \((svg|canvas)\)$'
+      PLAYWRIGHT_NO_COPY_PROMPT: '1'
 
     steps:
       - name: Checkout investigation branch
@@ -37,7 +37,7 @@ jobs:
           npm ci --no-audit --no-fund
           ./node_modules/.bin/playwright install --with-deps chromium
 
-      - name: Verify the runtime and selected test
+      - name: Verify the runtime and smoke selection
         run: |
           git rev-parse HEAD
           uname -sm
@@ -67,30 +67,26 @@ jobs:
             }
           })().catch(error => { console.error(error); process.exitCode = 1; });
           NODE
-          ./node_modules/.bin/playwright test tests/smoke/editor-route-editing.spec.js tests/smoke/editor-waypoints.spec.js \
-            --project=regression --grep "$TOUCH_TESTS" --list --reporter=list \
-            | tee "$RUNNER_TEMP/touch-undo-list.txt"
-          grep -Fx 'Total: 5 tests in 2 files' "$RUNNER_TEMP/touch-undo-list.txt"
+          ./node_modules/.bin/playwright test --list --reporter=list > "$RUNNER_TEMP/smoke-full-list.txt"
+          grep -E '^Total: 334 tests in [0-9]+ files$' "$RUNNER_TEMP/smoke-full-list.txt"
 
-      - name: Run five touch smoke cases twenty times
+      - name: Run unit and structure tests
+        run: npm test
+
+      - name: Run all Chromium smoke tests
         run: |
-          log="$RUNNER_TEMP/touch-undo.log"
+          log="$RUNNER_TEMP/smoke-full.log"
           set +e
-          ./node_modules/.bin/playwright test tests/smoke/editor-route-editing.spec.js tests/smoke/editor-waypoints.spec.js \
-            --project=regression --grep "$TOUCH_TESTS" --workers=2 --repeat-each=20 --retries=0 \
-            --reporter=list --trace=off --output="$RUNNER_TEMP/touch-undo-results" \
-            2>&1 | head -c 750001 > "$log"
+          npm run test:smoke -- --workers=2 --retries=0 --reporter=list --trace=off \
+            --output="$RUNNER_TEMP/smoke-full-results" 2>&1 | head -c 750001 > "$log"
           statuses=("${PIPESTATUS[@]}")
           set -e
           bytes=$(wc -c < "$log")
           if (( bytes > 750000 )); then
-            echo "::error::Touch smoke output exceeded the 750000-byte diagnostic budget."
+            echo "::error::Smoke output exceeded the 750000-byte budget."
             exit 1
           fi
           test "${statuses[1]}" = 0
           printf 'Recorded test output: %s bytes\n' "$bytes"
           cat "$log"
-          if [ "${statuses[0]}" != 0 ]; then
-            find "$RUNNER_TEMP/touch-undo-results" -name error-context.md -exec grep -H -E '^[[:space:]]*- button "(Undo|Redo)"' {} + || true
-          fi
           exit "${statuses[0]}"
