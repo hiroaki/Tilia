@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { instrumentPointerListeners, pointerBaseline } from "../helpers/pointer-listeners.js";
 import { dragTouch } from "../helpers/touch-drag.js";
+import { logTouchUndoFailure, observeTouchUndo } from "../helpers/touch-undo-diagnostics.js";
 
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const tab = (page, name) => page.getByRole("tab", { name, exact: true });
@@ -405,6 +406,7 @@ for (const renderer of ["svg", "canvas"]) {
 }
 
 test.describe("Route touch gestures", () => {
+  test.afterEach(logTouchUndoFailure);
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 900, height: 700 } });
   for (const renderer of ["svg", "canvas"]) {
     test(`pinch and native touchcancel discard Route preview (${renderer})`, async ({ page }) => {
@@ -446,6 +448,7 @@ test.describe("Route touch gestures", () => {
       await expect(button(page, "Undo")).toBeDisabled();
       await page.evaluate(zoom => window.editorHarness.map.setView([35.68, 139.76], zoom, { animate: false }), initialZoom);
       const { x, y, id: touchId } = await contact(markerFor(page, id));
+      await observeTouchUndo(markerFor(page, id));
       await dragTouch(client, { x, y }, { x: x + 37, y: y - 37 }, { id: touchId, beforeRelease: expectPreview });
       await expect(button(page, "Undo")).toBeEnabled();
       await button(page, "Undo").tap();

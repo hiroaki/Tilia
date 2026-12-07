@@ -1,11 +1,11 @@
 import { setTimeout as waitForInputInterval } from "node:timers/promises";
 
-// Gradual moves empirically preserved tap-generated clicks on Chromium 158
-// under Linux. The browser mechanism behind the missing clicks is unconfirmed.
+// Pace moves and pause before release as an empirical workaround for missing
+// subsequent tap clicks on Chromium 158 under Linux. The mechanism is unconfirmed.
 export async function dragTouch(cdp, from, to, {
   steps = 3,
   moveIntervalMs = 30,
-  releasePauseMs = 0,
+  releasePauseMs = 100,
   id,
   beforeRelease,
 } = {}) {
