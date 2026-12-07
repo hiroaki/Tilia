@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { instrumentPointerListeners, pointerBaseline } from "../helpers/pointer-listeners.js";
+import { dragTouch } from "../helpers/touch-drag.js";
 
 const sourcePoint = {
   name: "Bridge", lat: 35.6801234567, lon: 139.7581234567,
@@ -506,21 +507,28 @@ test.describe("touch waypoint editing", () => {
     await expect(marker).toHaveClass(/tilia-waypoint-selected/);
     const before = await positions(page);
     const cdp = await page.context().newCDPSession(page);
-    async function touchMove(finish) {
+    const contact = async () => {
       const box = await marker.boundingBox();
-      const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
+      return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+    };
+    const expectPreview = async () => {
+      expect(await positions(page)).not.toEqual(before);
+    };
+    async function cancelDrag() {
+      const { x, y } = await contact();
       const dispatch = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
       await dispatch("touchStart", [{ x, y }]);
       for (const offset of [12, 24, 36]) {
         await dispatch("touchMove", [{ x: x + offset, y: y - offset }]);
       }
-      expect(await positions(page)).not.toEqual(before);
-      await dispatch(finish, []);
+      await expectPreview();
+      await dispatch("touchCancel", []);
     }
-    await touchMove("touchCancel");
+    await cancelDrag();
     expect(await positions(page)).toEqual(before);
     await expect(button(page, "Undo")).toBeDisabled();
-    await touchMove("touchEnd");
+    const { x, y } = await contact();
+    await dragTouch(cdp, { x, y }, { x: x + 36, y: y - 36 }, { beforeRelease: expectPreview });
     expect(await positions(page)).not.toEqual(before);
     await button(page, "Undo").tap();
     expect(await positions(page)).toEqual(before);
@@ -589,9 +597,7 @@ test.describe("waypoint drag to pinch", () => {
       await page.evaluate(() => window.editorHarness.map.setView([35.68, 139.76], 16, { animate: false }));
       const box = await marker.boundingBox();
       const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
-      await dispatch("touchStart", [{ x, y }]);
-      await dispatch("touchMove", [{ x: x + 36, y: y - 22 }]);
-      await dispatch("touchEnd", []);
+      await dragTouch(cdp, { x, y }, { x: x + 36, y: y - 22 });
       await expect.poll(() => positions(page)).not.toEqual(before);
       await undo.tap();
       expect(await positions(page)).toEqual(before);

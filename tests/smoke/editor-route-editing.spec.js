@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { instrumentPointerListeners, pointerBaseline } from "../helpers/pointer-listeners.js";
+import { dragTouch } from "../helpers/touch-drag.js";
 
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const tab = (page, name) => page.getByRole("tab", { name, exact: true });
@@ -413,15 +414,18 @@ test.describe("Route touch gestures", () => {
       const id = initial.markers[0].id;
       await markerFor(page, id).tap();
       const { client, send: dispatch, contact } = await routeTouch(page);
+      const expectPreview = async () => {
+        const preview = await routeDrawing(page);
+        expect(preview.lines[0].positions[0]).not.toEqual(initial.lines[0].positions[0]);
+        expect(preview.lines[0].positions[0]).toEqual(preview.markers[0].position);
+      };
       async function begin() {
         const a = await contact(markerFor(page, id));
         await dispatch("touchStart", [a]);
         for (const delta of [12, 25, 37]) {
           await dispatch("touchMove", [{ ...a, x: a.x + delta, y: a.y - delta }]);
         }
-        const preview = await routeDrawing(page);
-        expect(preview.lines[0].positions[0]).not.toEqual(initial.lines[0].positions[0]);
-        expect(preview.lines[0].positions[0]).toEqual(preview.markers[0].position);
+        await expectPreview();
         return { ...a, x: a.x + 37, y: a.y - 37 };
       }
       await begin();
@@ -441,8 +445,8 @@ test.describe("Route touch gestures", () => {
       await expect.poll(() => page.evaluate(() => window.editorHarness.map.getZoom())).toBeGreaterThan(initialZoom);
       await expect(button(page, "Undo")).toBeDisabled();
       await page.evaluate(zoom => window.editorHarness.map.setView([35.68, 139.76], zoom, { animate: false }), initialZoom);
-      await begin();
-      await dispatch("touchEnd", []);
+      const { x, y, id: touchId } = await contact(markerFor(page, id));
+      await dragTouch(client, { x, y }, { x: x + 37, y: y - 37 }, { id: touchId, beforeRelease: expectPreview });
       await expect(button(page, "Undo")).toBeEnabled();
       await button(page, "Undo").tap();
       expect((await routeDrawing(page)).lines).toEqual(initial.lines);
