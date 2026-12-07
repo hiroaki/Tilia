@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { setTimeout as waitForInputInterval } from "node:timers/promises";
 import { instrumentPointerListeners, pointerBaseline } from "../helpers/pointer-listeners.js";
 
 const sourcePoint = {
@@ -207,7 +208,7 @@ function installTouchUndoProbe() {
           touches: event.touches?.length,
         });
       };
-      for (const type of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "touchcancel", "click"]) {
+      for (const type of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchmove", "touchend", "touchcancel", "click"]) {
         document.addEventListener(type, event => record(`document.${type}`, event), { capture: true, passive: true });
       }
       undo?.addEventListener("click", event => record("undo.target.click", event), { capture: true, passive: true });
@@ -703,13 +704,26 @@ test.describe("waypoint drag to pinch", () => {
       node.browserClock = browserClock;
       const box = await marker.boundingBox();
       const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
+      const move = (dx, dy) => {
+        if (diagnose) (node.dragMoveSends ??= []).push(performance.now());
+        return dispatch("touchMove", [{ x: x + dx, y: y + dy }]);
+      };
       await dispatch("touchStart", [{ x, y }]);
-      await dispatch("touchMove", [{ x: x + 36, y: y - 22 }]);
+      if (diagnose) {
+        // Pace the intermediate moves while preserving the original endpoint.
+        await move(12, -7);
+        await waitForInputInterval(30);
+        await move(24, -15);
+        await waitForInputInterval(30);
+      }
+      await move(36, -22);
+      if (diagnose) await waitForInputInterval(100);
       node.dragEndSend = performance.now();
       await dispatch("touchEnd", []);
       node.dragEndReturn = performance.now();
       await expect.poll(() => positions(page)).not.toEqual(before);
       if (diagnose) {
+        await waitForInputInterval(Math.max(0, Math.ceil(node.dragEndReturn + 300 - performance.now())));
         let actual;
         try {
           node.tapStart = performance.now();
