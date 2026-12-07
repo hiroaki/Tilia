@@ -655,10 +655,10 @@ test.describe("waypoint drag to pinch", () => {
   for (const renderer of ["svg", "canvas"]) {
     test(`discards waypoint movement when a touch becomes a pinch (${renderer})`, async ({ page }) => {
       const diagnose = renderer === "svg" && process.env.TILIA_TOUCH_UNDO_DIAGNOSTICS === "1";
-      const intervals = [0, 50, 100, 200, 300];
-      const waitMs = diagnose && process.env.TILIA_TOUCH_UNDO_SWEEP === "1"
-        ? intervals[test.info().repeatEachIndex % intervals.length] : 0;
-      const node = { startedAt: Date.now(), waitMs };
+      // Run C first so one local execution exercises both frame callbacks.
+      const conditions = ["C", "A", "B", "D"];
+      const condition = diagnose ? conditions[test.info().repeatEachIndex % conditions.length] : null;
+      const node = { startedAt: Date.now(), condition, dragMoves: 0 };
       if (diagnose) await page.addInitScript(installTouchUndoProbe);
       await setup(page, renderer, original);
       await tab(page, "Waypoints").tap();
@@ -707,16 +707,39 @@ test.describe("waypoint drag to pinch", () => {
       node.browserClock = browserClock;
       const box = await marker.boundingBox();
       const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
+      const move = (dx, dy) => {
+        node.dragMoves++;
+        return dispatch("touchMove", [{ x: x + dx, y: y + dy }]);
+      };
       await dispatch("touchStart", [{ x, y }]);
-      await dispatch("touchMove", [{ x: x + 36, y: y - 22 }]);
+      if (condition === "B" || condition === "D") {
+        await move(12, -7);
+        await waitForInputInterval(30);
+        await move(24, -15);
+        await waitForInputInterval(30);
+      }
+      await move(36, -22);
+      if (condition === "A" || condition === "D") await waitForInputInterval(100);
       node.dragEndSend = performance.now();
       await dispatch("touchEnd", []);
       node.dragEndReturn = performance.now();
       await expect.poll(() => positions(page)).not.toEqual(before);
       if (diagnose) {
-        if (waitMs > 0) await waitForInputInterval(waitMs);
         let actual;
         try {
+          if (condition === "C") {
+            await page.evaluate(() => new Promise(resolve => {
+              const probe = window.__tiliaTouchUndo;
+              probe.mark("raf.begin");
+              requestAnimationFrame(() => {
+                probe.mark("raf.first");
+                requestAnimationFrame(() => {
+                  probe.mark("raf.second");
+                  resolve();
+                });
+              });
+            }));
+          }
           node.tapStart = performance.now();
           await undo.tap();
           node.tapReturn = performance.now();

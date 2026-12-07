@@ -20,7 +20,6 @@ jobs:
       npm_config_fetch_retries: '0'
       PLAYWRIGHT_NO_COPY_PROMPT: '1'
       TILIA_TOUCH_UNDO_DIAGNOSTICS: '1'
-      TILIA_TOUCH_UNDO_SWEEP: '1'
       TOUCH_TEST: 'discards waypoint movement when a touch becomes a pinch \(svg\)$'
 
     steps:
@@ -75,12 +74,12 @@ jobs:
             | tee "$RUNNER_TEMP/touch-undo-list.txt"
           grep -Fx 'Total: 1 test in 1 file' "$RUNNER_TEMP/touch-undo-list.txt"
 
-      - name: Compare five intervals across fifty touch Undo sequences
+      - name: Compare four input sequences across forty touch Undo tests
         run: |
           log="$RUNNER_TEMP/touch-undo.log"
           set +e
           ./node_modules/.bin/playwright test tests/smoke/editor-waypoints.spec.js \
-            --project=regression --grep "$TOUCH_TEST" --workers=2 --repeat-each=50 --retries=0 \
+            --project=regression --grep "$TOUCH_TEST" --workers=2 --repeat-each=40 --retries=0 \
             --reporter=list --trace=off --output="$RUNNER_TEMP/touch-undo-results" \
             2>&1 | head -c 750001 > "$log"
           statuses=("${PIPESTATUS[@]}")
