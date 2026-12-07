@@ -68,6 +68,15 @@ describe("serializeGpxSource", () => {
     expect(xml).not.toContain("<trkpt ");
   });
 
+  it("preserves carriage returns in canonical text through XML parsing", () => {
+    const source = normalizeGpxDocument({
+      metadata: { description: "First\r\nSecond\rThird & &#xD;" },
+      routes: [{ description: "A\rB", points: [{ lat: 35, lon: 135, description: "C\r\nD" }] }],
+    });
+
+    expect(parseGpxText(serializeGpxSource(source), { createDomParser })).toEqual(source);
+  });
+
   it("preserves empty named and unnamed routes", () => {
     const routes = [
       { name: "Empty", points: [] },

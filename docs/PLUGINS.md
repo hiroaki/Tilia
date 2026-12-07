@@ -87,7 +87,7 @@ These repository plugins use the `x-` namespace and reside under `plugins/`. The
 
 | ID | Requires | Behavior |
 | --- | --- | --- |
-| `x-track-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Edits an independent GPX track draft and saves a new entry |
+| `x-gpx-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Edits tracks, routes, and waypoints in a detached GPX draft, then saves a new entry |
 | `x-gpx-export` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Downloads a `.gpx` file with the selected data types from a GPX entry |
 | `x-route-search` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Searches through Phloem and imports results as tracks with Start/Via/Goal waypoints |
 | `x-milestone` | `tilia-gpx-domain` | Deprecated. Use `x-distance-markers` |
@@ -118,7 +118,7 @@ Open **Elevation** for a track containing elevation data. Hover to locate chart 
 
 In both modes the elevation chart reserves horizontal space for the estimated distance between segments of the same track. Track mode draws a dashed line there. Segment mode leaves that space blank and counts only recorded distance in the panel total. Hovering or clicking in a gap targets the nearest recorded sample with elevation along the horizontal axis. Separate tracks add no geographic distance between them.
 
-By default, the built-in renderer cycles through the preset palette once per GPX entry. All tracks and routes in that entry start with the same color. In **Layers**, use the color swatch beside a visible track or route to give just that object a temporary color. The swatch is display-only when the object cannot be recolored. Temporary colors survive panel and visibility changes. Replacing or removing the GPX, changing its preset with `setStylePreset()`, or removing the renderer clears them. They are not serialized to GPX or copied by Track Editor.
+By default, the built-in renderer cycles through the preset palette once per GPX entry. All tracks and routes in that entry start with the same color. In **Layers**, use the color swatch beside a visible track or route to give just that object a temporary color. The swatch is display-only when the object cannot be recolored. Temporary colors survive panel and visibility changes. Replacing or removing the GPX, changing its preset with `setStylePreset()`, or removing the renderer clears them. They are not serialized to GPX or copied by GPX Editor.
 
 The [viewer sample](../samples/viewer/index.html) combines GPX and Photos. In the Layers panel, select a track name to show its distance markers. Select the same name again to clear the selection. The [embed gallery](../samples/embed/index.html) demonstrates separate map instances.
 
@@ -191,6 +191,8 @@ The Viewer includes `tilia-settings`. To add the panel to another application, i
 
 `tilia-gpx-input` recognizes `.gpx` names or `application/gpx+xml`; `tilia-jpeg-input` recognizes `.jpg`/`.jpeg` names or `image/jpeg`. `app.load` dispatches a file to installed handlers. A filename extension is useful when a fetched resource has a generic MIME type. These plugins do not accept a URL string as a file: fetch and wrap it as shown in the README, or use a remote input transport.
 
+Configure `advisoryLimits` and `hardLimits` on `tilia-gpx-domain` before listing `tilia-gpx-input` or another dependent plugin. The standard handler reads both settings for every file, including local selections, drops, and remote files dispatched by `app.load` or a transport. Advisory Limits supply the Route count policy. Hard Limits protect file reading and XML parsing. See the [GPX input limits API](API.md#gpx-input-limits) for defaults, units, getters, and direct parser usage.
+
 | Plugin | Option | Default | Use |
 | --- | --- | --- | --- |
 | `tilia-url-import`, `tilia-query-import` | `timeoutMs` | `15000` | Positive safe integer, at most `2147483647`, in milliseconds |
@@ -199,7 +201,7 @@ The Viewer includes `tilia-settings`. To add the panel to another application, i
 
 For query import, open a viewer page with a URL such as `?gpx=https%3A%2F%2Fexample.com%2Ftrack.gpx`, replacing the illustrative remote URL with a real resource. The plugin reads the first matching parameter and starts once input handlers are available; `app.ready` does not wait for this background import to finish.
 
-Remote transports accept only HTTP/HTTPS. Cross-origin resources require CORS permission. URL and query imports share timeout and response-size checks; these limits do not apply to your own `fetch` calls or local file input. Cancelling a batch or timing out does not remove already committed entries.
+Remote transports accept only HTTP/HTTPS. Cross-origin resources require CORS permission. URL and query imports share a 15-second default timeout and a 10 MiB default response-body limit. Those network limits are independent of the GPX handler's read and parse limits. The transport checks a declared Content-Length and counts delivered bytes from Fetch's decoded response stream. It cancels the reader on overflow. When a stream is unavailable, the transport checks the Blob size after receiving the full body. Your own `fetch` calls need their own network limits. Cancelling a batch or timing out does not remove already committed entries.
 
 The file picker's accepted formats follow installed input handlers. File and drop batches process files sequentially, so importing a matching GPX before a JPEG matters for inference.
 
@@ -249,15 +251,21 @@ await app.ready;
 
 `baseMapOptions` also supports `mapOptions`, `tileUrl`, `tileOptions`, `baseLayers`, and `selectedBaseLayerId`. Initial selection must reference a definition available during map construction; provider plugins register later. `baseLayerOverrides` merges by definition ID and can override metadata/options, including `visibleInSelector`. Plugins register and select definitions through guarded `context.baseMaps`; the application does not expose an `app.baseMaps` API.
 
-## Track Editor and GPX export
+## GPX Editor and GPX Export
 
-Add `x-track-editor` and/or `x-gpx-export` to a GPX viewer. Both install their panel, toolbar, and GPX domain dependencies; input and rendering remain separate choices.
+Add `x-gpx-editor` and/or `x-gpx-export` to a GPX viewer. Both install their panel, toolbar, and GPX domain dependencies; input and rendering remain separate choices.
 
-**Track Editor:** choose a GPX entry, select **Start Edit**, then click a draft track segment to edit nearby points. Moving, inserting, deleting, inspector edits, Undo/Redo, and rectangle selection operate on an independent draft. **Save Copy** creates a new GPX entry named with ` (edited)`; **Cancel** discards the draft and releases temporary source display suppression. Neither action restores or recreates the source. Source changes/deletion or GPX renderer removal do not terminate editing or block Save Copy. App/editor disposal ends the session.
+**GPX Editor** opens an independent draft from any GPX entry with **Start Edit**. Select a GPX document or feature to choose the source before starting. **Create new GPX** starts an empty draft even when no entries exist. **Save Copy** registers a new entry named `Untitled.gpx` for an empty draft started with **Create new GPX**, or adds ` (edited)` to the existing source name. **Cancel** discards the draft and releases any temporary source display suppression. Edits to or deletion of the source leave the draft available, as does removal of the GPX renderer. App or editor disposal ends the session.
 
-Editing is limited to track points. The draft captures the complete GPX document at session start. **Save Copy** includes supported metadata, waypoints, routes, and tracks by default, including hidden features and model-supported empty structures. Enable **Save tracks only** to omit waypoints and routes from the copy while keeping metadata and all supported track fields. The GPX model's field coverage and the existing XML export and import rules apply.
+Editing temporarily suppresses the source GPX’s map presentation and draws all draft geometry, including features hidden in the source. Layers continues to manage registered entries. The source is drawn with its latest data and visibility settings after the session.
 
-The `editablePointRadius` option defaults to `100` and counts the points on either side of the clicked point. It accepts nonnegative integers and `Infinity`. See the full workflow and limitations in the plugin guide. [Track Editor guide](../plugins/x-track-editor/README.md)
+**Waypoints** is the initial tab. Select a list row or marker, change Name, Latitude, or Longitude inline, and drag the selected marker to move it. **Edit** opens the details dialog to change all seven supported waypoint fields. **Add Waypoint** creates a marker near the map center. **Delete** removes the selected waypoint. In **Tracks**, click a draft track segment to edit nearby points.
+
+The full draft remains visible in all three tabs. In **Routes**, choose a draft route, add or delete routes and points, and edit the selected route or point. Select points in the list or on the map. Drag the selected marker to move it, or use **Move Up** and **Move Down** to change the point order. The GPX domain's Advisory Limits govern new additions. Save Copy and Cancel apply to the whole document. Undo and Redo share one chronological history and keep the current tab.
+
+In **Tracks**, **Add Track** creates a two-point segment near the map center. **Delete Track** removes the track selected on the map or in **Draft track**, including all its segments and points. Both actions share the point-editing Undo/Redo history. **Save Copy** includes all supported metadata, waypoints, routes, and tracks, including hidden features and model-supported empty structures. The GPX model's field coverage and the XML export rules apply. A saved or exported copy is subject to the configured GPX input limits if imported again.
+
+The `editablePointRadius` option defaults to `100` and counts the points on either side of the clicked point. It accepts nonnegative integers and `Infinity`. See the full workflow and limitations in the plugin guide. [GPX Editor guide](../plugins/x-gpx-editor/README.md)
 
 Open **GPX export**, choose a GPX entry under **Layer**, and use **Include** to select **Waypoints**, **Routes**, and **Tracks**. You can select entries hidden on the map. **Export GPX** downloads the selected data from the latest registered version of the entry when you click it. To export an edited draft, use **Save Copy** first, then choose the new entry. The `creator` option sets the GPX `creator` attribute and defaults to `"Tilia"`.
 

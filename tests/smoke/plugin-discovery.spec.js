@@ -57,7 +57,7 @@ test("native discovery loads only the complete requested closure and preserves o
   expect(result.cleanups).toEqual(["company-special-plugin", "company-special-plugin", "vendor-helper", "company-base-plugin"]);
   expect(result.evaluated).toHaveLength(3);
   expect(requested.filter(path => path.startsWith("/plugins/"))).toHaveLength(3);
-  expect(requested.some(path => /photo|exifr|x-track-editor|x-unused/.test(path))).toBe(false);
+  expect(requested.some(path => /photo|exifr|x-gpx-editor|x-unused/.test(path))).toBe(false);
   expect(errors).toEqual([]);
 });
 

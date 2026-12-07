@@ -200,82 +200,271 @@ test("GPX Export filters a real download and retains keyboard state across revis
   expect(errors).toEqual([]);
 });
 
-for (const tracksOnly of [false, true]) {
-  test(`Save Copy exports and reimports ${tracksOnly ? "tracks only" : "the full GPX document"}`, async ({ page }) => {
-    await page.goto("/tests/fixtures/phase-4j/");
-    await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
-    const { source, sourceId } = await page.evaluate(async () => {
-      const { app } = window.phase4j;
-      const point = { lat: 35.68, lon: 139.76, name: "Start", description: "Notes & details", symbol: "Flag", elevation: 0, timestamp: 0 };
-      const data = {
-        name: "Journey.gpx",
-        metadata: { name: "Survey", description: "Field notes", timestamp: 0 },
-        tracks: [
-          { name: "Walk", description: "Path", segments: [{ points: [point, { lat: 35.69, lon: 139.77 }] }, { points: [] }] },
-          { name: "Hidden walk", segments: [{ points: [{ lat: 35.67, lon: 139.75 }] }] },
-          { name: "Empty track", segments: [] },
-        ],
-        routes: [
-          { name: "Plan", description: "Alternate", points: [point, { lat: 35.70, lon: 139.78 }] },
-          { name: "Empty route", points: [] },
-        ],
-        waypoints: [point, { lat: 35.71, lon: 139.79, name: "Finish" }],
-      };
-      const gpx = app.domains.gpx;
-      const { id } = await gpx.create(data);
-      await gpx.setTrackVisibility(id, { trackIndex: 1, visible: false }, { expectedRevision: gpx.get(id).revision });
-      await gpx.setRouteVisibility(id, { routeIndex: 0, visible: false }, { expectedRevision: gpx.get(id).revision });
-      return { source: gpx.getDocument(id).document, sourceId: id };
-    });
-
-    const editor = page.getByRole("button", { name: "Track editor", exact: true });
-    const option = page.getByRole("checkbox", { name: "Save tracks only" });
-    await editor.click();
-    await page.getByRole("button", { name: "Start Edit", exact: true }).click();
-    await expect(option).not.toBeChecked();
-    await expect(page.locator(".tilia-track-editor-draft")).toHaveCount(1);
-    await option.focus();
-    await option.press("Space");
-    await expect(option).toBeChecked();
-    await editor.click();
-    await expect(option).toHaveCount(0);
-    await editor.click();
-    await expect(option).toBeChecked();
-    if (!tracksOnly) await option.uncheck();
-
-    const savedName = "Journey (edited).gpx";
-    const expected = { ...source, name: savedName, ...(tracksOnly ? { waypoints: [], routes: [] } : {}) };
-    await page.getByRole("button", { name: "Save Copy", exact: true }).click();
-    await expect(option).toHaveCount(0);
-    const saved = await page.evaluate(id => {
-      const { app } = window.phase4j;
-      const copy = app.entries.list().find(entry => entry.id !== id);
-      return app.domains.gpx.getDocument(copy.id).document;
-    }, sourceId);
-    expect(saved).toEqual(expected);
-
-    await page.getByRole("button", { name: "GPX export", exact: true }).click();
-    await page.locator(".tilia-gpx-export-select").selectOption({ label: savedName });
-    const pendingDownload = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export GPX", exact: true }).click();
-    const download = await pendingDownload;
-    expect(download.suggestedFilename()).toBe(savedName);
-    await page.locator('.tilia-file-import-control input[type="file"]').setInputFiles({
-      name: savedName,
-      mimeType: "application/gpx+xml",
-      buffer: await readFile(await download.path()),
-    });
-    await expect.poll(() => page.evaluate(() => window.phase4j.app.entries.list().length)).toBe(3);
-    const documents = await page.evaluate(id => {
-      const { app } = window.phase4j;
-      return {
-        original: app.domains.gpx.getDocument(id).document,
-        reimported: app.domains.gpx.getDocument(app.entries.list().at(-1).id).document,
-      };
-    }, sourceId);
-    expect(documents).toEqual({ original: source, reimported: expected });
+test("creates, cancels, saves, exports and reimports an empty GPX from the editor", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/tests/fixtures/phase-4j/");
+  await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
+  const editor = page.getByRole("button", { name: "GPX Editor", exact: true });
+  const create = page.getByRole("button", { name: "Create new GPX", exact: true });
+  const start = page.getByRole("button", { name: "Start Edit", exact: true });
+  const save = page.getByRole("button", { name: "Save Copy", exact: true });
+  const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+  const inventory = () => page.evaluate(() => {
+    const { app, context } = window.phase4j;
+    return { entries: app.entries.list().length, leases: context.rendering.getSuppressionSnapshot().length };
   });
-}
+
+  await editor.click();
+  await expect(start).toBeDisabled();
+  await expect(save).toHaveCount(0);
+  await create.focus();
+  await create.press("Enter");
+  await expect(create).toHaveCount(0);
+  await expect(save).toBeEnabled();
+  expect(await inventory()).toEqual({ entries: 0, leases: 0 });
+
+  await page.getByRole("tab", { name: "Waypoints" }).click();
+  await editor.click();
+  await expect(save).toHaveCount(0);
+  await editor.click();
+  await expect(page.getByRole("tabpanel", { name: "Waypoints" })).toBeVisible();
+  await cancel.click();
+  await expect(create).toBeEnabled();
+  expect(await inventory()).toEqual({ entries: 0, leases: 0 });
+
+  await create.click();
+  await save.click();
+  await expect(create).toBeEnabled();
+  expect(await inventory()).toEqual({ entries: 1, leases: 0 });
+  const savedName = "Untitled.gpx";
+  const expected = { name: savedName, metadata: { timestamp: null }, tracks: [], routes: [], waypoints: [] };
+  const documents = () => page.evaluate(() => {
+    const { app } = window.phase4j;
+    return app.entries.list().map(({ id }) => app.domains.gpx.getDocument(id).document);
+  });
+  expect(await documents()).toEqual([expected]);
+
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await expect(page.getByText("Empty GPX", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Fit ${savedName}`, exact: true })).toBeDisabled();
+  const viewport = () => page.evaluate(() => {
+    const { map } = window.phase4j;
+    const { lat, lng } = map.getCenter();
+    return { lat, lng, zoom: map.getZoom() };
+  });
+  const before = await viewport();
+  await page.getByRole("button", { name: savedName, exact: true }).dblclick();
+  expect(await viewport()).toEqual(before);
+
+  await page.getByRole("button", { name: "GPX export", exact: true }).click();
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export GPX", exact: true }).click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe(savedName);
+  await page.locator('.tilia-file-import-control input[type="file"]').setInputFiles({
+    name: savedName,
+    mimeType: "application/gpx+xml",
+    buffer: await readFile(await download.path()),
+  });
+  await expect.poll(documents).toEqual([expected, expected]);
+
+  await editor.click();
+  await create.click();
+  await page.evaluate(() => window.phase4j.app.unuse("x-gpx-editor"));
+  await expect(create).toHaveCount(0);
+  expect(await inventory()).toEqual({ entries: 2, leases: 0 });
+  expect(errors).toEqual([]);
+});
+
+test("uses normal GPX selection as the source and keeps the active draft when selection changes", async ({ page }) => {
+  await page.goto("/tests/fixtures/phase-4j/");
+  await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
+  const cases = await page.evaluate(async () => {
+    const { app } = window.phase4j;
+    const point = { lat: 35.68, lon: 139.76 };
+    const tracks = [{ segments: [{ points: [point] }] }];
+    const routes = [{ points: [point] }];
+    const waypoints = [point];
+    const sources = [
+      [{ name: "Track.gpx", tracks }, { kind: "track", trackIndex: 0 }],
+      [{ name: "Waypoint.gpx", waypoints }, { kind: "waypoint", waypointIndex: 0 }],
+      [{ name: "Route.gpx", routes }, { kind: "route", routeIndex: 0 }],
+      [{ name: "Mixed.gpx", tracks, routes, waypoints }, { kind: "route-point", routeIndex: 0, pointIndex: 0 }],
+      [{ name: "Empty.gpx" }, { kind: "document" }],
+      [{ name: "Metadata.gpx", metadata: { name: "Survey", description: "Field notes", timestamp: 0 } }, { kind: "document" }],
+    ];
+    const entries = [];
+    for (const [data, target] of sources) {
+      const { id } = await app.domains.gpx.create(data);
+      entries.push({ id, target, document: app.domains.gpx.getDocument(id).document });
+    }
+    return entries;
+  });
+  const select = ({ id, target }) => page.evaluate(({ id, target }) => {
+    const { app } = window.phase4j;
+    return app.selection.request(app.domains.gpx.selection.createCandidate(id, target));
+  }, { id, target });
+  await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
+  const source = page.getByRole("combobox", { name: "GPX" });
+  const start = page.getByRole("button", { name: "Start Edit", exact: true });
+  const save = page.getByRole("button", { name: "Save Copy", exact: true });
+  const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+  await source.selectOption({ label: cases.at(-1).document.name });
+  for (const [index, entry] of cases.entries()) {
+    await select(entry);
+    await expect(source).toHaveValue(String(index));
+    await start.click();
+    await expect(source).toHaveCount(0);
+    await expect(save).toBeEnabled();
+    expect(await page.evaluate(() => {
+      let count = 0;
+      window.phase4j.map.eachLayer(layer => {
+        if (layer.options.pane?.includes("editor-draft") && (layer.getLatLng || layer.getLatLngs)) count++;
+      });
+      return count;
+    })).toBe([2, 1, 1, 4, 0, 0][index]);
+    if (index < cases.length - 1) await cancel.click();
+  }
+
+  await select(cases[1]);
+  await expect(source).toHaveCount(0);
+  await save.click();
+  await expect(start).toBeEnabled();
+  const documents = await page.evaluate(() => {
+    const { app } = window.phase4j;
+    return app.entries.list().map(({ id }) => app.domains.gpx.getDocument(id).document);
+  });
+  expect(documents).toEqual([
+    ...cases.map(entry => entry.document),
+    { ...cases.at(-1).document, name: "Metadata (edited).gpx" },
+  ]);
+});
+
+test("Save Copy exports and reimports the full GPX document after editing a Route", async ({ page }) => {
+  await page.route("**/plugins/x-gpx-editor/session.js", async route => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace("export function createEditorSession(", "function createEditorSession(");
+    await route.fulfill({ response, body: body + `
+      export function captureSession(options) {
+        return window.roundTripSession = createEditorSession(options);
+      }
+      export { captureSession as createEditorSession };
+    ` });
+  });
+  await page.goto("/tests/fixtures/phase-4j/");
+  await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
+  const { source, sourceId, sourceView } = await page.evaluate(async () => {
+    const { app } = window.phase4j;
+    const timestamp = Date.parse("2025-01-02T03:04:05.737Z");
+    const point = { lat: 35.68, lon: 139.76, name: "Start", description: "Notes & details", symbol: "Flag", elevation: 0, timestamp };
+    const data = {
+      name: "Journey.gpx",
+      metadata: { name: "Survey", description: "Field notes\r\nSecond line", timestamp: 0 },
+      tracks: [
+        { name: "Walk", description: "Path", segments: [{ points: [point, { lat: 35.69, lon: 139.77 }] }, { points: [] }] },
+        { name: "Hidden walk", segments: [{ points: [{ lat: 35.67, lon: 139.75 }] }] },
+        { name: "Empty track", segments: [] },
+      ],
+      routes: [
+        { name: "Plan", description: "Alternate", points: [point, { lat: 35.70, lon: 139.78 }] },
+        { name: "Planned", points: [point] },
+        { name: "Planned", points: [] },
+        { points: [{ lat: 35.72, lon: 139.8 }] },
+      ],
+      waypoints: [point, { lat: 35.71, lon: 139.79, name: "Finish" }],
+    };
+    const gpx = app.domains.gpx;
+    const { id } = await gpx.create(data);
+    await gpx.setTrackVisibility(id, { trackIndex: 1, visible: false }, { expectedRevision: gpx.get(id).revision });
+    await gpx.setRouteVisibility(id, { routeIndex: 0, visible: false }, { expectedRevision: gpx.get(id).revision });
+    await gpx.setStylePreset(id, "forest", { expectedRevision: gpx.get(id).revision });
+    return { source: gpx.getDocument(id).document, sourceId: id, sourceView: gpx.get(id) };
+  });
+
+  const editor = page.getByRole("button", { name: "GPX Editor", exact: true });
+  const save = page.getByRole("button", { name: "Save Copy", exact: true });
+  await editor.click();
+  await page.getByRole("button", { name: "Start Edit", exact: true }).click();
+  await expect(page.locator(".tilia-gpx-editor-draft")).toHaveCount(2);
+  await expect(page.locator(".tilia-gpx-editor-single-point")).toHaveCount(1);
+  await editor.click();
+  await expect(save).toHaveCount(0);
+  await editor.click();
+  await expect(save).toBeEnabled();
+
+  await page.getByRole("tab", { name: "Routes", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Draft route" }).locator("option")).toHaveText([
+    "Plan", "Planned", "Planned", "(Untitled)",
+  ]);
+  const firstRow = page.locator("[data-route-point-row-id]").first();
+  await firstRow.getByRole("button", { name: /Select route point 1/ }).click();
+  await page.getByRole("button", { name: "Move Down", exact: true }).click();
+  await page.getByRole("button", { name: "Edit Route", exact: true }).click();
+  const routeForm = page.getByRole("dialog", { name: "Edit Route", exact: true });
+  await routeForm.getByLabel("Name", { exact: true }).fill("Edited plan");
+  await routeForm.getByLabel("Description", { exact: true }).fill("New & revised");
+  await routeForm.getByRole("button", { name: "OK", exact: true }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Routes", exact: true })).toHaveAttribute("aria-selected", "true");
+
+  const lastRow = page.locator("[data-route-point-row-id]").last();
+  await lastRow.getByRole("button", { name: /Edit Name/ }).click();
+  const input = page.getByRole("textbox", { name: "Name value" });
+  await input.fill("Edited start");
+  await input.press("Enter");
+
+  const savedName = "Journey (edited).gpx";
+  const [edited, ...otherRoutes] = source.routes;
+  const [first, second] = edited.points;
+  const expected = {
+    ...source, name: savedName, routes: [
+      { name: "Edited plan", description: "New & revised", points: [second, { ...first, name: "Edited start" }] },
+      ...otherRoutes,
+    ],
+  };
+  const draft = await page.evaluate(async name => {
+    const { toGpxSource } = await import("/plugins/x-gpx-editor/draft.js");
+    const { draft, scope } = window.roundTripSession;
+    scope.assertAlive();
+    return toGpxSource(draft, name);
+  }, savedName);
+  expect(draft).toEqual(expected);
+  await save.click();
+  await expect(page.getByRole("button", { name: "Start Edit", exact: true })).toBeEnabled();
+  const saved = await page.evaluate(id => {
+    const { app } = window.phase4j;
+    const copy = app.entries.list().find(entry => entry.id !== id);
+    return app.domains.gpx.getDocument(copy.id).document;
+  }, sourceId);
+  expect(saved).toEqual(draft);
+
+  await page.getByRole("button", { name: "GPX export", exact: true }).click();
+  await page.locator(".tilia-gpx-export-select").selectOption({ label: savedName });
+  const pendingDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export GPX", exact: true }).click();
+  const download = await pendingDownload;
+  expect(download.suggestedFilename()).toBe(savedName);
+  const buffer = await readFile(await download.path());
+  const xml = buffer.toString("utf8");
+  expect(xml).not.toContain("(Untitled)");
+  expect(xml).not.toMatch(/\b(?:route-point|route|track-point|track|waypoint|segment)-\d+\b|\sid=/);
+  await page.locator('.tilia-file-import-control input[type="file"]').setInputFiles({
+    name: savedName,
+    mimeType: "application/gpx+xml",
+    buffer,
+  });
+  await expect.poll(() => page.evaluate(() => window.phase4j.app.entries.list().length)).toBe(3);
+  const documents = await page.evaluate(id => {
+    const { app } = window.phase4j;
+    return {
+      original: app.domains.gpx.get(id),
+      reimported: app.domains.gpx.getDocument(app.entries.list().at(-1).id).document,
+    };
+  }, sourceId);
+  expect(documents).toEqual({ original: sourceView, reimported: saved });
+});
 
 test("4J-B form, draggable markers and context menu automatically create persistent GPX", async ({ page }) => {
   const errors = []; page.on("pageerror", error => errors.push(error.message));
@@ -368,8 +557,8 @@ test("4J-B Route Search uses the shared panel and restores input and import hist
   await expect(dialog.getByRole("button", { name: "Bike", exact: true })).toHaveClass(/tilia-route-search-profile-option-active/);
   await dialog.getByRole("button", { name: "Search Routes", exact: true }).click();
   await expect(results).toHaveCount(1);
-  await page.getByRole("button", { name: "Track editor", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Track Editor", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "GPX Editor", exact: true })).toBeVisible();
   await launch.click();
   await expect(results).toHaveCount(1);
   await dialog.getByRole("button", { name: "Clear Form", exact: true }).click();
@@ -508,8 +697,9 @@ async function editorSession(page, { overlap = false } = {}) {
     const entry = await window.phase4j.app.domains.gpx.create({name:"initial.gpx",tracks:overlap?[track,track]:[track],routes:[{points:[{lat:35.67,lon:139.75}]}],waypoints:[{lat:35.67,lon:139.75}]});
     return entry.id;
   }, overlap);
-  await page.getByRole("button",{name:"Track editor",exact:true}).click();
+  await page.getByRole("button",{name:"GPX Editor",exact:true}).click();
   await page.getByRole("button",{name:"Start Edit",exact:true}).click();
+  await page.getByRole("tab", { name: "Tracks" }).click();
   await clickDraft(page);
   await expect(page.locator(".leaflet-partially-editable-polyline-point")).toHaveCount(3);
   return id;
@@ -540,7 +730,7 @@ test("4J-C editor-owned modal panes stack handles above overlapping draft geomet
     const { map } = window.phase4j;
     const vertex = document.querySelector(".leaflet-partially-editable-polyline-point");
     const midpoint = document.querySelector(".leaflet-partially-editable-polyline-new-point");
-    const draft = document.querySelector(".tilia-track-editor-draft");
+    const draft = document.querySelector(".tilia-gpx-editor-draft");
     const draftPane = draft.closest(".leaflet-pane");
     const handlesPane = vertex.closest(".leaflet-pane");
     const siblings = [...draftPane.parentElement.children];
@@ -568,9 +758,9 @@ test("4J-C editor-owned modal panes stack handles above overlapping draft geomet
     vertexHit: true, midpointHit: true, pointer: "auto",
   });
   await page.locator(".leaflet-partially-editable-polyline-point").first().click();
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(1);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(1);
   // Selection indicators keep their separate, noninteractive selection band.
-  expect(await page.locator(".tilia-track-editor-selection-ring").evaluate(ring => ({
+  expect(await page.locator(".tilia-gpx-editor-selection-ring").evaluate(ring => ({
     band: ring.closest(".leaflet-pane").dataset.tiliaMapBand,
     z: getComputedStyle(ring.closest(".leaflet-pane")).zIndex,
     pointer: getComputedStyle(ring).pointerEvents,
@@ -586,7 +776,7 @@ test("4J-C editor-owned modal panes stack handles above overlapping draft geomet
   await page.screenshot({ path: overlapImage });
   await test.info().attach("vendor-overlap-active-drag", { path: overlapImage, contentType: "image/png" });
   // End editing during the native pointer gesture without fabricating pointerup first.
-  await page.evaluate(()=>document.querySelectorAll(".tilia-track-editor-action").forEach(button=>{if(button.textContent==="Cancel")button.click();}));
+  await page.evaluate(()=>document.querySelectorAll(".tilia-gpx-editor-action").forEach(button=>{if(button.textContent==="Cancel")button.click();}));
   await page.mouse.up();
   await expect(page.locator(".leaflet-partially-editable-polyline-point")).toHaveCount(0);
   await expect(page.locator(".leaflet-overlay-pane path[stroke-dasharray='5,1']")).toHaveCount(0);
@@ -595,11 +785,11 @@ test("4J-C editor-owned modal panes stack handles above overlapping draft geomet
   await page.getByRole("button",{name:"Start Edit",exact:true}).click();
   await clickDraft(page);
   await dragMarker(page,".leaflet-partially-editable-polyline-new-point",10,-10,{release:false});
-  await page.evaluate(()=>window.phase4j.app.unuse("x-track-editor")); await page.mouse.up();
-  await expect(page.locator(".leaflet-partially-editable-polyline-point")).toHaveCount(0); await expect(page.locator(".tilia-track-editor-draft")).toHaveCount(0);
+  await page.evaluate(()=>window.phase4j.app.unuse("x-gpx-editor")); await page.mouse.up();
+  await expect(page.locator(".leaflet-partially-editable-polyline-point")).toHaveCount(0); await expect(page.locator(".tilia-gpx-editor-draft")).toHaveCount(0);
   await expect(page.locator(".leaflet-overlay-pane path[stroke-dasharray='5,1']")).toHaveCount(0);
   expect(await page.evaluate(() => window.nativePointerCount())).toBe(pointerBaseline);
-  await page.evaluate(()=>window.phase4j.app.use("x-track-editor")); await expect(page.getByRole("button",{name:"Track editor",exact:true})).toBeVisible();
+  await page.evaluate(()=>window.phase4j.app.use("x-gpx-editor")); await expect(page.getByRole("button",{name:"GPX Editor",exact:true})).toBeVisible();
 });
 test("4J-C unresolved vendor helper residue quarantines uninstall and prohibits successful reinstall",async({page})=>{
   await editorSession(page); await dragMarker(page,".leaflet-partially-editable-polyline-point",10,10,{release:false});
@@ -609,11 +799,11 @@ test("4J-C unresolved vendor helper residue quarantines uninstall and prohibits 
     // Test-only fault injection at Leaflet's public removal API; no vendor internals.
     map.removeLayer=function(layer){if(layer.options?.dashArray==="5,1"){attempts++;throw new Error("injected helper removal failure");}return original.call(this,layer);};
     let cleanup,reinstall,retry;
-    try{await app.unuse("x-track-editor");}catch(error){cleanup=error.code;}
-    try{await app.use("x-track-editor");}catch(error){reinstall=error.code;}
-    const first=attempts; try{await app.unuse("x-track-editor");}catch(error){retry=error.code;}
+    try{await app.unuse("x-gpx-editor");}catch(error){cleanup=error.code;}
+    try{await app.use("x-gpx-editor");}catch(error){reinstall=error.code;}
+    const first=attempts; try{await app.unuse("x-gpx-editor");}catch(error){retry=error.code;}
     map.removeLayer=original;
-    return {cleanup,reinstall,retry,first,attempts,discoverable:app.listPlugins().includes("x-track-editor"),residual:document.querySelectorAll(".leaflet-overlay-pane path[stroke-dasharray='5,1']").length};
+    return {cleanup,reinstall,retry,first,attempts,discoverable:app.listPlugins().includes("x-gpx-editor"),residual:document.querySelectorAll(".leaflet-overlay-pane path[stroke-dasharray='5,1']").length};
   }); await page.mouse.up();
   expect(result).toMatchObject({cleanup:"PLUGIN_TEARDOWN_FAILED",reinstall:"PLUGIN_QUARANTINED",retry:"PLUGIN_TEARDOWN_FAILED",discoverable:false}); expect(result.first).toBe(result.attempts); expect(result.residual).toBeGreaterThan(0);
 });
@@ -671,9 +861,9 @@ test("4J-D uses overlays-band Milestone without renderer, observes overlapping s
 });
 test("4J-D editing suppression and source deletion withdraw Milestone while the detached draft remains usable",async({page})=>{
   const id=await milestoneSource(page), markers=page.locator(".tilia-milestone");await expect(markers).toHaveCount(3);
-  await page.getByRole("button",{name:"Track editor",exact:true}).click();await page.getByRole("button",{name:"Start Edit",exact:true}).click();await expect(markers).toHaveCount(0);
+  await page.getByRole("button",{name:"GPX Editor",exact:true}).click();await page.getByRole("button",{name:"Start Edit",exact:true}).click();await expect(markers).toHaveCount(0);
   await page.evaluate(id=>window.phase4j.app.entries.remove(id),id);
-  await expect(page.locator(".tilia-track-editor-draft")).toHaveCount(2);
+  await expect(page.locator(".tilia-gpx-editor-draft")).toHaveCount(2);
   await page.getByRole("button",{name:"Save Copy",exact:true}).click();await expect(markers).toHaveCount(3);
   await page.evaluate(()=>window.phase4j.app.entries.clear());await expect(markers).toHaveCount(0);
 });
@@ -706,7 +896,7 @@ test("4J-C vendor point dragging remains usable under an unrelated noninteractiv
   await page.screenshot({ path: overlayImage });
   await test.info().attach("vendor-unrelated-overlay", { path: overlayImage, contentType: "image/png" });
   await page.locator(".leaflet-partially-editable-polyline-point").first().click();
-  await expect(page.locator(".tilia-track-editor-selection-ring")).toHaveCount(1);
+  await expect(page.locator(".tilia-gpx-editor-selection-ring")).toHaveCount(1);
   await dragMarker(page,".leaflet-partially-editable-polyline-point",15,12);
   await expect(page.getByRole("button",{name:"Undo",exact:true})).toBeEnabled();
   await page.getByRole("button",{name:"Cancel",exact:true}).click();
@@ -721,7 +911,7 @@ test("4J-C public outer-layer removal terminates an active gesture and releases 
   expect(await page.evaluate(()=>window.nativePointerCount())).toBeGreaterThan(baseline);
   await page.evaluate(()=>{
     // Test-only public Leaflet inventory identifies the directly owned draft path.
-    window.phase4j.map.eachLayer(layer=>{if(layer.options?.className==="tilia-track-editor-draft")layer.remove();});
+    window.phase4j.map.eachLayer(layer=>{if(layer.options?.className==="tilia-gpx-editor-draft")layer.remove();});
   });
   await page.mouse.up();
   await expect(page.locator(".leaflet-partially-editable-polyline-point")).toHaveCount(0);

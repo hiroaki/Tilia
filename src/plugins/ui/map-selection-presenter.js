@@ -49,9 +49,13 @@ export default Object.freeze({
         if (state !== record || !record.handle.isCurrent() || !scope.alive) { closePopup(record); return; }
         layer.on("remove", popup.dismiss);
         scope.defer(() => layer.off("remove", popup.dismiss), { retry: "safe" });
+        scope.defer(() => popup.attachment?.dispose(), { retry: "safe" });
         popup.attachment = context.map.attachLayer(layer);
-        scope.defer(() => popup.attachment.dispose(), { retry: "safe" });
-        if (state !== record || !record.handle.isCurrent() || !scope.alive) closePopup(record);
+        if (state !== record || !record.handle.isCurrent() || !scope.alive) {
+          if (record.popup === popup) closePopup(record);
+          attempt(() => popup.attachment.dispose());
+          attempt(() => layer.getElement()?.remove());
+        }
       } catch (error) { closePopup(record); report(error); }
     };
     const reconcile = (autoPan = false) => {
@@ -87,9 +91,13 @@ export default Object.freeze({
         }
         for (const layer of layers) {
           if (state !== record || !handle.isCurrent() || !scope.alive) { close(record); return; }
-          const attachment = context.map.attachLayer(layer, { band: "selection" });
+          let attachment;
+          scope.defer(() => attachment?.dispose(), { retry: "safe" });
+          attachment = context.map.attachLayer(layer, { band: "selection" });
+          if (state !== record || !handle.isCurrent() || !scope.alive) {
+            attachment.dispose(); close(record); return;
+          }
           record.highlights.push(attachment);
-          scope.defer(() => attachment.dispose(), { retry: "safe" });
         }
         if (state !== record || !handle.isCurrent()) { close(record); return; }
         mountPopup(record, autoPan);

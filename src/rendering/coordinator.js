@@ -29,6 +29,7 @@ export function createRenderingCoordinator({
   });
   const resourceOwners = new WeakMap();
   const controllers = new Map(),
+    generationsByEntry = new Map(),
     residuals = new Set(),
     late = new Set();
   let terminated = false;
@@ -55,7 +56,11 @@ export function createRenderingCoordinator({
     getSnapshot: () => list(),
     onError: report,
   });
-  const suppression = createSuppressionState({ getSemantics, assertAlive, report, onChange(entryIds) {
+  const suppression = createSuppressionState({ getSemantics, assertAlive, report, assertDocumentWithdrawn(entryId) {
+    for (const generation of generationsByEntry.get(entryId) ?? []) {
+      if (generation.hasDrawing()) throw renderingError(codes.invalid, "Original drawing is still attached");
+    }
+  }, onChange(entryIds) {
     if (terminated || !scopeIsOperational(root.scope)) return;
     for (const id of entryIds) { const c = controllers.get(id); if (c) applyVisibility(c); }
   } });
@@ -96,7 +101,7 @@ export function createRenderingCoordinator({
       pendingRevision: c.pending?.revision ?? null,
       fallbackToken: c.fallback?.token ?? null,
       fallbackRevision: c.fallback?.revision ?? null,
-      fallbackDisplayed: !!c.fallback?.displayed,
+      fallbackDisplayed: !!c.fallback?.displayed && !suppression.isDocumentSuppressed(c.id),
       lastFailure: c.failure,
       cleanupResidualCount:
         [...residuals].filter((g) => g.entryId === c.id).length +
@@ -110,14 +115,21 @@ export function createRenderingCoordinator({
   function notify(c) {
     if (!terminated && controllers.get(c.id) === c) channel.deliver(status(c));
   }
-  function retire(g) {
+  function retire(g, { failedWithdrawal = false } = {}) {
     if (!g) return;
+    if (failedWithdrawal) residuals.add(g);
     const operation = g.close();
     operation.catch((error) => {
       residuals.add(g);
       report(error);
     });
     return operation;
+  }
+  function forgetClosedGeneration(g) {
+    residuals.delete(g);
+    const generations = generationsByEntry.get(g.entryId);
+    generations?.delete(g);
+    if (generations?.size === 0) generationsByEntry.delete(g.entryId);
   }
   function lateResidual(generation, retry, error, policy) {
     late.add({ generation, retry, error, policy });
@@ -128,13 +140,12 @@ export function createRenderingCoordinator({
     c.pending = null;
     retire(g);
   }
-  function clearRoles(c) {
+  function clearRoles(c, detached = null) {
     const generations = [
-      ...new Set([c.current, c.pending, c.fallback].filter(Boolean)),
+      ...new Set([c.current, c.pending, c.fallback, detached].filter(Boolean)),
     ];
     c.current = c.pending = c.fallback = null;
-    for (const g of generations) retire(g);
-    return generations;
+    return generations.map(g => retire(g));
   }
   function closeController(c) {
     if (c.closed) {
@@ -147,18 +158,53 @@ export function createRenderingCoordinator({
     c.closed = c.lifetime.close();
     return c.closed;
   }
-  function invalidateVisibility(c, error) {
-    clearRoles(c);
-    c.failure = summary(error);
+  function invalidateVisibility(c, error, { recover = false, detached } = {}) {
+    const epoch = c.epoch, failure = summary(error);
+    // Cleanup may synchronously request a newer build. Publish the failure
+    // state before calling into the retired layers.
+    c.failure = failure;
     c.state = registry.resolve(c.domain) ? "failed" : "unavailable";
+    const cleanup = clearRoles(c, detached);
     report(error);
     notify(c);
+    if (recover) {
+      void Promise.all(cleanup).then(() => {
+        // A recovered withdrawal gets one rebuild, using current data and leases.
+        if (controllers.get(c.id) === c && c.epoch === epoch && c.failure === failure
+            && c.state === "failed" && status(c).cleanupResidualCount === 0) start(c);
+      }, () => {}).catch(report);
+    }
+  }
+  function retireFailedWithdrawal(generation, error) {
+    retire(generation, { failedWithdrawal: true });
+    report(error);
+  }
+  function retireSuppressedFallback(c) {
+    // A document under suppression has no displayed previous revision to
+    // preserve. Do not reveal stale data if the lease ends before its build.
+    if (!c.fallback || !suppression.isDocumentSuppressed(c.id)) return true;
+    const fallback = c.fallback, epoch = c.epoch;
+    c.fallback = null;
+    const stillOwnsAttempt = () => controllers.get(c.id) === c && c.epoch === epoch;
+    try {
+      fallback.withdraw();
+    } catch (error) {
+      if (stillOwnsAttempt() && !c.pending && !c.current) {
+        invalidateVisibility(c, error, { recover: true, detached: fallback });
+        return false;
+      }
+      retireFailedWithdrawal(fallback, error);
+      return stillOwnsAttempt();
+    }
+    retire(fallback);
+    return stillOwnsAttempt();
   }
   function applyVisibility(c) {
+    if (!retireSuppressedFallback(c)) return;
     for (const g of new Set([c.current, c.fallback, c.pending?.publicationReady ? c.pending : null].filter(Boolean))) {
-      g.revoke();
       const epoch = c.epoch,
-        visible = c.visible;
+        visible = c.visible,
+        documentSuppressed = suppression.isDocumentSuppressed(c.id);
       const remainsOwned = () =>
         !terminated &&
         controllers.get(c.id) === c &&
@@ -166,22 +212,35 @@ export function createRenderingCoordinator({
         (c.current === g || c.fallback === g || c.pending === g) &&
         registry.resolve(c.domain) === g.registration &&
         g.scope.alive;
+      const canWithdrawCurrent = () => documentSuppressed &&
+        suppression.isDocumentSuppressed(c.id) && controllers.get(c.id) === c &&
+        c.current === g && g.scope.alive;
       try {
+        g.revoke();
+        if (!remainsOwned() && !canWithdrawCurrent()) return;
         g.applyVisibility(
           visible,
           c.pending === g,
-          () => remainsOwned() && c.visible === visible,
+          () => (remainsOwned() && c.visible === visible) || canWithdrawCurrent(),
         );
-        if (c.current === g) g.renew();
+        if (remainsOwned() && c.current === g) g.renew();
       } catch (error) {
-        if (remainsOwned()) invalidateVisibility(c, error);
+        const owned = remainsOwned();
+        if (documentSuppressed && c.current === g && (!owned || c.pending)) {
+          // The old current can still own physical layers after retry has
+          // taken publication authority. Retire it without touching pending.
+          c.current = null;
+          retireFailedWithdrawal(g, error);
+        } else if (owned) {
+          invalidateVisibility(c, error, { recover: documentSuppressed });
+        }
         return;
       }
     }
     notify(c);
   }
   function start(c) {
-    if (terminated || !c.lifetime.scope.alive || controllers.get(c.id) !== c)
+    if (terminated || !scopeIsOperational(c.lifetime.scope) || controllers.get(c.id) !== c)
       return;
     const view = truth(c),
       registration = registry.resolve(c.domain);
@@ -208,13 +267,20 @@ export function createRenderingCoordinator({
       report,
       lateResidual,
       resourceOwners,
+      onClosed: forgetClosedGeneration,
+      onDrawingWithdrawalFailure: error => suppression.drawingWithdrawalFailed(c.id, error),
+      isDocumentVisible: () => !suppression.isDocumentSuppressed(c.id),
       isTargetVisible: (ref, revision) => {
+        if (suppression.isDocumentSuppressed(c.id)) return false;
         if (!["track", "segment", "track-point"].includes(ref?.kind)) return true;
         const view = truth(c);
-        return view?.revision === revision && !suppression.isSuppressed(c.id, ref, revision);
+        return view?.revision === revision && !suppression.isTrackSuppressed(c.id, ref.trackIndex, revision);
       },
     });
     generation.entryId = c.id;
+    let generations = generationsByEntry.get(c.id);
+    if (!generations) generationsByEntry.set(c.id, generations = new Set());
+    generations.add(generation);
     c.pending = generation;
     c.state = "building";
     c.failure = null;
@@ -224,7 +290,8 @@ export function createRenderingCoordinator({
       c.current === generation &&
       valid(c, generation) &&
       c.visible &&
-      generation.displayed;
+      generation.displayed &&
+      !suppression.isDocumentSuppressed(c.id);
     const attempt = Promise.resolve()
       .then(() => {
         if (!generation.candidateCurrent())
@@ -345,6 +412,7 @@ export function createRenderingCoordinator({
       c.fallback = previous;
     }
     cancelPending(c);
+    if (!retireSuppressedFallback(c)) return;
     c.state = registry.resolve(c.domain) ? "building" : "unavailable";
     c.failure = null;
     schedule(c, () => {
@@ -609,7 +677,6 @@ export function createRenderingCoordinator({
       for (const g of [...residuals]) {
         try {
           await g.close();
-          residuals.delete(g);
         } catch (error) {
           report(error);
         }

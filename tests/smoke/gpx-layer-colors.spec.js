@@ -99,8 +99,8 @@ test("temporary track and route colors repaint owned layers and survive visibili
   await expect(track).toHaveValue("#ff3300");
   await expect(route).toHaveValue("#3344bb");
 
-  await page.evaluate(() => window.phase4h.app.use("x-track-editor"));
-  await page.getByRole("button", { name: "Track editor", exact: true }).click();
+  await page.evaluate(() => window.phase4h.app.use("x-gpx-editor"));
+  await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
   const start = page.getByRole("button", { name: "Start Edit", exact: true });
   await start.click();
   await expect(trackLine).toHaveCount(0);

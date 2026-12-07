@@ -210,6 +210,54 @@ Point patches use `null` to clear elevation/timestamp; supplied patch values can
 
 Route visibility is `entry.visible && preferences.routesVisible && preferences.routeVisibility[routeIndex] !== false` and applies to its line and every numbered point marker. Read individual preferences through `app.domains.gpx.get(id).snapshot.preferences.routeVisibility`; category/entry toggles leave them intact. `replaceData` retains preferences by index, discards removed indexes, and defaults new indexes to visible. `setRouteVisibility` follows the common revision-checked mutation contract above, as does `setTrackVisibility`. Public visibility mutations retain semantic selection; Layers checkbox hides conditionally clear only selections made invisible by that operation.
 
+### GPX input limits
+
+Configure limits on `tilia-gpx-domain` before any plugin that depends on it. This lets the configured provider initialize before a dependency installs it with defaults.
+
+```js
+const app = createDefaultTiliaApp("map", {
+  plugins: [
+    ["tilia-gpx-domain", {
+      advisoryLimits: { maxRoutes: null, maxRoutePointsPerRoute: 150 },
+      hardLimits: { maxFileBytes: 12 * 1024 * 1024 },
+    }],
+    "tilia-gpx-input",
+  ],
+});
+await app.ready;
+const gpx = app.domains.gpx;
+const advisory = gpx.getAdvisoryLimits();
+const hard = gpx.getHardLimits();
+```
+
+Advisory Limits are GPX-domain reference values. Each consumer decides how to apply them. Standard GPX Input uses them for Route counts.
+
+| Advisory field | Default | Unit |
+| --- | ---: | --- |
+| `maxRoutes` | 20 | Routes per GPX document |
+| `maxRoutePointsPerRoute` | 100 | Points per Route |
+
+Advisory fields accept nonnegative safe integers or `null` for an unlimited individual field. A value of `0` permits zero occurrences. Hard Limits are mandatory at the XML input boundary.
+
+| Hard field | Default | Unit |
+| --- | ---: | --- |
+| `maxFileBytes` | 10,485,760 (10 MiB) | File or Blob bytes, checked before reading |
+| `maxXmlCodeUnits` | 10,485,760 | UTF-16 code units (`String.length`) before the XML scan |
+| `maxXmlElements` | 400,000 | All XML elements, including extensions and foreign namespaces |
+| `maxXmlDepth` | 256 | XML element depth, with the root at 1 |
+| `maxXmlAttributesPerElement` | 256 | Attributes on each element, including namespace declarations |
+| `maxTotalPoints` | 100,000 | Adopted `wpt`, `rtept`, and `trkpt` combined across the document |
+
+Hard fields require positive safe integers. A trusted host can raise them to larger finite values. Defaults are operational settings. Both option objects accept partial values and use the defaults for omitted or `undefined` fields. A whole-object `null`, unknown fields, and invalid values produce a `TypeError` as the cause of the existing plugin setup error.
+
+The getters return frozen, fully resolved values accessible to the host and dependent plugins while their scopes and the provider are active. Values belong to the provider and are copied at initialization. A custom GPX provider without these settings yields the defaults. The settings live outside entry snapshots and revisions.
+
+Direct callers can import `parseGpxFile(file, options)` or `parseGpxText(xml, options)` from `src/gpx/parse.js`. Pass `routeLimits` for Advisory overrides and `hardLimits` for Hard overrides. Both default to the tables above. `enforceImportLimits: false` takes precedence over `routeLimits` and disables only the two Route count checks. `createDomParser` can supply an XML parser factory.
+
+File parsing checks cancellation, then file bytes before creating a FileReader. Text parsing checks UTF-16 length, then scans XML markup for DOCTYPE and the three XML structure limits before invoking DOMParser. After the XML and GPX root checks, it counts the adopted points before canonical conversion. Route count checks and coordinate validation run in the usual conversion path. Exceeding a Hard Limit rejects the input at the corresponding stage. The standard handler creates an entry only after parsing succeeds.
+
+Advisory Limits are independent of the canonical GPX model. `gpx.create()` and `replaceData()` can register data beyond the import limits. The Editor checks Advisory Limits when adding a Route or Route Point. Editing, deleting, reordering, and Undo/Redo remain available for existing data above those limits. Save Copy and GPX Export proceed without Advisory Limit warnings or rejection. Import applies the receiving app's Advisory and Hard Limits, so it may reject a saved or exported copy. Remote transports have independent [network limits](PLUGINS.md#input-settings).
+
 ### Track presentation mode
 
 The GPX domain starts in `"track"` mode. To configure it, list the domain before plugins that depend on it in the application constructor. This embed uses the API directly.
@@ -339,7 +387,7 @@ const selectedTrack = app.domains.gpx.selection.resolve(current.entryId, current
 
 GPX candidate targets use the kinds/indexes above without a caller-supplied revision. Photo uses `app.domains.photo.selection.createCandidate(id)` with its default target. Candidates are opaque, issued to one consumer in one application; do not fabricate, serialize, or pass them between app/plugin contexts. Domain `selection.resolve(id, ref)` returns immutable domain data or `null` for an unresolving reference; malformed references or missing/wrong-domain entries can throw.
 
-Selection events contain `{ previous, current, reason }`. Reasons are `requested`, `cleared`, `refreshed`, `remapped`, `domain-invalidated`, `entry-removed`, or `resolution-failed`. `subscribeRequests` has no initial notification and does not report clearing or domain reconciliation; request notifications follow any state-change notification, and shutdown/consumer invalidation can prevent their delivery. Read `getCurrent()` separately for initial state. Domain updates reconcile or invalidate references; removal clears the entry's selection. Hiding an entry, removing its renderer, or closing a popup does not clear semantic selection. The bundled third-party x-track-editor plugin maintains its draft selection independently of semantic selection.
+Selection events contain `{ previous, current, reason }`. Reasons are `requested`, `cleared`, `refreshed`, `remapped`, `domain-invalidated`, `entry-removed`, or `resolution-failed`. `subscribeRequests` has no initial notification and does not report clearing or domain reconciliation; request notifications follow any state-change notification, and shutdown/consumer invalidation can prevent their delivery. Read `getCurrent()` separately for initial state. Domain updates reconcile or invalidate references; removal clears the entry's selection. Hiding an entry, removing its renderer, or closing a popup does not clear semantic selection. The bundled third-party x-gpx-editor plugin maintains its draft selection independently of semantic selection.
 
 ### Rendering status
 
@@ -363,12 +411,22 @@ Plugin-owned physical input APIs (`context.interactions` and map subscriptions),
 PluginContext exposes the same entry/domain/selection/rendering facades with consumer-specific lifetimes. Some methods require a Scope that host code does not normally create:
 
 - `entries.bindPresentationLifetime(id, { scope })` requires an owned child Scope strictly below the consumer. Removal closes that child; its returned `{ dispose() }` binding can close it earlier.
-- `rendering.suppress({ entryId, domain: gpxDomainKey, target: { kind: "track", trackIndex }, expectedRevision, scope })` returns `{ dispose() }` for temporary GPX track suppression. Scope must belong to the consumer. Suppression leaves persistent visibility, revision, and selection unchanged; overlapping leases keep a target suppressed until all owners release it.
+- `rendering.suppress({ entryId, domain: gpxDomainKey, target, expectedRevision, scope })` returns a GPX suppression lease with `dispose()`. Use `{ kind: "document" }` for all renderer-managed drawing of the entry or `{ kind: "track", trackIndex }` for one track. Pass the current semantic revision and a Scope belonging to the consumer. Each lease ends when disposed, when its Scope closes, or when its target becomes invalid. Multiple owners can suppress the same entry or track. Releasing the final document lease leaves any valid track leases in force.
 - `rendering.getSuppressionSnapshot()` returns a frozen array of `{ entryId, domain, ref }`. `subscribeSuppression(listener, { scope, emitCurrent = true } = {})` returns `{ unsubscribe() }` and delivers snapshot arrays. Scope defaults to the consumer; supplied scopes must belong to it.
 
 Binding/suppression `dispose()` returns a Promise. These APIs do not expose renderer layers or arbitrary domain suppression. The [developer guide](PLUGIN-OPERATIONS.md) explains owned Scopes, services, registration, and asynchronous work.
 
-Suppression follows the domain target, not a renderer generation. Removing and reinstalling a renderer preserves valid suppression leases. GPX nonstructural changes remap their revision-scoped references; `replaceData` invalidates old track suppression even if the replacement has identical structure. Entry deletion also invalidates it. Releasing an obsolete lease cannot suppress or reveal a replacement target; releasing the final valid lease follows the current visibility preferences, not the preferences captured at acquisition.
+A document lease also exposes an `applied` Promise. Acquisition installs the logical gate immediately. Await `applied` before showing replacement geometry. It fulfills once the core verifies that renderer-managed drawing for the entry has been withdrawn. While the lease remains active, later generations cannot publish that drawing. Completion uses the drawing ledger and does not wait for a pending build, full generation cleanup, or independent overlays.
+
+`applied` rejects if withdrawal fails, drawing is still attached at verification, or the lease becomes unusable before completion. Disposing the lease, closing its owner Scope, and deleting the entry can end the wait. Rejection leaves disposal with the caller or owning Scope. Existing callers may continue using just `dispose()`. Track leases keep their existing handle and timing.
+
+During Scope shutdown, a document lease remains effective until its registered disposer runs, after the child Scope cleanup attempts. A plugin can place its replacement drawing in child Scopes so successful cleanup withdraws it before the source resumes. Scope still attempts the disposer if child cleanup fails and reports any remaining cleanup failures. Track leases become inactive when their owner Scope starts closing.
+
+Suppression follows the domain target across renderer rebuilds, removal, and reinstallation. A document lease has the canonical ref `{ kind: "document" }` and survives revision changes including `replaceData`. Nonstructural changes remap track references to the current revision. `replaceData` invalidates old track leases even if the replacement has identical structure. Entry deletion invalidates all its leases. When drawing resumes it uses the current data and visibility preferences. A stale generation withdrawn by document suppression stays retired while the current generation builds.
+
+Suppression leaves persisted visibility, the semantic revision, selection and canonical queries intact. Document suppression withdraws the entry’s renderer-managed map layers and interaction authority, invalidates its geographic presentation handles, and makes presentation resolution return `null` for all its references. Presenters can resolve a fresh handle after drawing resumes. Layers Fit and Reveal continue to use the canonical data.
+
+Plugins that own independent map overlays manage their own withdrawal and restoration. For overlays that should follow suppression, subscribe with `rendering.subscribeSuppression()` and check the current state with `rendering.getSuppressionSnapshot()` when deciding whether a layer can be shown. The distance overlays in `x-distance-markers` and `x-milestone` follow this pattern.
 
 ## Errors and extension boundary
 

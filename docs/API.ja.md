@@ -234,6 +234,54 @@ console.log(updated.revision);
 
 ルートの表示条件は`entry.visible && preferences.routesVisible && preferences.routeVisibility[routeIndex] !== false`で、線と全番号マーカーに適用します。個別設定は`app.domains.gpx.get(id).snapshot.preferences.routeVisibility`で読み取り、種類・エントリー全体の切り替えでは保持します。`replaceData`はインデックスごとに設定を保持し、範囲外の指定を除き、新しいインデックスは表示を標準とします。`setRouteVisibility`は`setTrackVisibility`と同じく、上記のリビジョン検証付き更新の共通契約に従います。公開APIは意味的な選択を維持し、Layersのチェックボックスはその操作で不可視になる選択だけを条件付きで解除します。
 
+### GPX 入力の制限
+
+`tilia-gpx-domain` の初期化オプションで設定します。指定した値で provider を初期化するため、依存プラグインより先に列挙してください。
+
+```js
+const app = createDefaultTiliaApp("map", {
+  plugins: [
+    ["tilia-gpx-domain", {
+      advisoryLimits: { maxRoutes: null, maxRoutePointsPerRoute: 150 },
+      hardLimits: { maxFileBytes: 12 * 1024 * 1024 },
+    }],
+    "tilia-gpx-input",
+  ],
+});
+await app.ready;
+const gpx = app.domains.gpx;
+const advisory = gpx.getAdvisoryLimits();
+const hard = gpx.getHardLimits();
+```
+
+Advisory Limits は GPX ドメインが提供する参照値です。適用方法は各機能が決めます。標準 GPX Input はルートの件数制限に適用します。
+
+| Advisory 項目 | 既定値 | 単位 |
+| --- | ---: | --- |
+| `maxRoutes` | 20 | 1 GPX 文書あたりのルート数 |
+| `maxRoutePointsPerRoute` | 100 | 1 ルートあたりの点数 |
+
+Advisory Limits の各項目には非負の安全な整数、またはその項目を無制限にする `null` を指定できます。`0` は該当要素を 1 つも許容しません。Hard Limits は XML 入力境界で必ず適用します。
+
+| Hard 項目 | 既定値 | 単位 |
+| --- | ---: | --- |
+| `maxFileBytes` | 10,485,760（10 MiB） | 読込前の File／Blob のバイト数 |
+| `maxXmlCodeUnits` | 10,485,760 | XML 事前走査前の UTF-16 コード単位数（`String.length`） |
+| `maxXmlElements` | 400,000 | 拡張や外国名前空間を含む XML 要素の総数 |
+| `maxXmlDepth` | 256 | ルート要素を 1 とする XML 要素の深度 |
+| `maxXmlAttributesPerElement` | 256 | 要素あたりの属性数。名前空間宣言を含む |
+| `maxTotalPoints` | 100,000 | 文書全体で採用する `wpt`・`rtept`・`trkpt` の合計 |
+
+Hard Limits の各項目には正の安全な整数が必要です。信頼されたホストはより大きな有限値に設定できます。既定値は運用上の初期値です。両設定とも部分指定が可能で、省略や `undefined` の項目には既定値を適用します。設定全体の `null`、未知の項目、不正値は既存のプラグイン初期化エラーの原因となる `TypeError` を発生させます。
+
+getter は、読み取り Scope と provider が有効な間、初期化時に確定した値の凍結オブジェクトをホストと依存プラグインに返します。設定は provider ごとに保持します。設定を持たないカスタム GPX provider では既定値を返します。設定はエントリーの snapshot や revision とは独立しています。
+
+直接呼び出す場合は、`src/gpx/parse.js` の `parseGpxFile(file, options)` または `parseGpxText(xml, options)` を利用します。Advisory Limits は `routeLimits`、Hard Limits は `hardLimits` で上書きできます。どちらも既定値は上の表のとおりです。`enforceImportLimits: false` は `routeLimits` に優先し、ルート件数とルートごとの点数の制限のみを無効にします。`createDomParser` で XML パーサーの生成関数を指定できます。
+
+ファイル取込では取消確認後、FileReader の生成前にバイト数を確認します。テキストの UTF-16 コード単位数を確認してから、DOMParser の呼び出し前に DOCTYPE の有無と XML 構造の 3 項目を事前走査します。XML と GPX ルート要素の検証後、canonical 変換前に採用対象の総点数を確認します。ルート件数の判定と座標検証は従来の解析経路で行います。Hard Limits を超える入力は対応する段階で拒否されます。標準 Input は解析に成功してからエントリーを作成します。
+
+Advisory Limits は canonical GPX モデルから独立した設定です。`gpx.create()` と `replaceData()` では、取込上限を超えるデータも登録できます。Editor はルートやルート点の追加時に Advisory Limits を確認します。上限を超える既存データでも、編集、削除、並べ替え、Undo／Redo を行えます。Save Copy と GPX Export は Advisory Limits による警告や拒否を行いません。Import は取込先の Advisory Limits と Hard Limits を適用するため、保存・出力したコピーが拒否される場合があります。リモート取込には独立した[ネットワーク制限](PLUGINS.ja.md#入力設定)があります。
+
 ### トラックの表示モード
 
 GPX Domain の初期値は `"track"` です。初期値を変更するには、コンストラクタの `plugins` で依存側より先に Domain を指定します。次の埋め込み例では、Settings パネルを省略しています。
@@ -369,7 +417,7 @@ const selectedTrack = app.domains.gpx.selection.resolve(current.entryId, current
 
 GPX候補には上記の種類とインデックスを使い、呼び出し側のリビジョンは指定しません。Photoは標準対象を使う`app.domains.photo.selection.createCandidate(id)`です。候補は一つのアプリケーションの一つの利用側に発行される不透明な値です。自作、シリアライズ、アプリケーション／プラグインcontext間の受け渡しをしないでください。ドメインの`selection.resolve(id, ref)`は不変のドメインデータ、解決不能な参照なら`null`を返します。不正な参照、不在・別ドメインのエントリーは例外になる場合があります。
 
-選択イベントは`{ previous, current, reason }`です。reasonは`requested`、`cleared`、`refreshed`、`remapped`、`domain-invalidated`、`entry-removed`、`resolution-failed`です。`subscribeRequests`は初期通知をせず、解除やドメイン更新に伴う調整も通知しません。要求通知は状態変更通知の後に行いますが、終了や利用側の無効化で通知されない場合があります。初期状態は別途`getCurrent()`で取得してください。ドメイン更新では参照を調整または無効化し、エントリー削除でその選択を消します。非表示化、レンダラー削除、ポップアップを閉じる操作では意味上の選択を消しません。同梱のサードパーティプラグイン x-track-editor は、セマンティック選択とは独立して、編集用ドラフトの選択状態を管理します。
+選択イベントは`{ previous, current, reason }`です。reasonは`requested`、`cleared`、`refreshed`、`remapped`、`domain-invalidated`、`entry-removed`、`resolution-failed`です。`subscribeRequests`は初期通知をせず、解除やドメイン更新に伴う調整も通知しません。要求通知は状態変更通知の後に行いますが、終了や利用側の無効化で通知されない場合があります。初期状態は別途`getCurrent()`で取得してください。ドメイン更新では参照を調整または無効化し、エントリー削除でその選択を消します。非表示化、レンダラー削除、ポップアップを閉じる操作では意味上の選択を消しません。同梱のサードパーティプラグイン x-gpx-editor は、セマンティック選択とは独立して、編集用ドラフトの選択状態を管理します。
 
 <a id="rendering-status"></a>
 
@@ -397,12 +445,22 @@ GPX候補には上記の種類とインデックスを使い、呼び出し側�
 PluginContextも利用側ごとの寿命を持つエントリー・ドメイン・選択・描画ファサードを公開します。一部の操作には、ホストコードが通常作らないScopeが必要です。
 
 - `entries.bindPresentationLifetime(id, { scope })`は利用側より下にある所有された子Scopeを必須とします。エントリー削除で子を終了し、返される`{ dispose() }`で先に終了させることもできます。
-- `rendering.suppress({ entryId, domain: gpxDomainKey, target: { kind: "track", trackIndex }, expectedRevision, scope })`は、一時的なGPXトラック抑制の`{ dispose() }`を返します。Scopeは利用側に属する必要があります。永続的な表示設定、リビジョン、選択は変更しません。複数リースが重なる場合は全所有者が解放するまで抑制します。
+- `rendering.suppress({ entryId, domain: gpxDomainKey, target, expectedRevision, scope })` は、`dispose()` を持つ GPX 描画抑制リースを返します。レンダラーが管理するエントリーの描画全体には `{ kind: "document" }`、個別のトラックには `{ kind: "track", trackIndex }` を指定します。取得時には現在のセマンティックリビジョンと、利用側に属する Scope を渡します。リースは明示的な解放、Scope の終了、対象の失効のいずれかで終了します。同じ対象に複数のリースを取得でき、最後の文書リースを解放した後も有効なトラックリースは効き続けます。
 - `rendering.getSuppressionSnapshot()`は不変の`{ entryId, domain, ref }`配列を返します。`subscribeSuppression(listener, { scope, emitCurrent = true } = {})`は`{ unsubscribe() }`を返し、スナップショット配列を通知します。Scopeの標準は利用側で、指定する場合も利用側に属する必要があります。
 
 結び付け・抑制の`dispose()`はPromiseを返します。これらはレンダラーのレイヤーや任意ドメインの抑制を公開するものではありません。所有Scope、サービス、登録、非同期処理は[開発ガイド](PLUGIN-OPERATIONS.ja.md)を参照してください。
 
-抑制はレンダラーの世代ではなく、ドメインの対象に結び付きます。レンダラーを削除して再インストールしても、有効な抑制リースは維持されます。GPXの構造を置き換えない変更では、リビジョン付き参照を調整します。`replaceData`は、置き換え後の構造が同じでも以前のトラック抑制を無効にし、エントリー削除でも無効になります。無効なリースの解放が新しい対象の抑制・表示を変えることはありません。最後の有効なリースを解放すると、取得時ではなく現在の表示設定に従います。
+文書リースには適用完了を表す Promise の `applied` もあります。取得時に論理上の抑止が有効になります。代わりの地理形状を表示する前に `applied` を待ってください。コアが対象エントリーのレンダラー管理下の描画が撤去されたことを確認すると成功します。リースが有効な間は後続世代も対象の描画を公開できません。完了確認には描画台帳を使い、構築中の世代、世代全体の後始末、独自オーバーレイの終了は待ちません。
+
+撤去に失敗した場合、確認時に描画が残っている場合、完了前にリースを利用できなくなった場合、`applied` は拒否されます。リースの解放、所有 Scope の終了、エントリーの削除でも待機は終了します。拒否後の解放は呼び出し側か所有 Scope が行います。既存の利用側は引き続き `dispose()` だけを使えます。トラックリースのハンドルと適用時期は従来どおりです。
+
+Scope の終了時、文書リースは子 Scope の後始末の試行後に登録済みの解放処理が実行されるまで有効です。プラグインが代わりに表示するレイヤーを子 Scope に置けば、後始末が成功したときに原本の描画再開前に撤去できます。子 Scope の後始末が失敗した場合も Scope は解放処理を試み、残った後始末の失敗を報告します。トラックリースは所有 Scope が終了処理に入った時点で無効になります。
+
+抑制はドメインの対象に結び付き、レンダラーの再構築・解除・再インストールをまたいで維持されます。文書リースの正規参照は `{ kind: "document" }` で、`replaceData` を含むリビジョン変更をまたいで有効です。非構造的な変更ではトラック参照を最新リビジョンに調整します。`replaceData` は構造が同じ場合でも以前のトラックリースを失効させます。エントリー削除時には、そのエントリーの全リースが失効します。描画の再開時には最新のデータと可視性設定を使います。文書抑制で破棄された旧世代は、新しい世代の構築中にも再表示されません。
+
+抑制中も永続的な可視性設定、セマンティックリビジョンと選択、canonical データへの問い合わせは保持されます。文書抑制はレンダラー管理下の地図レイヤーと操作権限を取り除き、既存の地理的な presentation ハンドルを失効させます。その間、当該エントリーのすべての参照からの presentation 解決は `null` を返します。描画再開後は新しいハンドルを解決できます。Layers の Fit / Reveal は引き続き canonical データを使います。
+
+独自の地図オーバーレイの撤去と復元は、そのレイヤーを所有するプラグインが管理します。抑制に従う必要がある補助描画は、`rendering.subscribeSuppression()` で変更を購読し、表示の可否を判断するときに `rendering.getSuppressionSnapshot()` で現在の状態を確認します。`x-distance-markers` と `x-milestone` の距離標がこの方式を使用しています。
 
 <a id="errors-and-extension-boundary"></a>
 

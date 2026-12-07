@@ -10,14 +10,14 @@ export function createEditorApp(phloemUrlBase) {
       "tilia-dropzone",
       "x-route-search",
       "tilia-layers",
-      "x-track-editor",
+      "x-gpx-editor",
       "x-gpx-export",
       "tilia-initial-view",
     ],
     pluginOptions: {
       "tilia-layers": { rank: 10 },
       "tilia-file-import": { rank: 40 },
-      "x-track-editor": { rank: 20 },
+      "x-gpx-editor": { rank: 20 },
       "x-gpx-export": { rank: 30 },
       "x-route-search": {
         rank: 0,

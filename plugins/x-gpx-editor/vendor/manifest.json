@@ -1,0 +1,14 @@
+{
+  "name": "leaflet-partially-editable-polyline",
+  "version": "0.4.0",
+  "previousCommit": "abc5efc0bd0dad60d1576f5c78d9ddae8d5b6613",
+  "source": "https://api.github.com/repos/hiroaki/leaflet-partially-editable-polyline/tarball/v0.4.0",
+  "archiveSha256": "d4320296bc7976dd948540412b462a161328a99f81634eea53e3f4614082319c",
+  "files": {
+    "LICENSE": "63c2db64e417c440a6148254d4bd41245c2cc5153e20a24031a8a65496885bf8",
+    "leaflet-partially-editable-polyline.js": "c4a18251983d3769bc4c079acc37d901f0138f685a9928eb67fbcad6bc70b363",
+    "leaflet-partially-editable-polyline.css": "3bed43694e099e6ce18bb3257a675e87d491c447f92c9b1ac32200d2ef6ca533"
+  },
+  "tagObject": "e92cb5bfb9ea15dc054895c858bc7ade7520a856",
+  "commit": "7e603c63a56ea72f9a0cf542037dd561bb5aaef9"
+}

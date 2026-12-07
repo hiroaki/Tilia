@@ -9,8 +9,8 @@ for (const canvas of [false, true]) test(`Core, host and external plugin share L
   const result = await page.evaluate(async canvas => {
     const L = await import("leaflet");
     const direct = await import("/src/map/vendor/leaflet/2.0.0-beta.4/leaflet.js");
-    const { PartiallyEditablePolyline } = await import("/plugins/x-track-editor/vendor/leaflet-partially-editable-polyline.js");
-    const app = window.lifecycle.create({ plugins: ["tilia-gpx-input", "tilia-gpx-renderer", "x-track-editor"], baseMapOptions: { tileUrl: "/tiles/{z}/{x}/{y}.png", center: [35.68, 139.76], zoom: 13, mapOptions: { renderer: canvas ? new L.Canvas() : new L.SVG() } } });
+    const { PartiallyEditablePolyline } = await import("/plugins/x-gpx-editor/vendor/leaflet-partially-editable-polyline.js");
+    const app = window.lifecycle.create({ plugins: ["tilia-gpx-input", "tilia-gpx-renderer", "x-gpx-editor"], baseMapOptions: { tileUrl: "/tiles/{z}/{x}/{y}.png", center: [35.68, 139.76], zoom: 13, mapOptions: { renderer: canvas ? new L.Canvas() : new L.SVG() } } });
     await app.ready;
     const layer = new PartiallyEditablePolyline([[35.68, 139.76], [35.69, 139.77]]);
     let borrowedMap;

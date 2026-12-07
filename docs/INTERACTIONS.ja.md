@@ -208,7 +208,7 @@ renderer buildには`input.interactions.createSurface({ id, target, group? })`�
 
 物理入力、仲裁、意味上の選択、ローカル状態、表示は別の責務です。選択は`{ entryId, domain, ref }`を保持し、そのconsumerへ発行したcandidateを必要とし、domain adapterが検証します。`context.selection`には`getCurrent`、`request`、`clear`、`subscribe`、`subscribeRequests`があります。初期状態は別途読みます。request通知は同じ選択への再要求も表せますが、物理clickや修飾キーの通知ではありません。Scope／provider／アプリの失効と意味上のエラーは[選択API](API.ja.md#semantic-selection)に従います。
 
-クリック座標は変数やstatus panelへ保存でき、架空のentry、domain provider、selection candidateは不要です。Map Selection Presenterは意味上の選択を観察し、highlight／popupを所有します。標準背景解除は所有しません。既存のTrack EditorとRoute Searchもローカルセッション状態と独立したnative listenerを使いますが、汎用のHost gesture保証を確立するものではありません。
+クリック座標は変数やstatus panelへ保存でき、架空のentry、domain provider、selection candidateは不要です。Map Selection Presenterは意味上の選択を観察し、highlight／popupを所有します。標準背景解除は所有しません。既存の GPX エディタと Route Searchもローカルセッション状態と独立したnative listenerを使いますが、汎用のHost gesture保証を確立するものではありません。
 
 ## 制限と未規定の動作
 

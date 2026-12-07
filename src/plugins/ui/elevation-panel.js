@@ -56,6 +56,7 @@ export default Object.freeze({ id: "tilia-elevation", requires: ["tilia-panel", 
         // Attachment can synchronously trigger a new chart; reserve cleanup first.
         let lease; child.defer(() => lease?.dispose(), { retry: "safe" });
         lease = context.map.attachLayer(marker, { band: "overlays" });
+        if (!child.alive || !handle.isCurrent()) lease.dispose();
       };
       const showSelection = () => {
         clearHover();

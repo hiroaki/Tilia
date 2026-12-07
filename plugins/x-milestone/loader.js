@@ -126,11 +126,11 @@ export const milestonePlugin = {
       states.delete(state.id);
       void state.scope.dispose().catch(report);
     }
-    function visible(view, trackIndex) {
+    function visible(view, trackIndex, suppression = context.rendering.getSuppressionSnapshot()) {
       const preferences = view.snapshot.preferences;
       return view.entry.visible && preferences.tracksVisible && preferences.trackVisibility[trackIndex] !== false
-        && !context.rendering.getSuppressionSnapshot().some(value => value.entryId === view.entry.id
-          && value.domain === gpxDomainKey && value.ref.revision === view.revision && value.ref.trackIndex === trackIndex);
+        && !suppression.some(value => value.entryId === view.entry.id && value.domain === gpxDomainKey
+          && (value.ref.kind === "document" || (value.ref.revision === view.revision && value.ref.trackIndex === trackIndex)));
     }
     function refreshOnce() {
       const zoom = context.map.getViewport().zoom;
@@ -140,12 +140,18 @@ export const milestonePlugin = {
       for (const entry of entries) {
         if (!owner.alive || !context.entries.get(entry.id)) continue;
         const view = gpx.get(entry.id);
+        const suppression = context.rendering.getSuppressionSnapshot().filter(value => value.entryId === entry.id);
+        if (suppression.some(value => value.ref.kind === "document")) {
+          const state = states.get(entry.id);
+          if (state) close(state);
+          continue;
+        }
         let cache = caches.get(entry.id);
         if (!cache || cache.revision !== view.revision) {
           cache = { revision: view.revision, tracks: new Map() }; caches.set(entry.id, cache);
         }
         const desired = view.snapshot.data.tracks.flatMap((track, trackIndex) => {
-          if (!visible(view, trackIndex)) return [];
+          if (!visible(view, trackIndex, suppression)) return [];
           let trackCache = cache.tracks.get(trackIndex);
           if (!trackCache) {
             trackCache = { distance: gpx.getDistance(entry.id, { target: { kind: "track", trackIndex } }).totalMeters,

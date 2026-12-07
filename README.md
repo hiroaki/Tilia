@@ -13,7 +13,7 @@ Use Tilia as a standalone viewer, embed maps in a blog or CMS, or build a custom
 - **Supported formats:** GPX and JPEG (EXIF). GPX tracks (`<trk>`), routes (`<rte>`), and waypoints (`<wpt>`) are drawn as polylines and markers, and JPEG photos appear as markers at their EXIF GPS coordinates. For a photo without GPS coordinates, Tilia can infer a location from matching GPX timestamps.
 - **Layer panel:** enable a plugin to get a ready-made panel that shows or hides each loaded data set as a layer. No UI code of your own is needed, though you can also build a custom UI with the public API.
 - **Flexible input:** load files from your application, or add file picker, URL, query parameter, and drag-and-drop input.
-- **Extensible:** add features with plugins; examples include distance labels and track editing.
+- **Extensible:** add features with plugins; examples include distance labels and GPX Editor.
 - **No build step:** use browser ES modules and built-in or custom plugins directly.
 
 Try the [live samples](https://hiroaki.github.io/Tilia/samples/).
@@ -152,7 +152,7 @@ Choose plugins by the features your application needs:
 | Viewer controls | Selection popups and highlights, layers, elevation, settings, and status |
 | Input | File picker, remote URL, query parameter, and map-wide drag and drop |
 | Base maps | Map selector and optional GSI and OpenTopoMap providers |
-| Additional tools | Track editor, GPX export, route search, and distance markers for the selected track |
+| Additional tools | GPX Editor, GPX export, route search, and distance markers for the selected track |
 
 The [Tilia plugin guide](docs/PLUGINS.md) lists all plugins, their dependencies, settings, and usage. For custom plugins and installation/cleanup contracts, see [Developing Tilia plugins](docs/PLUGIN-OPERATIONS.md). The [Tilia architecture](docs/ARCHITECTURE.md) explains the design principles and component lifetimes. For the public API, errors, and the app lifecycle, see the [Tilia API reference](docs/API.md).
 

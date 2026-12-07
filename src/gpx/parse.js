@@ -1,8 +1,10 @@
 import { forwardAbort, signalAborted, signalReason } from "../ownership/abort.js";
 import { normalizeGpxDocument } from "./document.js";
+import { assertHardLimit, DEFAULT_ADVISORY_LIMITS, resolveAdvisoryLimits, resolveHardLimits } from "./limits.js";
+import { assertXmlComplexity } from "./xml-complexity.js";
 
-export const MAX_ROUTES_PER_GPX = 20;
-export const MAX_ROUTE_POINTS_PER_ROUTE = 100;
+export const MAX_ROUTES_PER_GPX = DEFAULT_ADVISORY_LIMITS.maxRoutes;
+export const MAX_ROUTE_POINTS_PER_ROUTE = DEFAULT_ADVISORY_LIMITS.maxRoutePointsPerRoute;
 
 const GPX_1_1_NAMESPACE = "http://www.topografix.com/GPX/1/1";
 const PARSER_ERROR_NAMESPACES = [
@@ -75,12 +77,18 @@ function isElementNamed(node, tagName, namespace) {
     && elementNamespace(node) === namespace;
 }
 
+function* directChildren(node, tagName, namespace) {
+  for (let child = node.firstChild; child; child = child.nextSibling) {
+    if (isElementNamed(child, tagName, namespace)) yield child;
+  }
+}
+
 function getDirectChildren(node, tagName, namespace) {
-  return Array.from(node?.childNodes || []).filter((child) => isElementNamed(child, tagName, namespace));
+  return Array.from(directChildren(node, tagName, namespace));
 }
 
 function getDirectChildText(node, tagName, namespace) {
-  const child = getDirectChildren(node, tagName, namespace)[0];
+  const child = directChildren(node, tagName, namespace).next().value;
   return child ? String(child.textContent || "").trim() : undefined;
 }
 
@@ -97,47 +105,6 @@ function hasParserError(doc) {
   }
   return PARSER_ERROR_NAMESPACES.some((namespace) =>
     (doc.getElementsByTagNameNS?.(namespace, "parsererror")?.length || 0) > 0);
-}
-
-function inspectXmlBeforeParsing(xmlText) {
-  const source = String(xmlText);
-  let index = 0;
-  while (index < source.length) {
-    const markupStart = source.indexOf("<", index);
-    if (markupStart === -1) {
-      return null;
-    }
-    if (source.startsWith("<!--", markupStart)) {
-      const end = source.indexOf("-->", markupStart + 4);
-      if (end === -1) {
-        return null;
-      }
-      index = end + 3;
-      continue;
-    }
-    if (source.startsWith("<![CDATA[", markupStart)) {
-      const end = source.indexOf("]]>", markupStart + 9);
-      if (end === -1) {
-        return null;
-      }
-      index = end + 3;
-      continue;
-    }
-    if (source.startsWith("<?", markupStart)) {
-      const end = source.indexOf("?>", markupStart + 2);
-      if (end === -1) {
-        return "unterminated-processing-instruction";
-      }
-      index = end + 2;
-      continue;
-    }
-    if (source.startsWith("<!DOCTYPE", markupStart)
-      && /[\s[]/.test(source[markupStart + 9] || "")) {
-      return "doctype";
-    }
-    index = markupStart + 1;
-  }
-  return null;
 }
 
 function validateRoot(doc, fileName) {
@@ -161,6 +128,21 @@ function validateRoot(doc, fileName) {
   }
 
   return { root, namespace };
+}
+
+function assertTotalPoints(root, namespace, limits, fileName) {
+  let count = 0;
+  function countChildren(node, name) {
+    for (const point of directChildren(node, name, namespace)) {
+      count += 1;
+      assertHardLimit(limits, "maxTotalPoints", count, fileName);
+    }
+  }
+  countChildren(root, "wpt");
+  for (const route of directChildren(root, "rte", namespace)) countChildren(route, "rtept");
+  for (const track of directChildren(root, "trk", namespace)) {
+    for (const segment of directChildren(track, "trkseg", namespace)) countChildren(segment, "trkpt");
+  }
 }
 
 function parseCoordinate(pointNode, attributeName, minimum, maximum, context, fileName) {
@@ -284,15 +266,15 @@ function parseTracks(root, namespace, fileName) {
     })),
   }));
 }
-function parseRoutes(root, namespace, fileName, enforceImportLimits) {
+function parseRoutes(root, namespace, fileName, { maxRoutes, maxRoutePointsPerRoute }) {
   const nodes = getDirectChildren(root, "rte", namespace);
-  if (enforceImportLimits && nodes.length > MAX_ROUTES_PER_GPX) {
-    throw new Error(`Too many GPX routes in ${fileName}: ${nodes.length} > ${MAX_ROUTES_PER_GPX}`);
+  if (maxRoutes !== null && nodes.length > maxRoutes) {
+    throw new Error(`Too many GPX routes in ${fileName}: ${nodes.length} > ${maxRoutes}`);
   }
   return nodes.map((node, ri) => {
     const points = getDirectChildren(node, "rtept", namespace);
-    if (enforceImportLimits && points.length > MAX_ROUTE_POINTS_PER_ROUTE) {
-      throw new Error(`Too many route points in GPX route #${ri + 1} of ${fileName}: ${points.length} > ${MAX_ROUTE_POINTS_PER_ROUTE}`);
+    if (maxRoutePointsPerRoute !== null && points.length > maxRoutePointsPerRoute) {
+      throw new Error(`Too many route points in GPX route #${ri + 1} of ${fileName}: ${points.length} > ${maxRoutePointsPerRoute}`);
     }
     return { ...supportedText(node, namespace), points: points.map((point, pi) =>
       parsePoint(point, namespace, `rtept #${pi + 1} in route #${ri + 1}`, fileName)) };
@@ -302,20 +284,26 @@ function parseWaypoints(root, namespace, fileName) {
   return getDirectChildren(root, "wpt", namespace).map((node, i) => parsePoint(node, namespace, `wpt #${i + 1}`, fileName));
 }
 
+function resolveRouteLimits({ routeLimits, enforceImportLimits = true }) {
+  return enforceImportLimits
+    ? resolveAdvisoryLimits(routeLimits, "routeLimits")
+    : { maxRoutes: null, maxRoutePointsPerRoute: null };
+}
+
 export function parseGpxText(xmlText, options = {}) {
-  const { fileName = "track.gpx", createDomParser = () => new DOMParser(), enforceImportLimits = true } = options;
-  const preparseInspection = inspectXmlBeforeParsing(xmlText);
-  if (preparseInspection === "doctype") {
-    throw new Error(`DOCTYPE is not allowed in GPX: ${fileName}`);
-  }
-  if (preparseInspection === "unterminated-processing-instruction") {
-    throw new Error(`Invalid GPX XML: ${fileName}`);
-  }
+  return parseLimitedGpxText(xmlText, options, resolveHardLimits(options.hardLimits), resolveRouteLimits(options));
+}
+
+function parseLimitedGpxText(xmlText, options, hardLimits, routeLimits) {
+  const { fileName = "track.gpx", createDomParser = () => new DOMParser() } = options;
+  const source = String(xmlText);
+  assertHardLimit(hardLimits, "maxXmlCodeUnits", source.length, fileName);
+  assertXmlComplexity(source, hardLimits, fileName);
   const parseErrors = [];
   const parser = createDomParser({ onError(message) { parseErrors.push(message); } });
   let doc;
   try {
-    doc = parser.parseFromString(xmlText, "application/xml");
+    doc = parser.parseFromString(source, "application/xml");
   } catch {
     throw new Error(`Invalid GPX XML: ${fileName}`);
   }
@@ -324,22 +312,29 @@ export function parseGpxText(xmlText, options = {}) {
   }
 
   const { root, namespace } = validateRoot(doc, fileName);
-  const metadata = getDirectChildren(root, "metadata", namespace)[0];
+  assertTotalPoints(root, namespace, hardLimits, fileName);
+  const metadata = directChildren(root, "metadata", namespace).next().value;
   return normalizeGpxDocument({
     name: fileName,
     metadata: metadata ? { ...supportedText(metadata, namespace), timestamp: parseGpxDateTime(getDirectChildText(metadata, "time", namespace)) ?? null } : {},
     tracks: parseTracks(root, namespace, fileName),
-    routes: parseRoutes(root, namespace, fileName, enforceImportLimits),
+    routes: parseRoutes(root, namespace, fileName, routeLimits),
     waypoints: parseWaypoints(root, namespace, fileName),
   });
 }
 
-export async function parseGpxFile(file, { signal, scope } = {}) {
+export async function parseGpxFile(file, options = {}) {
+  const { signal, scope } = options;
   const check = () => { if (signal !== undefined && signalAborted(signal)) throw signalReason(signal); };
   check();
+  scope?.assertAlive();
+  const { fileName = file.name ?? "track.gpx", createDomParser } = options;
+  const hardLimits = resolveHardLimits(options.hardLimits);
+  assertHardLimit(hardLimits, "maxFileBytes", file.size, fileName);
+  const routeLimits = resolveRouteLimits(options);
   const xmlText = await readText(file, { signal, scope });
   check();
-  const parsed = parseGpxText(xmlText, { fileName: file.name });
+  const parsed = parseLimitedGpxText(xmlText, { fileName, createDomParser }, hardLimits, routeLimits);
   check();
   return parsed;
 }

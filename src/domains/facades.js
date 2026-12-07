@@ -1,4 +1,5 @@
 import { getPresentationSettings } from "../gpx/presentation-settings.js";
+import { DEFAULT_ADVISORY_LIMITS, DEFAULT_HARD_LIMITS, gpxInputLimits } from "../gpx/limits.js";
 import { queryGpx } from "../gpx/queries.js";
 import { isScopeWithin, scopeIsOperational } from "../ownership/scope.js";
 import { gpxDomainKey, photoDomainKey } from "./keys.js";
@@ -43,20 +44,25 @@ export function createGpxFacade({ scope, entries, selection, registry }) {
     }
     return queryGpx(view, method, options.target, options.coordinate);
   }
-  function presentation() {
+  function registration() {
     scope.assertAlive();
-    const registration = registry.resolve(gpxDomainKey).registration;
-    const settings = getPresentationSettings(registration.provider);
+    return registry.resolve(gpxDomainKey).registration;
+  }
+  function presentation() {
+    const { provider, owner, signal } = registration();
+    const settings = getPresentationSettings(provider);
     if (!settings) {
       throw semanticError(semanticErrorCodes.providerUnavailable, "GPX presentation settings are unavailable");
     }
-    return { settings, owner: registration.owner, signal: registration.signal };
+    return { settings, owner, signal };
   }
   function subscribePresentation(method, listener, options) {
     const { settings, signal } = presentation();
     return settings[method](scope, listener, options, signal);
   }
   const queries = {
+    getAdvisoryLimits: () => registration().provider[gpxInputLimits]?.advisoryLimits ?? DEFAULT_ADVISORY_LIMITS,
+    getHardLimits: () => registration().provider[gpxInputLimits]?.hardLimits ?? DEFAULT_HARD_LIMITS,
     getPresentationMode: () => presentation().settings.get(),
     setPresentationMode(mode) {
       const { settings, owner, signal } = presentation();
