@@ -655,6 +655,10 @@ test.describe("waypoint drag to pinch", () => {
   for (const renderer of ["svg", "canvas"]) {
     test(`discards waypoint movement when a touch becomes a pinch (${renderer})`, async ({ page }) => {
       const diagnose = renderer === "svg" && process.env.TILIA_TOUCH_UNDO_DIAGNOSTICS === "1";
+      const intervals = [0, 50, 100, 200, 300];
+      const waitMs = diagnose && process.env.TILIA_TOUCH_UNDO_SWEEP === "1"
+        ? intervals[test.info().repeatEachIndex % intervals.length] : 0;
+      const node = { startedAt: Date.now(), waitMs };
       if (diagnose) await page.addInitScript(installTouchUndoProbe);
       await setup(page, renderer, original);
       await tab(page, "Waypoints").tap();
@@ -691,7 +695,6 @@ test.describe("waypoint drag to pinch", () => {
         expect(await positions(page)).toEqual(before);
         await expect(undo).toBeDisabled();
       }
-      const node = {};
       node.clockStart = performance.now();
       const browserClock = await page.evaluate(diagnose => {
         window.editorHarness.map.setView([35.68, 139.76], 16, { animate: false });
@@ -704,26 +707,14 @@ test.describe("waypoint drag to pinch", () => {
       node.browserClock = browserClock;
       const box = await marker.boundingBox();
       const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
-      const move = (dx, dy) => {
-        if (diagnose) (node.dragMoveSends ??= []).push(performance.now());
-        return dispatch("touchMove", [{ x: x + dx, y: y + dy }]);
-      };
       await dispatch("touchStart", [{ x, y }]);
-      if (diagnose) {
-        // Pace the intermediate moves while preserving the original endpoint.
-        await move(12, -7);
-        await waitForInputInterval(30);
-        await move(24, -15);
-        await waitForInputInterval(30);
-      }
-      await move(36, -22);
-      if (diagnose) await waitForInputInterval(100);
+      await dispatch("touchMove", [{ x: x + 36, y: y - 22 }]);
       node.dragEndSend = performance.now();
       await dispatch("touchEnd", []);
       node.dragEndReturn = performance.now();
       await expect.poll(() => positions(page)).not.toEqual(before);
       if (diagnose) {
-        await waitForInputInterval(Math.max(0, Math.ceil(node.dragEndReturn + 300 - performance.now())));
+        if (waitMs > 0) await waitForInputInterval(waitMs);
         let actual;
         try {
           node.tapStart = performance.now();
