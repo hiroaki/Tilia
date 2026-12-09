@@ -25,7 +25,7 @@ npx playwright install --with-deps chromium
 
 `npm ci` installs from `package-lock.json` without updating it, both locally and in CI. Use `npm install` when deliberately changing dependency declarations, and review both `package.json` and `package-lock.json`.
 
-Node dependencies supply test tools and Leaflet `2.0.0-beta.4` for Node tests. All sample and fixture browser import maps and stylesheets use the checked-in `src/map/vendor/leaflet/2.0.0-beta.4/` distribution; JPEG processing lazily loads `src/photo/vendor/exifr/7.1.3/lite.esm.js`. Browser deployment needs no build or npm installation. Map tiles and remote services retain their existing network requirements. See [vendored dependencies](DEPENDENCIES.md) for provenance, integrity and updates.
+Node dependencies supply test tools and Leaflet `2.0.0-beta.6` for Node tests. All sample and fixture browser import maps and stylesheets use the checked-in `src/map/vendor/leaflet/2.0.0-beta.6/` distribution; JPEG processing lazily loads `src/photo/vendor/exifr/7.1.3/lite.esm.js`. Browser deployment needs no build or npm installation. Map tiles and remote services retain their existing network requirements. See [vendored dependencies](DEPENDENCIES.md) for provenance, integrity and updates.
 
 ## Find the right component
 

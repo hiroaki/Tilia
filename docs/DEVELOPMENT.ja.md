@@ -29,7 +29,7 @@ npx playwright install --with-deps chromium
 
 ローカルとCIの両方で、`npm ci`は`package-lock.json`を更新せず、その内容に従ってインストールします。依存関係の宣言を意図的に変更する場合は`npm install`を使い、`package.json`と`package-lock.json`の両方を確認してください。
 
-Node依存関係にはテストツールとNodeテスト用のLeaflet `2.0.0-beta.4`が含まれます。サンプル・テストページのimport mapとCSSはすべて同梱の`src/map/vendor/leaflet/2.0.0-beta.4/`を参照し、JPEG処理時には`src/photo/vendor/exifr/7.1.3/lite.esm.js`を遅延読み込みします。ブラウザ配信にビルドやnpmインストールは不要です。地図タイルやリモートサービスの接続要件は従来どおりです。[取得元・検証・更新方法](DEPENDENCIES.ja.md)を参照してください。
+Node依存関係にはテストツールとNodeテスト用のLeaflet `2.0.0-beta.6`が含まれます。サンプル・テストページのimport mapとCSSはすべて同梱の`src/map/vendor/leaflet/2.0.0-beta.6/`を参照し、JPEG処理時には`src/photo/vendor/exifr/7.1.3/lite.esm.js`を遅延読み込みします。ブラウザ配信にビルドやnpmインストールは不要です。地図タイルやリモートサービスの接続要件は従来どおりです。[取得元・検証・更新方法](DEPENDENCIES.ja.md)を参照してください。
 
 <a id="find-the-right-component"></a>
 
