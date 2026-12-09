@@ -192,7 +192,7 @@ When the session ends, the original entry, if it still exists, is displayed acco
 
 The editor ships the official `leaflet-partially-editable-polyline` v0.4.0
 JavaScript, CSS, and 0BSD license. The host resolves the library's Leaflet import
-to its single Leaflet module (currently 2.0.0-beta.4). Static deployment requires
+to its single Leaflet module (currently 2.0.0-beta.6). Static deployment requires
 only the included files. See the [dependency provenance](../../docs/DEPENDENCIES.md)
 and [v0.4.0 API reference](https://github.com/hiroaki/leaflet-partially-editable-polyline/blob/v0.4.0/docs/API.md).
 
