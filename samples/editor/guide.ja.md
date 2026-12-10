@@ -200,19 +200,19 @@ Phloem のトップ・ディレクトリには `public` ディレクトリがあ
 - `samples`
 - `src`
 
-ルート検索の機能を実装している HTML のサンプルが、 `samples/editor/localhost.html` にあります。このサンプルは、Phloem をローカルで起動することを前提にした設定になっています。これをテキストエディタで開き、 `pluginOptions` を設定している箇所を確認してください：
+ローカル用のサンプルでは、`samples/editor/localhost.html` の `PHLOEM_URL_BASE` に Phloem のベース URL を指定します。`samples/editor/editor.js` はこの値から検索先を組み立て、次のようにプロファイルを設定します。
 
 ```
 pluginOptions: {
   "x-route-search": {
-    endpoint: "http://localhost:3000/route",
+    endpoint: `${phloemUrlBase}/route`,
     defaultProfile: "car",
     profileOptions: ["car", "bike", "foot"]
   }
 }
 ```
 
-`endpoint` が Phloem の `/route` エンドポイントを指していることを確認してください。もし Phloem を別の URL で起動している場合はこの URL を変更します。
+Phloem の起動先が `http://localhost:3000` と異なる場合は、`localhost.html` の `PHLOEM_URL_BASE` を変更してください。
 
 また必要に応じて `defaultProfile` および `profileOptions` を、GraphHopper のルート検索で利用するプロファイルに合わせて調整します。例えば、GraphHopper 公式 API の Free プランを利用している場合は、 `car`, `bike` および `foot` のみが利用できますので、それらを Tilia 上で選択できるようにします。自前で GraphHopper サーバーを構築している場合は、利用可能なプロファイルに合わせてこれらの値を調整してください。
 

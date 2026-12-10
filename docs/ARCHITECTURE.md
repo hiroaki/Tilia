@@ -232,7 +232,7 @@ Chromium verification at `fec0bb3` confirmed that a minimal application renders 
 | JPEG input | Photo entry with metadata and saved location | EXIF parsing/input invocation |
 | Photo rendering | Domain data and saved inference survive GPX changes | Marker and popup/highlight resources |
 | GPX Editor | Source entry; Save Copy creates a new entry | Independent draft, editing markers, selection, suppression |
-| Route search | Successfully created GPX entries | Form, request, Start/Via/Goal markers |
+| Route search | Successfully created GPX entries | Form, request, search result, preview layers, Start/Via/Goal markers |
 | Distance Markers | GPX data remains with its domain | Distance labels tied to the entry and overlay plugin |
 
 Photo inference occurs in the semantic domain, using an available GPX timeline when applicable. Later GPX changes do not silently recompute a saved Photo location; Photo commands can request recomputation.

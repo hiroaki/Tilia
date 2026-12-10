@@ -150,16 +150,16 @@ export GRAPH_HOPPER_RESTRICTED_PLAN=true # Add this if using a restricted API ke
 <li><code class="notranslate">samples</code></li>
 <li><code class="notranslate">src</code></li>
 </ul>
-<p>A sample HTML file implementing the route search feature is located at <code class="notranslate">samples/editor/localhost.html</code>. This sample is configured to work with a locally running Phloem server. Open this file in a text editor and check the <code class="notranslate">pluginOptions</code> settings:</p>
+<p>The local sample sets the Phloem base URL in <code class="notranslate">PHLOEM_URL_BASE</code> in <code class="notranslate">samples/editor/localhost.html</code>. The shared <code class="notranslate">samples/editor/editor.js</code> uses that value to build the search endpoint and configure the profiles as shown below.</p>
 <pre class="notranslate" style="position: relative;"><code class="notranslate">pluginOptions: {
   "x-route-search": {
-    endpoint: "http://localhost:3000/route",
+    endpoint: `${phloemUrlBase}/route`,
     defaultProfile: "car",
     profileOptions: ["car", "bike", "foot"]
   }
 }
 </code><button class="copy-button" aria-label="Copy code to clipboard"><svg class="copy-icon" aria-hidden="true" fill="none" height="18" shape-rendering="geometricPrecision" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 24 24" width="18" style="color:" currentcolor";"=""><path d="M8 17.929H6c-1.105 0-2-.912-2-2.036V5.036C4 3.91 4.895 3 6 3h8c1.105 0 2 .911 2 2.036v1.866m-6 .17h8c1.105 0 2 .91 2 2.035v10.857C20 21.09 19.105 22 18 22h-8c-1.105 0-2-.911-2-2.036V9.107c0-1.124.895-2.036 2-2.036z"></path></svg></button></pre>
-<p>Make sure that the <code class="notranslate">endpoint</code> points to Phloem's <code class="notranslate">/route</code> endpoint. If you are running Phloem on a different URL, update this URL accordingly.</p>
+<p>If Phloem runs at a different address from <code class="notranslate">http://localhost:3000</code>, update <code class="notranslate">PHLOEM_URL_BASE</code> in <code class="notranslate">localhost.html</code>.</p>
 <p>Also, adjust the <code class="notranslate">defaultProfile</code> and <code class="notranslate">profileOptions</code> as needed to match the profiles available for route search in GraphHopper. For example, if you are using the Free plan of the official GraphHopper API, only <code class="notranslate">car</code>, <code class="notranslate">bike</code>, and <code class="notranslate">foot</code> are available, so make sure these are selectable in Tilia. If you are running your own GraphHopper server, adjust these values according to the available profiles.</p>
 <h2>5. Using Tilia's Route Search Feature</h2>
 <p>In your browser, access the sample you placed in the <code class="notranslate">public</code> directory via HTTP:</p>

@@ -91,4 +91,3 @@ export function createRouteGpx(result, candidateIndex, selection) {
     : null;
   return { document, unavailable };
 }
-

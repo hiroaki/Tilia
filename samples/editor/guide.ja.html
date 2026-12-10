@@ -150,16 +150,16 @@ export GRAPH_HOPPER_RESTRICTED_PLAN=true # 制限のある API キーを利用�
 <li><code class="notranslate">samples</code></li>
 <li><code class="notranslate">src</code></li>
 </ul>
-<p>ルート検索の機能を実装している HTML のサンプルが、 <code class="notranslate">samples/editor/localhost.html</code> にあります。このサンプルは、Phloem をローカルで起動することを前提にした設定になっています。これをテキストエディタで開き、 <code class="notranslate">pluginOptions</code> を設定している箇所を確認してください：</p>
+<p>ローカル用のサンプルでは、<code class="notranslate">samples/editor/localhost.html</code> の <code class="notranslate">PHLOEM_URL_BASE</code> に Phloem のベース URL を指定します。<code class="notranslate">samples/editor/editor.js</code> はこの値から検索先を組み立て、次のようにプロファイルを設定します。</p>
 <pre class="notranslate" style="position: relative;"><code class="notranslate">pluginOptions: {
   "x-route-search": {
-    endpoint: "http://localhost:3000/route",
+    endpoint: `${phloemUrlBase}/route`,
     defaultProfile: "car",
     profileOptions: ["car", "bike", "foot"]
   }
 }
 </code><button class="copy-button" aria-label="Copy code to clipboard"><svg class="copy-icon" aria-hidden="true" fill="none" height="18" shape-rendering="geometricPrecision" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 24 24" width="18" style="color:" currentcolor";"=""><path d="M8 17.929H6c-1.105 0-2-.912-2-2.036V5.036C4 3.91 4.895 3 6 3h8c1.105 0 2 .911 2 2.036v1.866m-6 .17h8c1.105 0 2 .91 2 2.035v10.857C20 21.09 19.105 22 18 22h-8c-1.105 0-2-.911-2-2.036V9.107c0-1.124.895-2.036 2-2.036z"></path></svg></button></pre>
-<p><code class="notranslate">endpoint</code> が Phloem の <code class="notranslate">/route</code> エンドポイントを指していることを確認してください。もし Phloem を別の URL で起動している場合はこの URL を変更します。</p>
+<p>Phloem の起動先が <code class="notranslate">http://localhost:3000</code> と異なる場合は、<code class="notranslate">localhost.html</code> の <code class="notranslate">PHLOEM_URL_BASE</code> を変更してください。</p>
 <p>また必要に応じて <code class="notranslate">defaultProfile</code> および <code class="notranslate">profileOptions</code> を、GraphHopper のルート検索で利用するプロファイルに合わせて調整します。例えば、GraphHopper 公式 API の Free プランを利用している場合は、 <code class="notranslate">car</code>, <code class="notranslate">bike</code> および <code class="notranslate">foot</code> のみが利用できますので、それらを Tilia 上で選択できるようにします。自前で GraphHopper サーバーを構築している場合は、利用可能なプロファイルに合わせてこれらの値を調整してください。</p>
 <h2>5. Tilia のルート検索機能の利用</h2>
 <p>ブラウザで、先ほど <code class="notranslate">public</code> ディレクトリに配置したサンプルへ HTTP 経由でアクセスします：</p>

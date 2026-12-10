@@ -103,7 +103,7 @@ await app.unuse("x-distance-markers");
 | --- | --- | --- |
 | `x-gpx-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | 独立した GPX の下書きでトラック、ルート、ウェイポイントを編集し、新規エントリーとして保存 |
 | `x-gpx-export` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | GPX エントリーから選んだ種別のデータを `.gpx` ファイルでダウンロード |
-| `x-route-search` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Phloemで検索し、Start／Via／Goalウェイポイント付きのトラックとして取り込む |
+| `x-route-search` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Phloem の経路をプレビューし、選択した GPX 種別を取り込む |
 | `x-milestone` | `tilia-gpx-domain` | 非推奨。後継は `x-distance-markers` |
 | [`x-distance-markers`](../plugins/x-distance-markers/README.ja.md) | `tilia-gpx-domain` | 選択したGPXトラックに、表示密度に応じた累積距離ラベルを表示 |
 | `x-gsi-base-maps` | — | 地理院地図の標準（`gsi-std`）と淡色（`gsi-pale`）を登録 |
@@ -330,6 +330,8 @@ GPXビューアに`x-gpx-editor`または`x-gpx-export`、あるいは両方を�
 **Route search** を開き、プロファイル、Start／Goal、任意の Via 点を設定して **Search Routes** を押します。**Instruction language** は案内文の言語を指定します。Auto は設定の `locale`、ブラウザーの優先言語、上流の既定言語の順で決定します。
 
 検索結果は地図上にプレビューし、パネルに距離・所要時間・プロバイダー・警告を表示します。候補が複数なら目的の候補を選び、**Waypoints**、**Routes**、**Tracks** のうち必要な種別を指定して **Import** を押すと、1件の GPX が登録されます。初期選択は Tracks のみです。旧 Phloem でも Tracks と入力地点の Waypoints は登録できます。案内がないときは Routes が利用できない理由を表示します。従来の `importLimit` は廃止しました。
+
+Waypoints の座標には、検索時に入力した Start／Via／Goal を使います。サービスから対応する採用地点が返った場合は、その座標を各ウェイポイントの説明に記録します。Routes には案内地点を、Tracks には経路形状を使います。
 
 パネルを閉じるとプレビューを撤去し、結果と選択は保持します。開き直すと再検索せずに復元します。検索条件を変更すると結果が失効します。**Cancel** は検索や結果を取り消して入力地点を保持し、**Clear Form** は入力地点も消去します。案内言語と GPX 種別の選択はプラグインを取り外すまで保持します。 [Route Search 開発ノート（英語）](../plugins/x-route-search/README.md)
 
