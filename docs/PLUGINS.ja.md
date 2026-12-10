@@ -313,21 +313,25 @@ GPXビューアに`x-gpx-editor`または`x-gpx-export`、あるいは両方を�
 
 ## 経路検索
 
-`x-route-search`には、別途動作するPhloem互換の`POST /route`サービスが必要です。検索フォームは右側の共通パネルで開きます。`tilia-panel`は依存先として自動的に導入されます。読み込み結果をGPXトラックとして表示するには`tilia-gpx-renderer`、ポップアップには`tilia-gpx-ui`と選択表示を含めます。
+`x-route-search`には、別途動作するPhloem互換の`POST /route`サービスが必要です。検索フォームは右側の共通パネルで開きます。`tilia-panel`は依存先として自動的に導入されます。登録したGPXを地図上に表示するには`tilia-gpx-renderer`、ポップアップには`tilia-gpx-ui`と選択表示を含めます。
 
 | オプション | 標準値 | 意味 |
 | --- | --- | --- |
 | `endpoint` | `"http://127.0.0.1:3000/route"` | 経路リクエストの完全なURL |
 | `apiKey` | `""` | リクエストに送る任意のAPIキー |
 | `timeoutMs` | `5000` | 正のリクエストタイムアウト（ミリ秒） |
-| `importLimit` | `3` | 現行パネルが登録するエントリー数の上限。正の値を切り捨てて1〜3に制限。それ以外は3 |
-| `locale` | 省略 | 案内言語としてルーティングサービスへ転送する任意の文字列 |
+| `locale` | 省略 | Auto 選択時に優先する案内言語 |
+| `instructionLanguages` | `[]` | 追加の言語候補を指定する `{ locale, label }` の配列 |
 | `defaultProfile` | `"car"` | 初期プロファイル：`car`, `bike`, `foot` |
 | `profileOptions` | 3種類すべて | 提供するプロファイルID。不明なIDは除外 |
 
 公開ページではlocalhostの標準値に頼らず、実際のサービスに`endpoint`を設定します。別オリジンにはサーバーのCORS対応が必要です。HTTPSページでは、ブラウザからアクセス可能で、ページのセキュリティポリシーに適合する接続先が必要です。
 
-**Route search**を開き、プロファイル、Start／Goal、任意のVia点を設定して検索します。各結果はStart／Via／Goalウェイポイント付きの新しいGPXトラックエントリーです。パネルを閉じたり別のツールに切り替えたりしても、入力と直近の取り込み履歴は保持され、進行中の検索結果も取り込まれます。最初の結果に合わせて地図を自動調整するのは、その結果の取り込み時にルート検索パネルが開いている場合です。サービス契約と変換インターフェースは [Route Search 開発ノート（英語）](../plugins/x-route-search/README.md) を参照してください。
+**Route search** を開き、プロファイル、Start／Goal、任意の Via 点を設定して **Search Routes** を押します。**Instruction language** は案内文の言語を指定します。Auto は設定の `locale`、ブラウザーの優先言語、上流の既定言語の順で決定します。
+
+検索結果は地図上にプレビューし、パネルに距離・所要時間・プロバイダー・警告を表示します。候補が複数なら目的の候補を選び、**Waypoints**、**Routes**、**Tracks** のうち必要な種別を指定して **Import** を押すと、1件の GPX が登録されます。初期選択は Tracks のみです。旧 Phloem でも Tracks と入力地点の Waypoints は登録できます。案内がないときは Routes が利用できない理由を表示します。従来の `importLimit` は廃止しました。
+
+パネルを閉じるとプレビューを撤去し、結果と選択は保持します。開き直すと再検索せずに復元します。検索条件を変更すると結果が失効します。**Cancel** は検索や結果を取り消して入力地点を保持し、**Clear Form** は入力地点も消去します。案内言語と GPX 種別の選択はプラグインを取り外すまで保持します。 [Route Search 開発ノート（英語）](../plugins/x-route-search/README.md)
 
 <a id="distance-milestones"></a>
 

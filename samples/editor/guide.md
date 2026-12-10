@@ -222,14 +222,9 @@ In your browser, access the sample you placed in the `public` directory via HTTP
 
 - http://localhost:3000/samples/editor/localhost.html
 
-Click the "R" button to open Route Search in the shared right-side panel. Opening Layers or GPX Editor replaces the search form. Reopen Route Search to return to your inputs and recent imports.
+Open Route Search with the R button and set Start, Goal and any Via points. Right-click the map to set points and drag their markers to adjust them.
 
-Enter the start and end points for the route search, and click the "Search Routes" button to execute the search. While Route Search is open, right-click the map to specify points. Drag the markers to adjust them.
-
-Each route-search result is stored in Tilia as a GPX Track, with the Start, Via, and Goal locations stored as GPX Waypoints, and is shown as a separate item in the Layers panel "L".
-
-> [!TIP]
-> Each time you execute a search, new data is added. This is an intentional design for comparing multiple search results. If you want to clear the search results, you can delete the corresponding items from the layer panel.
+Choose the instruction language and click Search Routes to preview a candidate. Select the GPX types you want and click Import to add that candidate as one GPX entry in Layers. Cancel keeps the form inputs. Clear Form also removes the input points.
 
 ## 6. Troubleshooting
 

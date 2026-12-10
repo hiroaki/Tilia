@@ -466,7 +466,7 @@ test("Save Copy exports and reimports the full GPX document after editing a Rout
   expect(documents).toEqual({ original: sourceView, reimported: saved });
 });
 
-test("4J-B form, draggable markers and context menu automatically create persistent GPX", async ({ page }) => {
+test("4J-B form, draggable markers and context menu support explicit GPX import", async ({ page }) => {
   const errors = []; page.on("pageerror", error => errors.push(error.message));
   let request;
   await page.route("http://127.0.0.1:3000/route", async route => {
@@ -494,8 +494,18 @@ test("4J-B form, draggable markers and context menu automatically create persist
   await page.getByRole("button", { name: "Add as Via" }).click();
   await expect(page.getByRole("textbox", { name: "Via 1 coordinates" })).toHaveValue(viaPoint.text);
   await page.getByRole("button", { name: "Search Routes", exact:true }).click();
+  await expect(page.locator(".tilia-route-preview-line")).toHaveCount(1);
+  expect(await page.evaluate(() => window.phase4j.app.entries.list().length)).toBe(0);
+  await page.locator("#map").click({ button: "right", position: { x: 220, y: 220 } });
+  await page.getByRole("button", { name: "Set as Start" }).click();
+  await expect(page.locator(".tilia-route-preview-line")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Search Routes", exact: true }).click();
+  await expect(page.locator(".tilia-route-preview-line")).toHaveCount(1);
+  await page.getByRole("checkbox", { name: "Waypoints", exact: true }).check();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.phase4j.app.entries.list().length)).toBe(1);
-  await expect(page.locator(".tilia-route-search-result")).toHaveCount(1);
+  await expect(page.locator(".tilia-route-preview-line")).toHaveCount(0);
   expect(request.points).toHaveLength(3);
   const result = await page.evaluate(async () => {
     const { app } = window.phase4j;
@@ -508,7 +518,7 @@ test("4J-B form, draggable markers and context menu automatically create persist
   expect(result.entries).toBe(1); await expect(page.locator(".tilia-route-search-marker-icon")).toHaveCount(0); expect(errors).toEqual([]);
 });
 
-test("4J-B Route Search uses the shared panel and restores input and import history", async ({ page }) => {
+test("4J-B Route Search uses the shared panel and restores the search result and input", async ({ page }) => {
   await page.route("http://127.0.0.1:3000/route", route => route.fulfill({
     json: { route: { geometry: { type: "LineString", coordinates: [[139.76, 35.68], [139.77, 35.69]] } } },
     headers: { "access-control-allow-origin": "*" },
@@ -539,7 +549,7 @@ test("4J-B Route Search uses the shared panel and restores input and import hist
   await expect(start).toHaveValue("  ,139  ");
   await start.fill("35.68,139.76");
   await goal.fill("35.69,139.77");
-  await dialog.getByRole("button", { name: "Bike", exact: true }).click();
+  await dialog.getByRole("radio", { name: "Bike", exact: true }).check();
   await start.click({ button: "right" });
   await expect(menu).toBeHidden();
   await rightClickMap();
@@ -554,26 +564,102 @@ test("4J-B Route Search uses the shared panel and restores input and import hist
   await launch.click();
   await expect(dialog).toBeVisible();
   await expect(start).toHaveValue("35.68,139.76");
-  await expect(dialog.getByRole("button", { name: "Bike", exact: true })).toHaveClass(/tilia-route-search-profile-option-active/);
+  await expect(dialog.getByRole("radio", { name: "Bike", exact: true })).toBeChecked();
   await dialog.getByRole("button", { name: "Search Routes", exact: true }).click();
   await expect(results).toHaveCount(1);
+  const preview = page.locator(".tilia-route-preview-line");
+  await expect(preview).toHaveCount(1);
   await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "GPX Editor", exact: true })).toBeVisible();
+  await expect(preview).toHaveCount(0);
   await launch.click();
   await expect(results).toHaveCount(1);
+  await expect(preview).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.phase4j.app.entries.list().length)).toBe(1);
+  await expect(preview).toHaveCount(0);
+  await expect(results).toHaveCount(0);
   await dialog.getByRole("button", { name: "Clear Form", exact: true }).click();
   await expect(start).toHaveValue("");
   await expect(goal).toHaveValue("");
   await expect(markers).toHaveCount(0);
-  await expect(results).toHaveCount(1);
+  await expect(results).toHaveCount(0);
 
   await page.getByRole("button", { name: "Layers", exact: true }).click();
   await layers.getByRole("button", { name: "Remove", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.phase4j.app.entries.list().length)).toBe(0);
   await launch.click();
-  await expect(results).toHaveCount(1);
+  await expect(results).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toBeHidden();
+});
+
+test("Route Search previews detailed candidates and imports only the chosen data", async ({ page }, testInfo) => {
+  const fixture = async name => JSON.parse(await readFile(new URL(`../fixtures/route-search/phloem/${name}.json`, import.meta.url)));
+  const [old, detailed, partial] = await Promise.all(["legacy", "elevation", "partial"].map(fixture));
+  const warning = "<em>一部の案内のみ</em>";
+  const requests = [];
+  await page.route("http://127.0.0.1:3000/route", async route => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({
+      json: { routes: [old.response.route, { ...partial.response.route, warnings: [warning] }, detailed.response.route] },
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
+  await page.goto("/tests/fixtures/phase-4j/");
+  await page.getByRole("button", { name: "Route search", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Route Search" });
+  const preview = page.locator(".tilia-route-preview-line");
+  const points = page.locator(".tilia-route-preview-point");
+  const importButton = panel.getByRole("button", { name: "Import", exact: true });
+  const value = (point) => `${point.lat}, ${point.lon}`;
+  await panel.getByRole("textbox", { name: "Start coordinates" }).fill(value(detailed.request.points[0]));
+  await panel.getByRole("textbox", { name: "Goal coordinates" }).fill(value(detailed.request.points[1]));
+  await panel.getByLabel("Instruction language").selectOption("ja");
+  const screenshot = async (name) => {
+    if (testInfo.config.metadata.routePreviewScreenshots) {
+      await page.screenshot({ path: testInfo.outputPath(`${name}.png`), animations: "disabled" });
+    }
+  };
+  await screenshot("before-search");
+  await panel.getByRole("checkbox", { name: "Routes", exact: true }).check();
+  await panel.getByRole("checkbox", { name: "Tracks", exact: true }).uncheck();
+  await panel.getByRole("button", { name: "Search Routes" }).click();
+  await expect(preview).toHaveCount(1);
+  await expect(points).toHaveCount(0);
+  await expect(importButton).toBeDisabled();
+  await expect(panel.getByText("The routing service did not provide instructions.", { exact: false })).toBeVisible();
+
+  await panel.getByLabel("Candidate").selectOption("1");
+  await expect(points).toHaveCount(1);
+  await expect(panel.getByText(warning, { exact: true })).toBeVisible();
+  await expect(panel.locator("em")).toHaveCount(0);
+  await expect(panel.getByRole("checkbox", { name: "Routes", exact: true })).toBeChecked();
+  await panel.getByLabel("Candidate").selectOption("2");
+  await expect(panel.getByText(warning, { exact: true })).toHaveCount(0);
+  await expect(points).toHaveCount(3);
+  await expect(preview).toHaveCount(1);
+  await expect(page.locator(".tilia-route-search-marker-icon")).toHaveCount(2);
+  expect(await page.evaluate(() => window.phase4j.app.entries.list().length)).toBe(0);
+  await panel.getByRole("checkbox", { name: "Tracks", exact: true }).check();
+  await screenshot("route-preview");
+  await panel.getByRole("checkbox", { name: "Tracks", exact: true }).uncheck();
+  await importButton.click();
+  await expect(panel.getByText("GPX imported.", { exact: true })).toBeVisible();
+  await expect(preview).toHaveCount(0);
+  await expect(points).toHaveCount(0);
+  await expect(importButton).toBeDisabled();
+  const document = await page.evaluate(() => {
+    const { app } = window.phase4j;
+    const [entry] = app.entries.list();
+    return app.domains.gpx.getDocument(entry.id).document;
+  });
+  expect(document.routes[0].points.map(point => point.elevation)).toEqual([0, 0, -3.5]);
+  expect(document.tracks).toEqual([]);
+  expect(document.waypoints).toEqual([]);
+  expect(requests).toHaveLength(1);
+  expect(requests[0].options).toMatchObject({ include_details: true, locale: "ja" });
+  await screenshot("after-import");
 });
 
 test("4J-B detached route menu buttons are inert during plugin uninstall", async ({ page }) => {
@@ -591,7 +677,7 @@ test("4J-B detached route menu buttons are inert during plugin uninstall", async
     const oldButton = menu.querySelector(".tilia-route-search-menu-action-via");
     const form = document.querySelector(".tilia-route-search-content");
     const snapshot = () => ({
-      inputs: Array.from(form.querySelectorAll("input"), input => input.value),
+      inputs: Array.from(form.querySelectorAll(".tilia-route-search-point-input"), input => input.value),
       hidden: menu.classList.contains("tilia-route-search-menu-hidden"),
       buttonCount: menu.querySelectorAll("button").length,
     });

@@ -23,7 +23,15 @@ Call `createRouteGpx(result, candidateIndex, { waypoints, routes, tracks })` fro
 - Tracks use the entire candidate geometry in order, with the available elevations and no inferred time.
 - An all-off or wholly unavailable selection yields `document: null`. For a selected unavailable type, `unavailable` maps the type to its reason. Other selected types can still produce a document. A valid candidate always has track geometry, and a valid search has input points for waypoints.
 
-The existing panel still registers tracks and input waypoints immediately. Its public `importLimit` caps that registration at 1–3 entries; the search result retains all valid candidates. Phase 4 owns the preview, locale selection, candidate and type selection, invalidation, and explicit import lifecycle. It will use the converter for one selected candidate per import. The GPX domain validates canonical documents at registration. XML input Hard Limits and GPX Editor addition limits are outside the JSON search conversion; Phase 4 can use the GPX domain's Advisory Limits for user-facing guidance.
+## Search panel and preview
+
+Search stores a local result and renders the selected candidate with a Route Search-owned Leaflet group. The group contains a Polyline in the geometry band and non-interactive numbered Route Point icons in the markers band. The panel mount determines whether the group contains visible layers. Input markers remain in the modal band. Edit `PREVIEW_LINE_STYLE` in [preview.js](preview.js) to adjust the line's color, weight, opacity and `dashArray`. Change `PREVIEW_POINT_COLOR` in the same module for the point color. The shared [Route Point icon](../../src/gpx/route-point-icon.js) defines its size and [GPX CSS](../../src/gpx/styles.css) defines its shape.
+
+The chosen candidate is independent of the GPX type preferences. The panel starts with Tracks selected. Explicit language selection takes precedence over the configured `locale`, browser preference and upstream default. Add optional language choices with `instructionLanguages: [{ locale: "fr-FR", label: "Français" }]`. Preferences last for one plugin installation.
+
+A changed search condition or a new search discards the prior result, and Cancel stops a search or discards its result. Clear Form also clears the input points. Closing the panel removes the temporary layers without interrupting requests or imports. Reopening restores the current preview without moving the map.
+
+Import converts and registers one selected candidate. A confirmed pre-commit error retains the result for retry; when the outcome is uncertain, the result is consumed and Layers can be checked before starting another search. After a successful registration, the result is consumed before updating the UI. The old `importLimit` option has been removed. The GPX domain validates canonical documents at registration; XML input and GPX Editor addition limits do not constrain this search conversion.
 
 ## Test data
 

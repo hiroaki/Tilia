@@ -8,8 +8,6 @@
   gap: 14px;
 }
 
-.tilia-route-search-hint,
-.tilia-route-search-empty,
 .tilia-route-search-result-meta {
   margin: 0;
   color: #57534e;
@@ -24,37 +22,52 @@
   font-weight: 600;
 }
 
-.tilia-route-search-profile-section,
 .tilia-route-search-points {
   display: grid;
   gap: 10px;
 }
 
-.tilia-route-search-profile-list {
+.tilia-route-search-fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 6px 0 0;
+  border: 0;
+}
+
+.tilia-route-search-profile-list,
+.tilia-route-search-type-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px 12px;
 }
 
-.tilia-route-search-profile-option {
-  width: auto;
-  min-width: 72px;
-  padding: 7px 12px;
-  border-radius: 999px;
+.tilia-route-search-profile-list label,
+.tilia-route-search-type-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
 }
 
-.tilia-route-search-profile-option-active {
-  border-color: #0f766e;
-  background: #ccfbf1;
-  color: #134e4a;
+.tilia-route-search-profile-list input,
+.tilia-route-search-type-row input {
+  margin: 0;
+  accent-color: #0f766e;
 }
 
-.tilia-route-search-point-row,
-.tilia-route-search-result,
+.tilia-route-search-select-row {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tilia-route-search-select-row select {
+  width: 100%;
+}
+
 .tilia-route-search-add-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 8px;
 }
 
@@ -62,6 +75,11 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+.tilia-route-search-content button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .tilia-route-search-point-row {
@@ -77,7 +95,6 @@
   width: 100%;
 }
 
-.tilia-route-search-profile-option,
 .tilia-route-search-add-via,
 .tilia-route-search-point-action {
   width: auto;
@@ -132,28 +149,40 @@
 }
 
 .tilia-route-search-results {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: grid;
   gap: 8px;
+  border-top: 1px solid #e7e5e4;
+  padding-top: 10px;
 }
 
 .tilia-route-search-result {
-  border: 1px solid #e7e5e4;
-  border-radius: 8px;
-  padding: 10px;
-  background: #fff;
+  overflow-wrap: anywhere;
 }
 
-.tilia-route-search-result-body {
-  display: grid;
-  gap: 4px;
+.tilia-route-search-warnings,
+.tilia-route-search-unavailable,
+.tilia-route-search-notice {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
-.tilia-route-search-result-title {
-  color: #1c1917;
-  font-size: 13px;
+.tilia-route-search-warnings {
+  padding-inline-start: 18px;
+  color: #92400e;
+}
+
+.tilia-route-search-unavailable {
+  color: #57534e;
+}
+
+.tilia-route-search-notice {
+  color: #0f766e;
+}
+
+.tilia-route-preview-point {
+  pointer-events: none;
 }
 
 .tilia-route-search-menu {
