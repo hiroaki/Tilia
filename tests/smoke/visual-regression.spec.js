@@ -122,7 +122,7 @@ test("Route installs its shared Panel dependency and Status works without Layers
   const close = dialog.getByRole("button", { name: "Close", exact: true });
   expect(await close.evaluate(n => getComputedStyle(n).borderRadius)).toBe("999px");
   expect(await page.locator(".tilia-status-text").evaluate(n => ({ font: getComputedStyle(n).fontSize, color: getComputedStyle(n).color }))).toEqual({ font: "12px", color: "rgb(87, 83, 78)" });
-  await page.getByRole("button", { name: "Car", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Car", exact: true })).toBeChecked();
   await page.screenshot({ path: testInfo.outputPath("route-shared-panel.png") });
   await close.click();
   await expect(page.locator(".tilia-route-search-content")).toHaveCount(0);

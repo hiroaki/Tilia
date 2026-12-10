@@ -89,7 +89,7 @@ These repository plugins use the `x-` namespace and reside under `plugins/`. The
 | --- | --- | --- |
 | `x-gpx-editor` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Edits tracks, routes, and waypoints in a detached GPX draft, then saves a new entry |
 | `x-gpx-export` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Downloads a `.gpx` file with the selected data types from a GPX entry |
-| `x-route-search` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Searches through Phloem and imports results as tracks with Start/Via/Goal waypoints |
+| `x-route-search` | `tilia-gpx-domain`, `tilia-panel`, `tilia-toolbar` | Previews a Phloem route and imports selected GPX data types |
 | `x-milestone` | `tilia-gpx-domain` | Deprecated. Use `x-distance-markers` |
 | [`x-distance-markers`](../plugins/x-distance-markers/README.md) | `tilia-gpx-domain` | Adaptive cumulative distance labels for the selected GPX track |
 | `x-gsi-base-maps` | — | Registers GSI Standard (`gsi-std`) and Pale (`gsi-pale`) maps |
@@ -277,20 +277,27 @@ The downloaded GPX writes a longitude of `+180` as `-180`. When the file contain
 
 ## Route search
 
-`x-route-search` requires a separately running Phloem-compatible `POST /route` service. The search form opens in the shared right-side panel. Tilia installs `tilia-panel` automatically. Include `tilia-gpx-renderer` to display imported routes as GPX tracks, and `tilia-gpx-ui` plus selection presentation for their feature popups.
+`x-route-search` requires a separately running Phloem-compatible `POST /route` service. The search form opens in the shared right-side panel. Tilia installs `tilia-panel` automatically. Include `tilia-gpx-renderer` to display imported GPX data, and `tilia-gpx-ui` plus selection presentation for their feature popups.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `endpoint` | `"http://127.0.0.1:3000/route"` | Full routing request URL |
 | `apiKey` | `""` | Optional API key sent in the request |
 | `timeoutMs` | `5000` | Positive request timeout in milliseconds |
-| `importLimit` | `3` | Positive values are floored and clamped to 1–3; otherwise defaults to 3 |
+| `locale` | Omitted | Default instruction locale when Auto is selected |
+| `instructionLanguages` | `[]` | Extra language choices as `{ locale, label }` objects |
 | `defaultProfile` | `"car"` | Initial profile: `car`, `bike`, or `foot` |
 | `profileOptions` | All three profiles | Offered profile IDs; unknown IDs are filtered out |
 
 Configure `endpoint` for your service rather than relying on the localhost default in a deployed page. Cross-origin access needs server CORS support; an HTTPS page also needs a browser-accessible endpoint compatible with its security policy.
 
-Open **Route search**, choose a profile, set Start/Goal and optional Via points, then run the search. Each imported result is a new GPX Track entry with Start/Via/Goal Waypoints. Closing the panel or switching to another tool preserves the form and recent import history, and pending searches still import their routes. The map automatically fits the first imported route only if the Route Search panel is open when that result is imported. See the [client](../plugins/x-route-search/client.js) and [request/response helpers](../plugins/x-route-search/helpers.js) for the actual service contract.
+Open **Route search**, choose a profile, set Start/Goal and optional Via points, and click **Search Routes**. **Instruction language** controls the language requested from the service. Auto uses the configured `locale`, then the browser's first preference, then the routing service default.
+
+Search displays the selected candidate on the map, with its distance, duration, provider and any warnings in the panel. Choose a candidate if multiple are available, then select **Waypoints**, **Routes** and/or **Tracks** and click **Import** to register one GPX entry. Tracks is the only type selected initially. Older Phloem still provides geometry and supports importing Tracks and input Waypoints. Importing Routes requires instructions, and the panel explains when they are unavailable. The former `importLimit` option has been removed.
+
+Waypoints use the Start, Via and Goal coordinates entered for the search. When the service supplies matching routing points, their coordinates appear in the waypoint descriptions. Routes use the instruction locations, and Tracks use the route geometry.
+
+Closing the panel hides the temporary preview and retains the result and settings. Reopening restores it without another search. Changing a search condition discards the result. **Cancel** stops the search or discards its result and keeps the inputs. **Clear Form** also clears Start/Via/Goal. The language and GPX type preferences last until the plugin is removed. [Route Search development notes](../plugins/x-route-search/README.md)
 
 ## Distance milestones
 

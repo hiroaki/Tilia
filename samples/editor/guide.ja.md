@@ -200,19 +200,19 @@ Phloem のトップ・ディレクトリには `public` ディレクトリがあ
 - `samples`
 - `src`
 
-ルート検索の機能を実装している HTML のサンプルが、 `samples/editor/localhost.html` にあります。このサンプルは、Phloem をローカルで起動することを前提にした設定になっています。これをテキストエディタで開き、 `pluginOptions` を設定している箇所を確認してください：
+ローカル用のサンプルでは、`samples/editor/localhost.html` の `PHLOEM_URL_BASE` に Phloem のベース URL を指定します。`samples/editor/editor.js` はこの値から検索先を組み立て、次のようにプロファイルを設定します。
 
 ```
 pluginOptions: {
   "x-route-search": {
-    endpoint: "http://localhost:3000/route",
+    endpoint: `${phloemUrlBase}/route`,
     defaultProfile: "car",
     profileOptions: ["car", "bike", "foot"]
   }
 }
 ```
 
-`endpoint` が Phloem の `/route` エンドポイントを指していることを確認してください。もし Phloem を別の URL で起動している場合はこの URL を変更します。
+Phloem の起動先が `http://localhost:3000` と異なる場合は、`localhost.html` の `PHLOEM_URL_BASE` を変更してください。
 
 また必要に応じて `defaultProfile` および `profileOptions` を、GraphHopper のルート検索で利用するプロファイルに合わせて調整します。例えば、GraphHopper 公式 API の Free プランを利用している場合は、 `car`, `bike` および `foot` のみが利用できますので、それらを Tilia 上で選択できるようにします。自前で GraphHopper サーバーを構築している場合は、利用可能なプロファイルに合わせてこれらの値を調整してください。
 
@@ -222,14 +222,9 @@ pluginOptions: {
 
 - http://localhost:3000/samples/editor/localhost.html
 
-"R" ボタンをクリックすると、右側の共通パネルにルート検索が開きます。Layers や GPX Editor を開くとパネルが切り替わります。ルート検索を開き直すと、入力と直近の取り込み履歴が表示されます。
+「R」でルート検索を開き、出発地・目的地と必要な経由地を指定します。地図を右クリックして地点を指定し、マーカーのドラッグで調整できます。
 
-ルート検索の出発地と目的地を入力し、 "Search Routes" ボタンをクリックして検索を実行します。ルート検索パネルを開いている間は、地図を右クリックして地点を指定できます。地点の調整はマーカーをドラッグして行えます。
-
-各ルート検索結果は、Start・Via・Goal 地点を GPX ウェイポイントとして伴う GPX トラックとして Tilia に保存され、レイヤーパネル "L" に個別の項目として表示されます。
-
-> [!TIP]
-> 検索を実行するたびに新しいデータが追加されます。これは複数の検索結果の比較のための、意図的な設計です。
+案内言語を選び、Search Routes で地図に経路を表示します。必要な GPX 種別を選んで Import を押すと、選択候補が1件の GPX として Layers に追加されます。Cancel は入力地点を保持して結果を取り消し、Clear Form は入力地点も消去します。
 
 ## 6. トラブルシュート
 

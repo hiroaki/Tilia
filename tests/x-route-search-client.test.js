@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { requestPhloemRoutes } from "../plugins/x-route-search/client.js";
+import legacy from "./fixtures/route-search/phloem/legacy.json";
+import details from "./fixtures/route-search/phloem/details.json";
 
 function createJsonResponse(payload, { status = 200 } = {}) {
   return new Response(JSON.stringify(payload), {
@@ -34,12 +36,62 @@ describe("x-route-search client", () => {
     });
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(result.routes).toHaveLength(1);
-    expect(result.routes[0]).toMatchObject({
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({
+      ...legacy.request,
+      options: { include_details: true },
+    });
+    expect(result.candidates).toHaveLength(1);
+    expect(result.candidates[0]).toMatchObject({
       provider: "graphhopper",
       distanceMeters: 1234,
       durationSeconds: 567,
     });
+    expect(result.locale).toBeNull();
+    expect(result).not.toHaveProperty("payload");
+  });
+
+  it("sends details, locale and existing options once and snapshots inputs before awaiting the response", async () => {
+    const points = structuredClone(details.request.points);
+    const options = { locale: "ja-JP", avoid: ["toll"] };
+    let finish;
+    const fetchImpl = vi.fn(() => new Promise(resolve => { finish = resolve; }));
+    const search = requestPhloemRoutes({ endpoint: "https://phloem.test/route", profile: "car", points, options, fetchImpl });
+    points[0].lat = 0;
+    points.push({ lat: 0, lon: 0 });
+    options.locale = "en-US";
+    finish(createJsonResponse(details.response));
+
+    const result = await search;
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({
+      ...details.request,
+      options: { ...details.request.options, avoid: ["toll"] },
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ profile: "car", points: details.request.points, locale: "ja-JP" });
+    expect(result.candidates[0].snappedWaypoints.items[0].lat).not.toBe(result.points[0].lat);
+  });
+
+  it.each([undefined, 123])("leaves locale out and does not retry for a legacy response (%s)", async locale => {
+    const fetchImpl = vi.fn(async () => createJsonResponse(legacy.response));
+    const result = await requestPhloemRoutes({
+      ...legacy.request, endpoint: "https://phloem.test/route", options: { locale }, fetchImpl,
+    });
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body).options).toEqual({ include_details: true });
+    expect(result.candidates[0].instructions.status).toBe("missing");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts compatible candidate arrays and exposes diagnostics when no geometry can be used", async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(createJsonResponse({ routes: [legacy.response.route, details.response.route] }))
+      .mockResolvedValueOnce(createJsonResponse({ routes: [{ geometry: null }] }));
+    const input = { ...legacy.request, endpoint: "https://phloem.test/route", fetchImpl };
+    expect((await requestPhloemRoutes(input)).candidates).toHaveLength(2);
+    await expect(requestPhloemRoutes(input)).rejects.toMatchObject({
+      code: "invalid_response",
+      details: { diagnostics: [{ code: "invalid_geometry", sourceIndex: 0 }] },
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it("maps upstream error envelopes to thrown errors", async () => {

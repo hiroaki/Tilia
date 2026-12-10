@@ -150,27 +150,24 @@ export GRAPH_HOPPER_RESTRICTED_PLAN=true # Add this if using a restricted API ke
 <li><code class="notranslate">samples</code></li>
 <li><code class="notranslate">src</code></li>
 </ul>
-<p>A sample HTML file implementing the route search feature is located at <code class="notranslate">samples/editor/localhost.html</code>. This sample is configured to work with a locally running Phloem server. Open this file in a text editor and check the <code class="notranslate">pluginOptions</code> settings:</p>
+<p>The local sample sets the Phloem base URL in <code class="notranslate">PHLOEM_URL_BASE</code> in <code class="notranslate">samples/editor/localhost.html</code>. The shared <code class="notranslate">samples/editor/editor.js</code> uses that value to build the search endpoint and configure the profiles as shown below.</p>
 <pre class="notranslate" style="position: relative;"><code class="notranslate">pluginOptions: {
   "x-route-search": {
-    endpoint: "http://localhost:3000/route",
+    endpoint: `${phloemUrlBase}/route`,
     defaultProfile: "car",
     profileOptions: ["car", "bike", "foot"]
   }
 }
 </code><button class="copy-button" aria-label="Copy code to clipboard"><svg class="copy-icon" aria-hidden="true" fill="none" height="18" shape-rendering="geometricPrecision" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 24 24" width="18" style="color:" currentcolor";"=""><path d="M8 17.929H6c-1.105 0-2-.912-2-2.036V5.036C4 3.91 4.895 3 6 3h8c1.105 0 2 .911 2 2.036v1.866m-6 .17h8c1.105 0 2 .91 2 2.035v10.857C20 21.09 19.105 22 18 22h-8c-1.105 0-2-.911-2-2.036V9.107c0-1.124.895-2.036 2-2.036z"></path></svg></button></pre>
-<p>Make sure that the <code class="notranslate">endpoint</code> points to Phloem's <code class="notranslate">/route</code> endpoint. If you are running Phloem on a different URL, update this URL accordingly.</p>
+<p>If Phloem runs at a different address from <code class="notranslate">http://localhost:3000</code>, update <code class="notranslate">PHLOEM_URL_BASE</code> in <code class="notranslate">localhost.html</code>.</p>
 <p>Also, adjust the <code class="notranslate">defaultProfile</code> and <code class="notranslate">profileOptions</code> as needed to match the profiles available for route search in GraphHopper. For example, if you are using the Free plan of the official GraphHopper API, only <code class="notranslate">car</code>, <code class="notranslate">bike</code>, and <code class="notranslate">foot</code> are available, so make sure these are selectable in Tilia. If you are running your own GraphHopper server, adjust these values according to the available profiles.</p>
 <h2>5. Using Tilia's Route Search Feature</h2>
 <p>In your browser, access the sample you placed in the <code class="notranslate">public</code> directory via HTTP:</p>
 <ul>
 <li><a href="http://localhost:3000/samples/editor/localhost.html" rel="nofollow">http://localhost:3000/samples/editor/localhost.html</a></li>
 </ul>
-<p>Click the "R" button to open Route Search in the shared right-side panel. Opening Layers or GPX Editor replaces the search form. Reopen Route Search to return to your inputs and recent imports.</p>
-<p>Enter the start and end points for the route search, and click the "Search Routes" button to execute the search. While Route Search is open, right-click the map to specify points. Drag the markers to adjust them.</p>
-<p>Each route-search result is stored in Tilia as a GPX Track, with the Start, Via, and Goal locations stored as GPX Waypoints, and is shown as a separate item in the Layers panel "L".</p>
-<div class="markdown-alert markdown-alert-tip"><p class="markdown-alert-title"><svg data-component="Octicon" class="octicon octicon-light-bulb mr-2" viewBox="0 0 16 16" version="1.1" width="16" height="16" aria-hidden="true"><path d="M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z"></path></svg>Tip</p><p>Each time you execute a search, new data is added. This is an intentional design for comparing multiple search results. If you want to clear the search results, you can delete the corresponding items from the layer panel.</p>
-</div>
+<p>Open Route Search with the R button and set Start, Goal and any Via points. Right-click the map to set points and drag their markers to adjust them.</p>
+<p>Choose the instruction language and click Search Routes to preview a candidate. Select the GPX types you want and click Import to add that candidate as one GPX entry in Layers. Cancel keeps the form inputs. Clear Form also removes the input points.</p>
 <h2>6. Troubleshooting</h2>
 <ul>
 <li>

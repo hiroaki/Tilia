@@ -1,6 +1,7 @@
 import { createOwnedPanelOpener } from "../../src/ui/panel-mount.js";
 import { DivIcon, Marker } from "leaflet";
 import { createButton, createPanel } from "../../src/map/controls.js";
+import { SemanticError } from "../../src/domains/errors.js";
 import { gpxDomainKey } from "../../src/domains/index.js";
 import { panelServiceKey } from "../../src/plugins/contracts/panel.js";
 import { statusServiceKey } from "../../src/plugins/contracts/status.js";
@@ -8,8 +9,13 @@ import { listen, reportError } from "../../src/ui/scoped-dom.js";
 import { registerLauncher } from "../../src/ui/toolbar-launcher.js";
 import { requestPhloemRoutes } from "./client.js";
 import { isValidLatitude, isValidLongitude, parseCoordinateValue } from "./coordinates.js";
-import { createImportedRouteSource } from "./helpers.js";
+import { createRouteGpx } from "./gpx.js";
+import { resolveRouteLocale, routeLanguageOptions } from "./languages.js";
+import { createRoutePreview } from "./preview.js";
+import { diagnosticMessage, importTypes } from "./result-panel.js";
 import { formatProfileLabel, resolveRouteProfileOptions } from "./profiles.js";
+
+let nextFormId = 0;
 
 function createEmptyPoint() {
   return { lat: "", lon: "" };
@@ -178,23 +184,32 @@ export const routeSearchPlugin = {
     const endpoint = options.endpoint || "http://127.0.0.1:3000/route";
     const apiKey = options.apiKey || "";
     const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 5000;
-    const parsedImportLimit = Number(options.importLimit);
-    const importLimit = Number.isFinite(parsedImportLimit) && parsedImportLimit > 0
-      ? Math.min(3, Math.max(1, Math.floor(parsedImportLimit)))
-      : 3;
     const { profileOptions, initialProfile } = resolveRouteProfileOptions(options);
+    const languages = routeLanguageOptions(options.instructionLanguages);
+    const profileName = `tilia-route-profile-${++nextFormId}`;
+    context.styles.use({ id: "tilia-gpx", href: new URL("../../src/gpx/styles.css", import.meta.url).href });
+    const preview = createRoutePreview(context);
 
     const state = {
       profile: initialProfile,
       origin: createEmptyPoint(),
       destination: createEmptyPoint(),
       viaPoints: [],
-      loading: false,
+      language: "",
+      selection: { waypoints: false, routes: false, tracks: true },
+      result: null,
+      candidateIndex: null,
+      importing: false,
+      notice: "",
       errorMessage: "",
-      results: [],
+      diagnostics: [],
     };
 
-    let panelMount, panelRows, contextMenu, activeMenu, markers, request;
+    let panelMount, panelRows, resultRows, resultRoot, searchButton, contextMenu, activeMenu, markers, request;
+    context.scope.signal.addEventListener("abort", () => {
+      state.result = null;
+      state.candidateIndex = null;
+    }, { once: true });
     const openPanel = createOwnedPanelOpener(context.scope, panel, report);
     context.ui.mountSurface({ id: "route-menu", surface: "floating", ariaLabel: "Route point menu",
       mount({ container, scope }) {
@@ -233,7 +248,7 @@ export const routeSearchPlugin = {
 
       for (const descriptor of listMarkerPoints(state)) {
         const marker = new Marker([Number(descriptor.point.lat), Number(descriptor.point.lon)], {
-          draggable: true,
+          draggable: !state.importing,
           keyboard: false,
           icon: createPointMarkerIcon(descriptor.kind, createPointMarkerText(descriptor.kind, descriptor.index)),
         });
@@ -249,20 +264,14 @@ export const routeSearchPlugin = {
         });
 
         bindMarker(markerScope, marker, "dragend", () => {
+          if (state.importing) return;
           const moved = marker.getLatLng();
           const nextPoint = {
             lat: createMarkerCoordinate(moved.lat),
             lon: createMarkerCoordinate(moved.lng),
           };
 
-          if (descriptor.kind === "origin") {
-            state.origin = nextPoint;
-          } else if (descriptor.kind === "destination") {
-            state.destination = nextPoint;
-          } else if (descriptor.kind === "via" && Number.isInteger(descriptor.index)) {
-            state.viaPoints[descriptor.index] = nextPoint;
-          }
-
+          updatePoint(descriptor.kind, nextPoint, descriptor.index);
           setStatus(`Route search: moved ${descriptor.label.toLowerCase()} point`);
           renderPanel();
           syncPointMarkers();
@@ -274,14 +283,21 @@ export const routeSearchPlugin = {
       }
     }
 
+    function updatePoint(kind, next, index) {
+      if (state.importing) return;
+      const prior = kind === "origin" ? state.origin : kind === "destination" ? state.destination : state.viaPoints[index];
+      if (kind === "origin") state.origin = next;
+      else if (kind === "destination") state.destination = next;
+      else if (index === undefined) state.viaPoints.push(next);
+      else state.viaPoints[index] = next;
+      const samePoint = prior && parseCoordinateValue(prior.lat) === parseCoordinateValue(next.lat)
+        && parseCoordinateValue(prior.lon) === parseCoordinateValue(next.lon);
+      if (!samePoint) invalidateSearch();
+    }
+
     function setPoint(kind, point) {
-      if (kind === "origin") {
-        state.origin = copyPoint(point);
-      } else if (kind === "destination") {
-        state.destination = copyPoint(point);
-      } else {
-        state.viaPoints.push(copyPoint(point));
-      }
+      if (state.importing) return;
+      updatePoint(kind, copyPoint(point));
       hideContextMenu();
       renderPanel();
       syncPointMarkers();
@@ -289,7 +305,7 @@ export const routeSearchPlugin = {
 
     function onMenuClick(event) {
       event.stopPropagation();
-      if (!activeMenu || activeMenu.mount !== panelMount || !panelMount.scope.alive) return;
+      if (state.importing || !activeMenu || activeMenu.mount !== panelMount || !panelMount.scope.alive) return;
       const button = event.target?.closest?.("button[data-route-point-kind]");
       if (button?.parentElement !== contextMenu) return;
       setPoint(button.dataset.routePointKind, activeMenu.point);
@@ -340,6 +356,7 @@ export const routeSearchPlugin = {
 
       const input = document.createElement("input");
       input.type = "text";
+      input.disabled = state.importing;
       input.inputMode = "decimal";
       input.placeholder = `${label}: lat, lon`;
       input.className = "tilia-control-select tilia-route-search-point-input";
@@ -352,6 +369,7 @@ export const routeSearchPlugin = {
 
       const removeButton = document.createElement("button");
       removeButton.type = "button";
+      removeButton.disabled = state.importing;
       removeButton.className = "tilia-route-search-point-action";
       removeButton.textContent = kind === "via" ? "-" : "×";
       removeButton.title = kind === "via" ? `Remove ${label}` : `Clear ${label}`;
@@ -368,6 +386,7 @@ export const routeSearchPlugin = {
 
       const addButton = document.createElement("button");
       addButton.type = "button";
+      addButton.disabled = state.importing;
       addButton.className = "tilia-route-search-add-via";
       addButton.textContent = "+";
       addButton.title = "Add via point";
@@ -378,96 +397,209 @@ export const routeSearchPlugin = {
       return row;
     }
 
+    function candidate() {
+      return state.result?.candidates[state.candidateIndex];
+    }
+
+    function showPreview(fit = false) {
+      try { preview.show(panelMount?.scope.alive ? candidate() : null, { fit }); }
+      catch (error) { report(error); }
+    }
+
+    function discardResult() {
+      state.result = null;
+      state.candidateIndex = null;
+      showPreview();
+    }
+
+    function invalidateSearch() {
+      const previous = request;
+      request = null;
+      void previous?.dispose().catch(report);
+      discardResult();
+      state.notice = "";
+      state.errorMessage = "";
+      state.diagnostics = [];
+      refreshResults();
+    }
+
     async function runSearch() {
-      if (!context.scope.alive) return;
+      if (!context.scope.alive || state.importing) return;
       const validationError = validateRoutePoints(state);
       if (validationError) {
-        state.errorMessage = validationError; setStatus(`Route search: ${validationError}`); renderPanel(); return;
+        state.errorMessage = validationError;
+        setStatus(`Route search: ${validationError}`);
+        refreshResults();
+        return;
       }
-      const previous = request;
-      const operation = context.scope.child({ label: "route-request" }); request = operation;
-      void previous?.dispose().catch(report);
+      const profile = state.profile;
+      const points = getOrderedPoints(state).map(copyPoint);
+      const locale = resolveRouteLocale(state.language, options.locale);
+      invalidateSearch();
+      const operation = context.scope.child({ label: "route-request" });
+      request = operation;
       const current = () => context.scope.alive && operation.alive && request === operation;
-      const profile = state.profile, points = getOrderedPoints(state).map(copyPoint);
-      state.loading = true; state.errorMessage = ""; state.results = []; renderPanel();
-      // Plain response/parse work is observed, never an uninstall settlement barrier.
-      let settle; operation.track(new Promise(resolve => { settle = resolve; }), { await: false, label: "route-response" });
-      const nextResults = [];
+      refreshResults();
+      let settle;
+      operation.track(new Promise(resolve => { settle = resolve; }), { await: false, label: "route-response" });
       try {
-        const { routes } = await requestPhloemRoutes({ endpoint, apiKey, profile, points, timeoutMs,
+        const result = await requestPhloemRoutes({ endpoint, apiKey, profile, points, timeoutMs, options: { locale },
           signal: operation.signal, scope: operation });
         if (!current()) return;
-        const limitedRoutes = routes.slice(0, importLimit);
-        for (let index = 0; index < limitedRoutes.length; index++) {
-          if (!current()) return;
-          const route = limitedRoutes[index];
-          const source = createImportedRouteSource({ geometry: route.geometry, distance_meters: route.distanceMeters,
-            duration_seconds: route.durationSeconds, provider: route.provider, warnings: route.warnings },
-            { profile, routeIndex: index, routeCount: limitedRoutes.length, waypoints: points });
-          if (!source) throw new Error("Invalid route geometry");
-          const entry = await gpx.create({ name: source.name, tracks: source.tracks, waypoints: source.waypoints },
-            { visible: true, signal: operation.signal });
-          nextResults.push({ entryId: entry.id, name: source.name, provider: route.provider,
-            distanceMeters: route.distanceMeters, durationSeconds: route.durationSeconds, warnings: route.warnings });
-          if (!current()) return;
-          state.results = [...nextResults];
-          if (index === 0 && context.entries.get(entry.id)) {
-            const bounds = gpx.getExtent(entry.id).bounds;
-            if (bounds && current() && panel.isOpen(panelId)) {
-              context.map.fitBounds([[bounds.southWest.lat, bounds.southWest.lon], [bounds.northEast.lat, bounds.northEast.lon]]);
-            }
-          }
-        }
-        if (current()) setStatus(`Route search: imported ${nextResults.length} route${nextResults.length === 1 ? "" : "s"}`);
+        state.result = result;
+        state.candidateIndex = 0;
+        showPreview(true);
       } catch (error) {
-        if (current()) {
-          state.results = [...nextResults];
-          state.errorMessage = `${error.message}${nextResults.length ? ` (${nextResults.length} route(s) already imported)` : ""}`;
-          setStatus(`Route search failed: ${state.errorMessage}`); report(error);
-        }
+        if (!current()) return;
+        state.errorMessage = error.message;
+        state.diagnostics = error.code === "invalid_response" && error.status >= 200 && error.status < 300
+          ? error.details?.diagnostics ?? [] : [];
+        setStatus(`Route search failed: ${state.errorMessage}`);
+        report(error);
       } finally {
         settle();
-        if (current()) { request = null; state.loading = false; renderPanel(); }
+        const publish = current();
+        if (publish) request = null;
         void operation.dispose().catch(report);
+        if (publish) refreshResults();
       }
     }
 
-    function renderResults(root) {
-      const title = document.createElement("p");
-      title.className = "tilia-route-search-section-title";
-      title.textContent = "Latest imported routes";
-      root.appendChild(title);
+    function canImport() {
+      return context.scope.alive && !request && !state.importing &&
+        importTypes(state.result, candidate()).some(type => type.available && state.selection[type.key]);
+    }
 
-      if (state.results.length === 0) {
-        const empty = document.createElement("p");
-        empty.className = "tilia-route-search-empty";
-        empty.textContent = "No imported routes yet.";
-        root.appendChild(empty);
-        return;
+    async function importResult() {
+      if (!canImport()) return;
+      const { result, candidateIndex } = state;
+      const selection = { ...state.selection };
+      state.importing = true;
+      state.errorMessage = "";
+      state.notice = "";
+      hideContextMenu();
+
+      let creating = false;
+      let committed = false;
+      try {
+        renderPanel();
+        syncPointMarkers();
+        const { document } = createRouteGpx(result, candidateIndex, selection);
+        if (!document) throw new Error("Select at least one available GPX data type.");
+        creating = true;
+        await gpx.create(document, { visible: true });
+        committed = true;
+      } catch (error) {
+        if (!context.scope.alive) return;
+        if (!creating || (error instanceof SemanticError && error.committed === false)) {
+          state.errorMessage = `Import failed: ${error.message}`;
+        } else {
+          discardResult();
+          state.errorMessage = error?.committed === true
+            ? "GPX was registered, but follow-up processing failed. Check Layers."
+            : "Import could not confirm registration. Check Layers before searching and importing again.";
+        }
+        report(error);
+      } finally {
+        if (context.scope.alive) {
+          state.importing = false;
+          // A resolved create has committed. Consume before any subsequent UI work.
+          if (committed) {
+            discardResult();
+            state.notice = "GPX imported.";
+            setStatus("Route search: GPX imported");
+          }
+          syncPointMarkers();
+          renderPanel();
+        }
+      }
+    }
+
+    function refreshResults(focusCandidate = false) {
+      if (!context.scope.alive || !panelMount?.scope.alive || !resultRoot) return;
+      searchButton.textContent = request ? "Searching..." : "Search Routes";
+      searchButton.disabled = !!request || state.importing;
+      void resultRows?.dispose().catch(report);
+      resultRows = panelRows.child({ label: "route-result-controls" });
+      resultRoot.replaceChildren();
+      const add = (tag, className, text, parent = resultRoot) => {
+        const element = document.createElement(tag);
+        element.className = className;
+        if (text !== undefined) element.textContent = text;
+        parent.appendChild(element);
+        return element;
+      };
+      const selected = candidate();
+      if (state.errorMessage) add("p", "tilia-route-search-error", state.errorMessage).setAttribute("role", "alert");
+      if (state.notice) add("p", "tilia-route-search-notice", state.notice).setAttribute("role", "status");
+      if (selected) {
+        add("h3", "tilia-route-search-section-title", "Search result");
+        add("p", "tilia-route-search-result tilia-route-search-result-meta",
+          `Distance ${formatDistance(selected.distanceMeters)} · Duration ${formatDuration(selected.durationSeconds)} · Provider ${selected.provider}`);
+      }
+      if ((state.result?.candidates.length ?? 0) > 1) {
+        const label = add("label", "tilia-route-search-select-row", "Candidate");
+        const select = add("select", "tilia-control-select tilia-route-search-candidate", undefined, label);
+        for (const [index, route] of state.result.candidates.entries()) {
+          const item = add("option", "", `Candidate ${index + 1} · ${formatDistance(route.distanceMeters)}`, select);
+          item.value = String(index);
+        }
+        select.value = String(state.candidateIndex);
+        select.disabled = state.importing;
+        listen(resultRows, select, "change", () => {
+          if (state.importing) return;
+          const next = Number(select.value);
+          if (!state.result?.candidates[next] || state.candidateIndex === next) return;
+          state.candidateIndex = next;
+          state.errorMessage = "";
+          showPreview(true);
+          refreshResults(true);
+        }, report);
+        if (focusCandidate) select.focus();
       }
 
-      const list = document.createElement("ul");
-      list.className = "tilia-route-search-results";
-      for (const result of state.results) {
-        const item = document.createElement("li");
-        item.className = "tilia-route-search-result";
-
-        const body = document.createElement("div");
-        body.className = "tilia-route-search-result-body";
-        const name = document.createElement("strong");
-        name.className = "tilia-route-search-result-title";
-        name.textContent = result.name;
-        body.appendChild(name);
-
-        const meta = document.createElement("div");
-        meta.className = "tilia-route-search-result-meta";
-        meta.textContent = `${formatDistance(result.distanceMeters)} • ${formatDuration(result.durationSeconds)} • ${result.provider}`;
-        body.appendChild(meta);
-
-        item.appendChild(body);
-        list.appendChild(item);
+      const diagnostics = [...(selected?.diagnostics ?? []), ...(state.result?.diagnostics ?? state.diagnostics)];
+      const messages = new Set(selected?.warnings);
+      for (const diagnostic of diagnostics) {
+        messages.add(diagnosticMessage(diagnostic));
+        for (const warning of diagnostic.warnings ?? []) messages.add(warning);
       }
-      root.appendChild(list);
+      if (messages.size) {
+        const list = add("ul", "tilia-route-search-warnings");
+        list.setAttribute("aria-label", "Routing warnings");
+        for (const message of messages) add("li", "", message, list);
+      }
+
+      const types = add("fieldset", "tilia-route-search-fieldset");
+      add("legend", "tilia-route-search-section-title", "GPX data types", types);
+      const typeRow = add("div", "tilia-route-search-type-row", undefined, types);
+      for (const { key, label, available, reason } of importTypes(state.result, selected)) {
+        const wrapper = add("label", "", undefined, typeRow);
+        const input = add("input", `tilia-route-search-type-${key}`, undefined, wrapper);
+        input.type = "checkbox";
+        input.checked = state.selection[key];
+        input.disabled = state.importing || (!!selected && !available);
+        add("span", "", label, wrapper);
+        listen(resultRows, input, "change", () => {
+          if (input.disabled || state.importing) return;
+          state.selection[key] = input.checked;
+          importButton.disabled = !canImport();
+        }, report);
+        if (selected && !available && reason) add("p", "tilia-route-search-unavailable", `${label} unavailable. ${reason}`, types);
+      }
+
+      const actions = add("div", "tilia-route-search-actions");
+      const importButton = createButton(state.importing ? "Importing..." : "Import", "tilia-route-search-import");
+      importButton.disabled = !canImport();
+      listen(resultRows, importButton, "click", importResult, report);
+      const cancelButton = createButton("Cancel", "tilia-route-search-cancel");
+      cancelButton.disabled = state.importing || (!request && !state.result);
+      listen(resultRows, cancelButton, "click", () => {
+        if (state.importing || (!request && !state.result)) return;
+        invalidateSearch();
+        setStatus("Route search: cancelled");
+      }, report);
+      actions.append(importButton, cancelButton);
     }
 
     function renderPanel() {
@@ -479,28 +611,34 @@ export const routeSearchPlugin = {
       const content = document.createElement("div");
       content.className = "tilia-route-search-content";
 
-      const profileSection = document.createElement("div");
-      profileSection.className = "tilia-route-search-profile-section";
-      const profileLabel = document.createElement("p");
-      profileLabel.className = "tilia-route-search-section-title";
-      profileLabel.textContent = "Profile";
-      profileSection.appendChild(profileLabel);
-
+      const profiles = document.createElement("fieldset");
+      profiles.className = "tilia-route-search-fieldset";
+      profiles.disabled = state.importing;
+      const legend = document.createElement("legend");
+      legend.className = "tilia-route-search-section-title";
+      legend.textContent = "Profile";
       const profileList = document.createElement("div");
       profileList.className = "tilia-route-search-profile-list";
       for (const profile of profileOptions) {
-        const profileButton = createButton(formatProfileLabel(profile), "tilia-route-search-profile-option");
-        if (profile === state.profile) {
-          profileButton.classList.add("tilia-route-search-profile-option-active");
-        }
-        listen(panelRows, profileButton, "click", () => {
+        const label = document.createElement("label");
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = profileName;
+        radio.value = profile;
+        radio.checked = profile === state.profile;
+        radio.disabled = state.importing;
+        listen(panelRows, radio, "change", () => {
+          if (state.importing || !radio.checked || state.profile === profile) return;
           state.profile = profile;
-          renderPanel();
-        });
-        profileList.appendChild(profileButton);
+          invalidateSearch();
+        }, report);
+        const text = document.createElement("span");
+        text.textContent = formatProfileLabel(profile);
+        label.append(radio, text);
+        profileList.appendChild(label);
       }
-      profileSection.appendChild(profileList);
-      content.appendChild(profileSection);
+      profiles.append(legend, profileList);
+      content.appendChild(profiles);
 
       const points = document.createElement("div");
       points.className = "tilia-route-search-points";
@@ -510,11 +648,12 @@ export const routeSearchPlugin = {
         kind: "origin",
         point: state.origin,
         onChange(nextPoint) {
-          state.origin = nextPoint;
+          updatePoint("origin", nextPoint);
           syncPointMarkers();
         },
         onRemove() {
-          state.origin = createEmptyPoint();
+          if (state.importing) return;
+          updatePoint("origin", createEmptyPoint());
           hideContextMenu();
           renderPanel();
           syncPointMarkers();
@@ -528,11 +667,13 @@ export const routeSearchPlugin = {
           index,
           point,
           onChange(nextPoint) {
-            state.viaPoints[index] = nextPoint;
+            updatePoint("via", nextPoint, index);
             syncPointMarkers();
           },
           onRemove() {
+            if (state.importing) return;
             state.viaPoints.splice(index, 1);
+            invalidateSearch();
             renderPanel();
             syncPointMarkers();
           },
@@ -544,11 +685,12 @@ export const routeSearchPlugin = {
         kind: "destination",
         point: state.destination,
         onChange(nextPoint) {
-          state.destination = nextPoint;
+          updatePoint("destination", nextPoint);
           syncPointMarkers();
         },
         onRemove() {
-          state.destination = createEmptyPoint();
+          if (state.importing) return;
+          updatePoint("destination", createEmptyPoint());
           hideContextMenu();
           renderPanel();
           syncPointMarkers();
@@ -556,47 +698,66 @@ export const routeSearchPlugin = {
       }));
 
       points.appendChild(createAddViaRow(() => {
+        if (state.importing) return;
         state.viaPoints.push(createEmptyPoint());
+        invalidateSearch();
         renderPanel();
         syncPointMarkers();
       }));
 
       content.appendChild(points);
+      const pointHint = document.createElement("p");
+      pointHint.className = "tilia-route-search-result-meta";
+      pointHint.textContent = "Right-click the map to set points. Drag markers to adjust them.";
+      content.appendChild(pointHint);
 
-      if (state.errorMessage) {
-        const errorNode = document.createElement("p");
-        errorNode.className = "tilia-route-search-error";
-        errorNode.textContent = state.errorMessage;
-        content.appendChild(errorNode);
+      const languageLabel = document.createElement("label");
+      languageLabel.className = "tilia-route-search-select-row";
+      languageLabel.textContent = "Instruction language";
+      const language = document.createElement("select");
+      language.className = "tilia-control-select tilia-route-search-language";
+      for (const [locale, text] of languages) {
+        const option = document.createElement("option");
+        option.value = locale;
+        option.textContent = text;
+        language.appendChild(option);
       }
+      language.value = state.language;
+      language.disabled = state.importing;
+      listen(panelRows, language, "change", () => {
+        if (state.importing || !languages.has(language.value) || language.value === state.language) return;
+        state.language = language.value;
+        invalidateSearch();
+      }, report);
+      languageLabel.appendChild(language);
+      content.appendChild(languageLabel);
 
       const actions = document.createElement("div");
       actions.className = "tilia-route-search-actions";
-      const searchButton = createButton(state.loading ? "Searching..." : "Search Routes", "tilia-route-search-search");
-      searchButton.disabled = state.loading;
+      searchButton = createButton("Search Routes", "tilia-route-search-search");
       listen(panelRows, searchButton, "click", runSearch, report);
-      actions.appendChild(searchButton);
 
       const clearButton = createButton("Clear Form", "tilia-route-search-clear");
-      clearButton.disabled = state.loading;
+      clearButton.disabled = state.importing;
       listen(panelRows, clearButton, "click", () => {
+        if (state.importing) return;
         state.origin = createEmptyPoint();
         state.destination = createEmptyPoint();
         state.viaPoints = [];
-        state.errorMessage = "";
+        invalidateSearch();
+        hideContextMenu();
         renderPanel();
         syncPointMarkers();
-      });
-      actions.appendChild(clearButton);
+      }, report);
+      actions.append(searchButton, clearButton);
       content.appendChild(actions);
 
-      const hint = document.createElement("p");
-      hint.className = "tilia-route-search-hint";
-      hint.textContent = "Right-click the map while this panel is open to set points. Registered points stay visible on the map and can be adjusted by dragging their markers.";
-      content.appendChild(hint);
-
-      renderResults(content);
+      resultRoot = document.createElement("section");
+      resultRoot.className = "tilia-route-search-results";
+      resultRoot.setAttribute("aria-label", "Route result and import");
+      content.appendChild(resultRoot);
       container.replaceChildren(content);
+      refreshResults();
     }
 
     registerLauncher(context, options, { kind: "action", label: "Route search", iconText: "R",
@@ -609,14 +770,19 @@ export const routeSearchPlugin = {
             if (panelMount !== mount) return;
             panelMount = null;
             panelRows = null;
+            resultRows = null;
+            resultRoot = null;
+            searchButton = null;
+            showPreview();
             hideContextMenu();
           }, { once: true });
           renderPanel();
+          showPreview();
         } });
       } });
 
     function onContextMenu(event) {
-      if (!panelMount?.scope.alive) return;
+      if (state.importing || !panelMount?.scope.alive) return;
       renderContextMenu({
         point: { lat: event.latlng.lat, lon: event.latlng.lng },
         x: event.containerPoint.x,

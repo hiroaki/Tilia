@@ -1,4 +1,5 @@
-import { createPhloemHeaders, createPhloemRequestBody, normalizeRouteResponse } from "./helpers.js";
+import { createPhloemHeaders, createPhloemRequestBody } from "./helpers.js";
+import { normalizeRouteSearchResult } from "./result.js";
 
 import { forwardAbort, signalAborted, signalReason } from "../../src/ownership/abort.js";
 
@@ -32,7 +33,8 @@ export async function requestPhloemRoutes({
 
   scope?.assertAlive();
   if (signal !== undefined) signalAborted(signal);
-  const body = JSON.stringify(createPhloemRequestBody({ profile, points, options }));
+  const request = createPhloemRequestBody({ profile, points, options });
+  const body = JSON.stringify(request);
   const timeout = new AbortController();
   const forwarding = forwardAbort(signal === undefined ? [timeout.signal] : [signal, timeout.signal], { scope });
   const check = () => {
@@ -76,15 +78,15 @@ export async function requestPhloemRoutes({
       throw error;
     }
 
-    const routes = normalizeRouteResponse(payload);
-    if (routes.length === 0) {
-      throw new Error("Route response did not include any importable geometry");
+    const result = normalizeRouteSearchResult(payload, request);
+    if (result.candidates.length === 0) {
+      const error = new Error("Route response did not include any importable geometry");
+      error.code = "invalid_response";
+      error.status = response.status;
+      error.details = { diagnostics: result.diagnostics };
+      throw error;
     }
-
-    return {
-      payload,
-      routes,
-    };
+    return result;
   } catch (error) {
     check();
     throw error;
