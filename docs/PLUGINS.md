@@ -284,13 +284,14 @@ The downloaded GPX writes a longitude of `+180` as `-180`. When the file contain
 | `endpoint` | `"http://127.0.0.1:3000/route"` | Full routing request URL |
 | `apiKey` | `""` | Optional API key sent in the request |
 | `timeoutMs` | `5000` | Positive request timeout in milliseconds |
-| `importLimit` | `3` | Positive values are floored and clamped to 1–3; otherwise defaults to 3 |
+| `importLimit` | `3` | Maximum entries registered by the current search panel. Positive values are floored and clamped to 1–3; otherwise defaults to 3 |
+| `locale` | Omitted | Optional string forwarded to the routing service for instructions |
 | `defaultProfile` | `"car"` | Initial profile: `car`, `bike`, or `foot` |
 | `profileOptions` | All three profiles | Offered profile IDs; unknown IDs are filtered out |
 
 Configure `endpoint` for your service rather than relying on the localhost default in a deployed page. Cross-origin access needs server CORS support; an HTTPS page also needs a browser-accessible endpoint compatible with its security policy.
 
-Open **Route search**, choose a profile, set Start/Goal and optional Via points, then run the search. Each imported result is a new GPX Track entry with Start/Via/Goal Waypoints. Closing the panel or switching to another tool preserves the form and recent import history, and pending searches still import their routes. The map automatically fits the first imported route only if the Route Search panel is open when that result is imported. See the [client](../plugins/x-route-search/client.js) and [request/response helpers](../plugins/x-route-search/helpers.js) for the actual service contract.
+Open **Route search**, choose a profile, set Start/Goal and optional Via points, then run the search. Each imported result is a new GPX Track entry with Start/Via/Goal Waypoints. Closing the panel or switching to another tool preserves the form and recent import history, and pending searches still import their routes. The map automatically fits the first imported route only if the Route Search panel is open when that result is imported. See the [Route Search development notes](../plugins/x-route-search/README.md) for the service contract and conversion interfaces.
 
 ## Distance milestones
 

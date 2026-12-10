@@ -8,7 +8,7 @@ import { listen, reportError } from "../../src/ui/scoped-dom.js";
 import { registerLauncher } from "../../src/ui/toolbar-launcher.js";
 import { requestPhloemRoutes } from "./client.js";
 import { isValidLatitude, isValidLongitude, parseCoordinateValue } from "./coordinates.js";
-import { createImportedRouteSource } from "./helpers.js";
+import { createRouteGpx } from "./gpx.js";
 import { formatProfileLabel, resolveRouteProfileOptions } from "./profiles.js";
 
 function createEmptyPoint() {
@@ -394,20 +394,17 @@ export const routeSearchPlugin = {
       let settle; operation.track(new Promise(resolve => { settle = resolve; }), { await: false, label: "route-response" });
       const nextResults = [];
       try {
-        const { routes } = await requestPhloemRoutes({ endpoint, apiKey, profile, points, timeoutMs,
+        const result = await requestPhloemRoutes({ endpoint, apiKey, profile, points, timeoutMs,
+          options: { locale: options.locale },
           signal: operation.signal, scope: operation });
         if (!current()) return;
-        const limitedRoutes = routes.slice(0, importLimit);
-        for (let index = 0; index < limitedRoutes.length; index++) {
+        const candidates = result.candidates.slice(0, importLimit);
+        const importResult = { ...result, candidates };
+        for (const [index, route] of candidates.entries()) {
           if (!current()) return;
-          const route = limitedRoutes[index];
-          const source = createImportedRouteSource({ geometry: route.geometry, distance_meters: route.distanceMeters,
-            duration_seconds: route.durationSeconds, provider: route.provider, warnings: route.warnings },
-            { profile, routeIndex: index, routeCount: limitedRoutes.length, waypoints: points });
-          if (!source) throw new Error("Invalid route geometry");
-          const entry = await gpx.create({ name: source.name, tracks: source.tracks, waypoints: source.waypoints },
-            { visible: true, signal: operation.signal });
-          nextResults.push({ entryId: entry.id, name: source.name, provider: route.provider,
+          const { document } = createRouteGpx(importResult, index, { waypoints: true, tracks: true });
+          const entry = await gpx.create(document, { visible: true, signal: operation.signal });
+          nextResults.push({ entryId: entry.id, name: document.name, provider: route.provider,
             distanceMeters: route.distanceMeters, durationSeconds: route.durationSeconds, warnings: route.warnings });
           if (!current()) return;
           state.results = [...nextResults];

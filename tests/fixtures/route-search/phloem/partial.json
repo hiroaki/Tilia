@@ -1,0 +1,43 @@
+{
+  "request": {
+    "profile": "car",
+    "points": [
+      {
+        "lat": 35.68,
+        "lon": 139.76
+      },
+      {
+        "lat": 35.69,
+        "lon": 139.77
+      }
+    ],
+    "options": {
+      "include_details": true,
+      "locale": "ja-JP"
+    }
+  },
+  "response": {
+    "route": {
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [139.761, 35.681],
+          [139.765, 35.685],
+          [139.771, 35.691]
+        ]
+      },
+      "distance_meters": 1234.5,
+      "duration_seconds": 456.7,
+      "provider": "graphhopper",
+      "warnings": [
+        "Invalid snapped waypoints from routing provider",
+        "Invalid instructions from routing provider"
+      ],
+      "instructions": [
+        {
+          "coordinate": [139.771, 35.691]
+        }
+      ]
+    }
+  }
+}
