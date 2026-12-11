@@ -9,6 +9,24 @@ export default Object.freeze({
     context.styles.use({ id: "tilia-layers-ui", href: new URL("./layers.css", import.meta.url).href });
     const panel = context.services.require(panelServiceKey), report = (e) => reportError(context, e);
     const openPanel = createOwnedPanelOpener(context.scope, panel, report);
+    // View state belongs to the current Entry and adapter registration, across panel mounts.
+    const viewStates = new Map();
+    const discardViewState = (id) => {
+      const record = viewStates.get(id);
+      if (!record) return;
+      viewStates.delete(id);
+      void record.scope.dispose().catch(report);
+    };
+    context.scope.defer(() => viewStates.clear(), { retry: "safe" });
+    context.entries.subscribe((event) => {
+      if (event.type === "removed") discardViewState(event.previous.id);
+      if (event.type === "cleared") for (const id of viewStates.keys()) discardViewState(id);
+    }, { emitCurrent: false });
+    context.contributions.layers.subscribe(() => {
+      for (const [id, record] of viewStates) {
+        if (context.contributions.layers.get(record.domain) !== record.adapter) discardViewState(id);
+      }
+    }, { emitCurrent: false });
     registerLauncher(context, options, { kind: "action", label: "Layers", iconText: "L", className: "tilia-layers-control", activate() {
       if (panel.isOpen("layers")) return panel.close("layers");
       openPanel({ id: "layers", title: "Layers", layout: "side", mount({ container, scope }) {
@@ -31,6 +49,7 @@ export default Object.freeze({
               const child = scope.child({ label: `entry:${entry.id}` }), item = node(list, "li", "tilia-layer-item tilia-layer-card");
               row = { id: entry.id, scope: child, item }; rows.set(entry.id, row); child.defer(() => item.remove(), { retry: "safe" });
               row.toggle = node(item, "input", "tilia-layer-visible"); row.toggle.type = "checkbox"; row.toggle.setAttribute("aria-label", `Show entry ${entry.id}`);
+              row.header = node(item, "div", "tilia-layer-card-heading");
               row.content = node(item, "div", "tilia-layer-card-body");
               const captured = row;
               listen(child, row.toggle, "change", async () => {
@@ -45,7 +64,7 @@ export default Object.freeze({
                   }
                 } finally { if (present(captured)) captured.toggle.checked = context.entries.get(entry.id).visible; }
               }, report);
-              const remove = node(item, "button", "tilia-control-button tilia-layer-delete-button", "×"); remove.type = "button";
+              const remove = row.remove = node(item, "button", "tilia-control-button tilia-layer-delete-button", "×"); remove.type = "button";
               remove.setAttribute("aria-label", "Remove"); remove.title = `Remove entry ${entry.id}`;
               listen(child, remove, "click", async () => { if (!present(captured) || remove.disabled) return; remove.disabled = true; try { await context.entries.remove(entry.id); } finally { if (present(captured)) remove.disabled = false; } }, report);
             }
@@ -54,13 +73,42 @@ export default Object.freeze({
             if (!row.projected || row.adapter !== adapter) {
               row.projected = true; row.adapter = adapter;
               void row.adapterScope?.dispose().catch(report);
+              row.leading?.remove();
+              row.header.replaceChildren();
               row.content.replaceChildren();
               if (adapter) {
                 const child = row.scope.child({ label: "adapter" }), assigned = node(row.content, "div", "tilia-layer-adapter"); row.adapterScope = child;
-                child.defer(() => assigned.remove(), { retry: "safe" });
-                try { adapter.mount({ container: assigned, scope: child, entry, withdraw: () => withdraw(row) }); }
-                catch (error) { report(error); assigned.remove(); void child.dispose().catch(report); node(row.content, "div", "tilia-layer-name", `${entry.domain.id} ${entry.id}`); }
+                const header = node(row.header, "div", "tilia-layer-adapter-heading");
+                // Adapter controls can precede the host-owned visibility checkbox in DOM order.
+                const leading = row.leading = node(row.item, "div", "tilia-layer-adapter-leading");
+                row.item.insertBefore(leading, row.toggle);
+                child.defer(() => { leading.remove(); header.remove(); assigned.remove(); }, { retry: "safe" });
+                const getViewStateScope = () => {
+                  child.assertAlive();
+                  const current = context.entries.get(entry.id);
+                  if (current?.domain !== entry.domain || context.contributions.layers.get(entry.domain) !== adapter) {
+                    throw new Error("Layers view state requires a current entry and adapter registration");
+                  }
+                  let record = viewStates.get(entry.id);
+                  if (!record?.scope.alive) {
+                    record = { domain: entry.domain, adapter, scope: context.scope.child({ label: `view-state:${entry.id}` }) };
+                    viewStates.set(entry.id, record);
+                  }
+                  return record.scope;
+                };
+                try { adapter.mount({ container: assigned, leading, header, scope: child, entry, getViewStateScope, withdraw: () => withdraw(row) }); }
+                catch (error) {
+                  report(error);
+                  leading.remove(); header.remove(); assigned.remove();
+                  void child.dispose().catch(report);
+                  if (row.scope.alive && row.adapter === adapter && row.adapterScope === child) {
+                    node(row.content, "div", "tilia-layer-name", `${entry.domain.id} ${entry.id}`);
+                  }
+                }
               } else node(row.content, "div", "tilia-layer-name", `${entry.domain.id} ${entry.id}`);
+              // Keep existing adapters' tab order. A populated heading puts Remove before the details.
+              if (row.header.textContent || row.header.children[0]?.children.length) row.item.insertBefore(row.remove, row.content);
+              else if (row.remove.nextElementSibling) row.item.appendChild(row.remove);
             }
             const position = list.children[index];
             if (position !== row.item) list.insertBefore(row.item, position ?? null);

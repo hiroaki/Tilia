@@ -14,6 +14,8 @@ async function ready(page, many = false) {
     map.setView([35.005, 135], 13, { animate: false });
   }, many);
   await page.getByRole('button', { name: 'Layers', exact: true }).click();
+  const entry = page.locator('.tilia-layer-item').filter({ has: page.getByRole('button', { name: 'routes.gpx', exact: true }) });
+  await entry.getByRole('button', { name: 'Toggle Routes', exact: true }).click();
 }
 const toggle = (page, index) => page.getByRole('checkbox', { name: `routes.gpx show route ${index + 1}`, exact: true });
 const current = (page) => page.evaluate(() => window.phase4h.app.selection.getCurrent());
@@ -34,7 +36,7 @@ test('route checkboxes preserve DOM, focus and scroll; no selection or popup/nav
     const host = document.querySelector('.tilia-layer-list'), checkbox = document.activeElement;
     const dom = window.phase4h.dom = { host, checkbox, rows: [...host.querySelectorAll('.tilia-layer-item')], trees: [...host.querySelectorAll('.tilia-gpx-tree')], changes: [] };
     dom.observer = new MutationObserver((records) => dom.changes.push(...records)); dom.observer.observe(host, { subtree: true, childList: true });
-    return { scroll: host.scrollTop, beforeName: checkbox.parentElement.firstElementChild === checkbox && checkbox.nextElementSibling.textContent === 'Route A' };
+    return { scroll: host.scrollTop, beforeName: checkbox.previousElementSibling.getAttribute('aria-expanded') === 'false' && checkbox.nextElementSibling.textContent === 'Route A' };
   });
   expect(initial.beforeName).toBe(true); expect(initial.scroll).toBeGreaterThan(0);
   await trackNavigation(page); await page.keyboard.press('Space'); await expect(a).not.toBeChecked(); await expect(a).toBeFocused();
@@ -58,7 +60,10 @@ for (const kind of ['route', 'route-point']) {
   test(`hiding selected ${kind} clears popup and indicator while unrelated route selection preserves popup intent`, async ({ page }) => {
     await ready(page);
     if (kind === 'route') await page.getByRole('button', { name: 'Route A', exact: true }).click();
-    else await page.getByRole('button', { name: 'A start', exact: true }).click();
+    else {
+      await page.getByRole('button', { name: 'Toggle Route A', exact: true }).click();
+      await page.getByRole('button', { name: 'A start', exact: true }).click();
+    }
     await expect(popup(page)).toHaveCount(1); expect((await current(page)).ref.kind).toBe(kind);
     await trackNavigation(page); await toggle(page, 0).uncheck(); await expect.poll(() => current(page)).toBeNull();
     await expect(popup(page)).toHaveCount(0); await expect(page.locator('.tilia-selection-crosshair')).toHaveCount(0);
@@ -71,6 +76,7 @@ for (const kind of ['route', 'route-point']) {
     expect(await page.evaluate(() => window.phase4h.navigation)).toEqual([]);
     await toggle(page, 0).check(); expect((await current(page)).ref.routeIndex).toBe(1); await expect(popup(page)).toHaveCount(0);
     await page.getByRole('button', { name: 'Route B', exact: true }).click(); await expect.poll(() => current(page)).toBeNull();
+    await page.getByRole('button', { name: 'Toggle Route B', exact: true }).click();
     await page.getByRole('button', { name: 'B only', exact: true }).click(); await expect(popup(page)).toHaveCount(1);
     await page.evaluate(() => { window.phase4h.navigation = []; });
     await toggle(page, 0).uncheck(); expect((await current(page)).ref.routeIndex).toBe(1); await expect(popup(page)).toHaveCount(1);
@@ -85,6 +91,7 @@ test('real Leaflet route lines and number markers hide together; colors/numberin
   const colors = () => markers().evaluateAll((nodes) => nodes.map((n) => [n.textContent, n.style.getPropertyValue('--route-color')]));
   await expect(geometry()).toHaveCount(2); await expect(markers()).toHaveCount(3);
   expect(await colors()).toEqual([['1', '#0099cc'], ['2', '#0099cc'], ['1', '#0099cc']]);
+  await page.getByRole('button', { name: 'Toggle Route A', exact: true }).click();
   await page.getByRole('button', { name: 'A start', exact: true }).click(); await expect(popup(page)).toHaveCount(1);
   await page.evaluate(async () => {
     const { app, entryId, map } = window.phase4h;

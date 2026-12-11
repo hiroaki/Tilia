@@ -1,7 +1,7 @@
 .tilia-gpx-tree { list-style: none; margin: 8px 0 0; padding-left: 0; }
 .tilia-gpx-children, .tilia-gpx-segments, .tilia-gpx-route-points { list-style: none; margin: 6px 0; padding-left: 12px; }
 .tilia-gpx-node { border: 0; background: transparent; cursor: pointer; text-align: left; padding: 0; font: inherit; color: #1c1917; }
-.tilia-gpx-color-name { display: inline-flex; align-items: center; gap: 6px; max-inline-size: calc(100% - 1.5rem); vertical-align: middle; }
+.tilia-gpx-color-name { display: inline-flex; align-items: center; gap: 6px; min-inline-size: 0; vertical-align: middle; }
 .tilia-gpx-color-name .tilia-gpx-node { min-inline-size: 0; overflow-wrap: anywhere; }
 .tilia-gpx-swatch { box-sizing: border-box; flex: none; inline-size: 1em; block-size: 1em; border: 1px solid rgb(128 128 128 / 75%); border-radius: 2px; }
 .tilia-gpx-color-slot { display: grid; place-items: center; flex: none; inline-size: 24px; block-size: 24px; }
@@ -40,8 +40,16 @@
 .tilia-gpx-selected { background: #ccfbf1; border-radius: 4px; }
 
 .tilia-gpx-category { margin-top: 8px; }
-.tilia-gpx-fit, .tilia-gpx-reveal { padding: 3px 6px; font-size: 11px; margin: 2px 0 2px 6px; }
+.tilia-gpx-row { display: flex; align-items: center; gap: 6px; min-height: 24px; }
+.tilia-gpx-row > .tilia-gpx-node, .tilia-gpx-row > .tilia-layer-name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.tilia-gpx-fit { padding: 3px 6px; font-size: 11px; margin-inline-start: auto; }
+.tilia-gpx-disclosure { padding: 0 4px; min-width: 24px; min-height: 24px; }
+.tilia-gpx-tree[hidden], .tilia-gpx-children[hidden], .tilia-gpx-segments[hidden], .tilia-gpx-route-points[hidden] {
+  display: none;
+}
 
 .tilia-gpx-category-label { display: inline-flex; align-items: center; gap: 6px; }
-.tilia-gpx-category-visible, .tilia-gpx-track-visible, .tilia-gpx-route-visible { margin: 0 6px 0 0; vertical-align: middle; }
-.tilia-gpx-category-label .tilia-gpx-category-visible { margin: 0; }
+.tilia-gpx-category-visible, .tilia-gpx-track-visible, .tilia-gpx-route-visible { margin: 0; vertical-align: middle; }

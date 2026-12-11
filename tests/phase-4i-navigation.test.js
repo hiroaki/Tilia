@@ -32,8 +32,8 @@ describe("Phase 4I explicit semantic navigation", () => {
     f.click("Layers"); await settle();
     const buttons = byClass(f.map.container, "tilia-gpx-fit");
     const bounds = [
-      [[1, 10], [7, 70]], [[1, 10], [3, 30]], [[1, 10], [2, 20]],
-      [[3, 30], [3, 30]], [[4, 40], [4, 40]], [[4, 40], [4, 40]], [[5, 50], [6, 60]],
+      [[1, 10], [7, 70]], [[5, 50], [6, 60]], [[1, 10], [3, 30]], [[1, 10], [2, 20]],
+      [[3, 30], [3, 30]], [[4, 40], [4, 40]], [[4, 40], [4, 40]],
     ];
     expect(buttons).toHaveLength(bounds.length);
     for (let index = 0; index < buttons.length; index++) {
@@ -51,12 +51,18 @@ describe("Phase 4I explicit semantic navigation", () => {
     await settle(); expect(f.map.fitBounds).toHaveBeenCalledWith(bounds[0], fitOptions);
   });
 
-  it("reveals route points and waypoints with canonical selection and lon-to-lng conversion", async () => {
+  it("navigates from point names by double-click and keeps click selection without an explicit pan", async () => {
     f = await uiFixture(["tilia-gpx-ui", "tilia-layers"]);
     const entry = await f.app.domains.gpx.create(data());
     f.click("Layers"); await settle();
-    const buttons = byClass(f.map.container, "tilia-gpx-reveal"); expect(buttons).toHaveLength(3);
-    buttons[1].click(); await settle();
+    expect(byClass(f.map.container, "tilia-gpx-reveal")).toHaveLength(0);
+    const point = byClass(f.map.container, "tilia-gpx-node").find(n => n.textContent === "Point #2");
+    point.click(); await settle();
+    expect(f.app.selection.getCurrent().ref.kind).toBe("route-point");
+    expect(f.map.panTo).not.toHaveBeenCalled();
+    point.click(); await settle();
+    expect(f.app.selection.getCurrent()).toBeNull();
+    point.dispatchEvent(new Event("dblclick", { cancelable: true })); await settle();
     expect(f.app.selection.getCurrent()).toMatchObject({ entryId: entry.id, ref: { kind: "route-point", routeIndex: 0, pointIndex: 1, revision: 1 } });
     expect(f.map.panTo).toHaveBeenLastCalledWith({ lat: 6, lng: 60 }, undefined);
     const waypoint = byClass(f.map.container, "tilia-gpx-node").find(n => n.textContent === "W");
@@ -69,11 +75,11 @@ describe("Phase 4I explicit semantic navigation", () => {
     f = await uiFixture(["tilia-gpx-ui", "tilia-layers"]);
     const entry = await f.app.domains.gpx.create(data()); f.click("Layers"); await settle();
     const oldFit = byClass(f.map.container, "tilia-gpx-fit")[1];
-    const oldReveal = byClass(f.map.container, "tilia-gpx-reveal")[0];
+    const oldPoint = byClass(f.map.container, "tilia-gpx-node").find(n => n.textContent === "W");
     await f.app.domains.gpx.replaceData(entry.id, { name: "empty" }, { expectedRevision: 1 }); await settle();
     const fit = byClass(f.map.container, "tilia-gpx-fit");
     expect(fit).toHaveLength(1); expect(fit[0].disabled).toBe(true);
-    oldFit.click(); oldReveal.click(); fit[0].click(); await settle();
+    oldFit.click(); oldPoint.dispatchEvent(new Event("dblclick")); fit[0].click(); await settle();
     expect(f.map.fitBounds).not.toHaveBeenCalled(); expect(f.map.panTo).not.toHaveBeenCalled();
   });
 
@@ -139,7 +145,7 @@ describe("Phase 4I explicit semantic navigation", () => {
       const mount = domain === "gpx" ? mountGpxRow : mountPhotoRow;
       mount({ container, scope, entry, selection, entries: f.context.entries,
         gpx: f.context.domains.gpx, photo: f.context.domains.photo, map: f.context.map, report: vi.fn() });
-      if (domain === "gpx") byClass(container, "tilia-gpx-reveal")[0].click();
+      if (domain === "gpx") byClass(container, "tilia-gpx-node").find(n => n.textContent === "W").dispatchEvent(new Event("dblclick"));
       else byClass(container, "tilia-layer-name")[0].dispatchEvent(new Event("dblclick", { cancelable: true }));
       await settle();
       expect(requested?.entryId).toBe(entry.id);

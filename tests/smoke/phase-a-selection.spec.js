@@ -56,6 +56,9 @@ test('real point clicks reopen dismissed popup; empty map clears selection and L
   await clickSelectedCoordinate(page); await expect(popup(page)).toBeVisible();
   await clickSelectedCoordinate(page); await expect(popup(page)).toHaveCount(1);
   await page.getByRole('button', { name: 'Layers', exact: true }).click();
+  const waypoints = page.getByRole('button', { name: 'Toggle Waypoints', exact: true });
+  await expect(waypoints).toHaveAttribute('aria-expanded', 'false');
+  await waypoints.click();
   await expect(page.getByRole('button', { name: 'Waypoint A', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await clickEmpty(page); await expect.poll(() => selected(page)).toBeNull();
   await expect(crosshair(page)).toHaveCount(0); await expect(popup(page)).toHaveCount(0);
@@ -96,6 +99,7 @@ for (const kind of ['waypoint', 'route-point', 'track-point']) {
 
 test('Layers name toggles selection while checkbox actions preserve unrelated selection without navigation', async ({ page }) => {
   await ready(page); await page.getByRole('button', { name: 'Layers', exact: true }).click();
+  await page.getByRole('button', { name: 'Toggle Tracks', exact: true }).click();
   const name = page.getByRole('button', { name: 'Track A', exact: true });
   await name.click(); await expect(popup(page)).toBeVisible(); expect((await selected(page)).ref).toMatchObject({ kind: 'track', trackIndex: 0 });
   await name.click(); await expect.poll(() => selected(page)).toBeNull(); await expect(popup(page)).toHaveCount(0);
@@ -210,4 +214,28 @@ test('application background clearing survives presenter reinstall, handles Phot
   expect(await page.evaluate(() => window.phase4h.map.listens('click'))).toBe(false);
   await clickEmpty(page);
   expect(errors).toEqual([]);
+});
+
+test('a new map selection opens only its ancestors and the selected branch can close', async ({ page }) => {
+  await ready(page);
+  const button = name => page.getByRole('button', { name, exact: true });
+  await button('Layers').click();
+  const entry = button('Toggle phase-a.gpx');
+  await entry.click();
+  await page.locator('.tilia-route-point-marker').first().click();
+  await expect(entry).toHaveAttribute('aria-expanded', 'true');
+  await expect(button('Toggle Routes')).toHaveAttribute('aria-expanded', 'true');
+  await expect(button('Toggle Route A')).toHaveAttribute('aria-expanded', 'true');
+  await expect(button('Toggle Waypoints')).toHaveAttribute('aria-expanded', 'false');
+  await expect(button('Toggle Tracks')).toHaveAttribute('aria-expanded', 'false');
+  await expect(button('Route start')).toHaveAttribute('aria-pressed', 'true');
+  await button('Toggle Route A').click();
+  await expect(button('Route start')).toHaveCount(0);
+  await page.evaluate(async () => {
+    const { app } = window.phase4h;
+    const { entryId, ref: { kind, routeIndex, pointIndex } } = app.selection.getCurrent();
+    await app.selection.request(app.domains.gpx.selection.createCandidate(entryId, { kind, routeIndex, pointIndex }));
+  });
+  await expect(button('Toggle Route A')).toHaveAttribute('aria-expanded', 'false');
+  expect((await selected(page)).ref.kind).toBe('route-point');
 });

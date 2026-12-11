@@ -195,3 +195,18 @@
   line-height: 1.5;
 }
 .tilia-layer-selected { border-color: var(--accent); }
+
+.tilia-layer-card:has(> .tilia-layer-card-heading > :not(:empty)) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.tilia-layer-card:has(> .tilia-layer-adapter-leading:not(:empty)):has(> .tilia-layer-card-heading > :not(:empty)) {
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+}
+.tilia-layer-card-heading { min-width: 0; }
+.tilia-layer-adapter-leading:empty,
+.tilia-layer-card-heading:not(:has(> :not(:empty))) { display: none; }
+.tilia-layer-card-heading:has(> :not(:empty)) ~ .tilia-layer-card-body {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
