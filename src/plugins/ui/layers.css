@@ -5,10 +5,10 @@
 }
 
 .tilia-layers-panel-content {
-  --layer-slot: 20px;
-  --layer-row-size: 26px;
+  --layer-slot: 18px;
+  --layer-row-size: 24px;
   --layer-tool-size: 28px;
-  --layer-check-size: 16px;
+  --layer-check-size: 14px;
   --layer-symbol-size: 16px;
   --layer-line-height: 20px;
   --layer-text-padding: 4px;
@@ -20,6 +20,8 @@
   --layer-control-border: #c3c8ce;
   --layer-hover: #eef1f4;
   --layer-accent: #205db5;
+  --layer-checkbox-default-accent: #718092;
+  --layer-checkbox-inherited-accent: #a1afc3;
   --layer-selected-ink: #1f4f99;
   --layer-selection: #dce8fa;
   --layer-selected-border: #b4c6e4;
@@ -146,7 +148,7 @@
   inline-size: var(--layer-check-size);
   block-size: var(--layer-check-size);
   margin: 0;
-  accent-color: var(--layer-checkbox-accent, var(--layer-accent));
+  accent-color: var(--layer-checkbox-accent, var(--layer-checkbox-default-accent));
 }
 
 .tilia-layers-panel-content :is(.tilia-layer-delete-button, .tilia-layer-fit) {
@@ -207,7 +209,7 @@
   --layer-preview-opacity: .55;
 }
 .tilia-layer-card:has(> .tilia-layer-check-slot > .tilia-layer-visible:not(:checked)) > .tilia-layer-card-body {
-  --layer-checkbox-accent: #7086a5;
+  --layer-checkbox-accent: var(--layer-checkbox-inherited-accent);
 }
 
 .tilia-layer-meta { color: var(--layer-muted); font-size: 12px; line-height: 16px; }
