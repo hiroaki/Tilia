@@ -93,6 +93,20 @@ describe("GPX actual cancellation boundaries", () => {
     expect(await work).toBe(reason);
     expect(reader.onload).toBeNull(); expect(reader.onerror).toBeNull(); expect(reader.onabort).toBeNull();
   });
+  it("skips DOM parsing when the scope closes after the file loads", async () => {
+    const xml = "<gpx/>";
+    vi.stubGlobal("FileReader", class {
+      readAsText() { this.result = xml; this.onload(); }
+    });
+    const owner = createScopeController();
+    controllers.push(owner);
+    const createDomParser = vi.fn(() => new DOMParser());
+    const pending = parseGpxFile(new File([xml], "x.gpx"), { scope: owner.scope, createDomParser });
+    const closing = owner.close();
+    await expect(pending).rejects.toMatchObject({ code: "SCOPE_NOT_ACTIVE" });
+    expect(createDomParser).not.toHaveBeenCalled();
+    await closing;
+  });
   it("checks cancellation after synchronous parsing returns before create can run", async () => {
     const op = new AbortController(); let reads = 0;
     vi.stubGlobal("FileReader", class { readAsText() { reads++; this.result = "<gpx/>"; this.onload(); } });
