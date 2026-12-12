@@ -36,7 +36,7 @@ test('route checkboxes preserve DOM, focus and scroll; no selection or popup/nav
     const host = document.querySelector('.tilia-layer-list'), checkbox = document.activeElement;
     const dom = window.phase4h.dom = { host, checkbox, rows: [...host.querySelectorAll('.tilia-layer-item')], trees: [...host.querySelectorAll('.tilia-gpx-tree')], changes: [] };
     dom.observer = new MutationObserver((records) => dom.changes.push(...records)); dom.observer.observe(host, { subtree: true, childList: true });
-    return { scroll: host.scrollTop, beforeName: checkbox.previousElementSibling.getAttribute('aria-expanded') === 'false' && checkbox.nextElementSibling.textContent === 'Route A' };
+    return { scroll: host.scrollTop, beforeName: checkbox.parentElement.previousElementSibling.getAttribute('aria-expanded') === 'false' && checkbox.parentElement.nextElementSibling.textContent === 'Route A' };
   });
   expect(initial.beforeName).toBe(true); expect(initial.scroll).toBeGreaterThan(0);
   await trackNavigation(page); await page.keyboard.press('Space'); await expect(a).not.toBeChecked(); await expect(a).toBeFocused();

@@ -1,12 +1,131 @@
-.tilia-gpx-tree { list-style: none; margin: 8px 0 0; padding-left: 0; }
-.tilia-gpx-children, .tilia-gpx-segments, .tilia-gpx-route-points { list-style: none; margin: 6px 0; padding-left: 12px; }
-.tilia-gpx-node { border: 0; background: transparent; cursor: pointer; text-align: left; padding: 0; font: inherit; color: #1c1917; }
-.tilia-gpx-color-name { display: inline-flex; align-items: center; gap: 6px; min-inline-size: 0; vertical-align: middle; }
-.tilia-gpx-color-name .tilia-gpx-node { min-inline-size: 0; overflow-wrap: anywhere; }
-.tilia-gpx-swatch { box-sizing: border-box; flex: none; inline-size: 1em; block-size: 1em; border: 1px solid rgb(128 128 128 / 75%); border-radius: 2px; }
-.tilia-gpx-color-slot { display: grid; place-items: center; flex: none; inline-size: 24px; block-size: 24px; }
-.tilia-gpx-color-picker { box-sizing: border-box; flex: none; inline-size: 24px; block-size: 24px; padding: 2px; border: 1px solid rgb(128 128 128 / 75%); border-radius: 3px; cursor: pointer; }
-.tilia-gpx-color-picker:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.tilia-gpx-summary { padding-inline-start: var(--layer-name-inset); }
+
+/* One slot of inline padding per list level aligns each parent's checkbox with its child's disclosure. */
+.tilia-gpx-tree, .tilia-gpx-children, .tilia-gpx-segments, .tilia-gpx-route-points {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  padding-inline-start: var(--layer-slot);
+}
+.tilia-gpx-tree, .tilia-gpx-category + .tilia-gpx-category { margin-block-start: 6px; }
+.tilia-gpx-row {
+  display: grid;
+  grid-template-columns: var(--layer-slot) var(--layer-slot) minmax(0, 1fr) auto;
+  align-items: start;
+  min-block-size: var(--layer-row-size);
+}
+.tilia-gpx-row > .tilia-gpx-disclosure { grid-area: 1 / 1; }
+.tilia-gpx-color-name { grid-area: 1 / 3; }
+.tilia-gpx-row > .tilia-gpx-fit { grid-area: 1 / 4; }
+.tilia-gpx-row > .tilia-gpx-node { grid-area: 1 / 2 / 2 / 4; }
+
+.tilia-gpx-category-label {
+  display: grid;
+  grid-area: 1 / 2 / 2 / 5;
+  grid-template-columns: var(--layer-slot) minmax(0, 1fr);
+  align-items: center;
+  min-block-size: var(--layer-row-size);
+  cursor: pointer;
+}
+.tilia-gpx-category-label > .tilia-layer-checkbox { justify-self: center; }
+.tilia-gpx-category-name {
+  padding-inline-start: var(--layer-text-padding);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--layer-name-color, var(--layer-ink));
+}
+.tilia-gpx-category-count { font-weight: 400; color: var(--layer-muted); }
+
+.tilia-gpx-node { cursor: pointer; }
+.tilia-layers-panel-content .tilia-gpx-node { min-block-size: var(--layer-row-size); }
+.tilia-layers-panel-content .tilia-gpx-disclosure {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--layer-slot);
+  block-size: var(--layer-row-size);
+  padding: 0;
+  border: 0;
+  color: var(--layer-muted);
+}
+.tilia-gpx-disclosure::before {
+  content: "";
+  inline-size: 10px;
+  block-size: 10px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='m3 2 3 3-3 3' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  forced-color-adjust: none;
+}
+.tilia-gpx-disclosure[aria-expanded="true"]::before { transform: rotate(90deg); }
+.tilia-gpx-tree[hidden], .tilia-gpx-children[hidden], .tilia-gpx-segments[hidden], .tilia-gpx-route-points[hidden] {
+  display: none;
+}
+
+.tilia-layers-panel-content .tilia-gpx-row > .tilia-gpx-node {
+  display: grid;
+  grid-template-columns: var(--layer-slot) minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--layer-text-padding);
+  padding-inline-start: 0;
+}
+/* An empty decorative pseudo-element shares the name button's hit area and tab stop. */
+.tilia-gpx-row > .tilia-gpx-node::before {
+  content: "";
+  inline-size: var(--layer-symbol-size);
+  block-size: var(--layer-symbol-size);
+  margin-block-start: calc((var(--layer-line-height) - var(--layer-symbol-size)) / 2);
+  justify-self: center;
+  background: currentColor;
+  color: #66758a;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 14V2m0 1 8 3-8 3' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  forced-color-adjust: none;
+}
+.tilia-gpx-segment > .tilia-gpx-node::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m2 12 4-5 3 3 5-7' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.tilia-gpx-row > .tilia-gpx-node[aria-pressed="true"]::before { color: inherit; }
+
+.tilia-gpx-color-name { display: flex; align-items: start; min-inline-size: 0; }
+.tilia-gpx-color-slot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--layer-tool-size);
+  block-size: var(--layer-row-size);
+}
+.tilia-gpx-swatch {
+  box-sizing: border-box;
+  inline-size: var(--layer-symbol-size);
+  block-size: var(--layer-symbol-size);
+  border: 1px solid #0005;
+  border-radius: 3px;
+  opacity: var(--layer-preview-opacity, 1);
+}
+.tilia-gpx-color-picker {
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: calc((var(--layer-row-size) - var(--layer-symbol-size)) / 2)
+    calc((var(--layer-tool-size) - var(--layer-symbol-size)) / 2);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+.tilia-gpx-color-picker:hover { background: var(--layer-hover); }
+.tilia-gpx-color-picker::-webkit-color-swatch-wrapper { padding: 0; }
+.tilia-gpx-color-picker::-webkit-color-swatch { border: 1px solid #0005; border-radius: 3px; }
+.tilia-gpx-color-picker::-moz-color-swatch { border: 1px solid #0005; border-radius: 3px; }
+
+.tilia-gpx-category:has(> .tilia-gpx-row .tilia-gpx-category-visible:not(:checked)),
+:is(.tilia-gpx-track, .tilia-gpx-route):has(> .tilia-gpx-row > .tilia-layer-check-slot > input:not(:checked)) {
+  --layer-name-color: var(--layer-muted);
+  --layer-preview-opacity: .55;
+}
+.tilia-gpx-category:has(> .tilia-gpx-row .tilia-gpx-category-visible:not(:checked)) > .tilia-gpx-children {
+  --layer-checkbox-accent: #7086a5;
+}
+
 .tilia-route-point-marker {
   display: flex;
   align-items: center;
@@ -37,19 +156,3 @@
   border-left: 4px solid transparent;
   transform: translateX(-50%);
 }
-.tilia-gpx-selected { background: #ccfbf1; border-radius: 4px; }
-
-.tilia-gpx-category { margin-top: 8px; }
-.tilia-gpx-row { display: flex; align-items: center; gap: 6px; min-height: 24px; }
-.tilia-gpx-row > .tilia-gpx-node, .tilia-gpx-row > .tilia-layer-name {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-.tilia-gpx-fit { padding: 3px 6px; font-size: 11px; margin-inline-start: auto; }
-.tilia-gpx-disclosure { padding: 0 4px; min-width: 24px; min-height: 24px; }
-.tilia-gpx-tree[hidden], .tilia-gpx-children[hidden], .tilia-gpx-segments[hidden], .tilia-gpx-route-points[hidden] {
-  display: none;
-}
-
-.tilia-gpx-category-label { display: inline-flex; align-items: center; gap: 6px; }
-.tilia-gpx-category-visible, .tilia-gpx-track-visible, .tilia-gpx-route-visible { margin: 0; vertical-align: middle; }

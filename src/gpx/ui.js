@@ -94,8 +94,6 @@ export function mountGpxRow(input) {
         const expanded = isOpen();
         if (!expanded && content.contains(content.ownerDocument.activeElement)) button.focus();
         button.setAttribute("aria-expanded", String(expanded));
-        const icon = expanded ? "▾" : "▸";
-        if (button.textContent !== icon) button.textContent = icon;
         content.hidden = !expanded;
       };
       listen(child, button, "click", () => {
@@ -112,11 +110,12 @@ export function mountGpxRow(input) {
       if (open) members.add(key);
       else members.delete(key);
     });
-    const select = (parent, label, target, className = "tilia-gpx-node") => {
-      let nameGroup = parent;
+    const select = (parent, label, target, className = "tilia-layer-label tilia-gpx-node") => {
+      const hasColor = target.kind === "track" || target.kind === "route";
+      const nameGroup = hasColor ? node(parent, "span", "tilia-gpx-color-name") : parent;
+      const button = node(nameGroup, "button", className, label); button.type = "button"; buttons.push({ button, target });
       let picker;
-      if (target.kind === "track" || target.kind === "route") {
-        nameGroup = node(parent, "span", "tilia-gpx-color-name");
+      if (hasColor) {
         const colorSlot = node(nameGroup, "span", "tilia-gpx-color-slot");
         const swatch = node(colorSlot, "span", "tilia-gpx-swatch");
         swatch.setAttribute("aria-hidden", "true");
@@ -143,7 +142,6 @@ export function mountGpxRow(input) {
           }, report);
         } else colorProjections.push(({ snapshot }) => { swatch.style.backgroundColor = resolveGpxStyle(snapshot).color; });
       }
-      const button = node(nameGroup, "button", className, label); button.type = "button"; buttons.push({ button, target });
       projections.push((view) => {
         const value = resolveGpxTarget(view.snapshot.data, target);
         const text = target.kind === "document" ? value.name : target.kind === "track" ? getTrackDisplayName(value, target.trackIndex) : target.kind === "segment" ? `Segment #${target.segmentIndex + 1} (${value.points.length} points)` : value.name || label;
@@ -189,12 +187,12 @@ export function mountGpxRow(input) {
         }
       };
       if (!isPoint) {
-        const action = node(parent, "button", "tilia-control-button tilia-gpx-fit", "Fit");
+        const action = node(parent, "button", "tilia-control-button tilia-layer-fit tilia-gpx-fit");
         action.type = "button";
         projections.push((view) => {
           action.disabled = !extent(view);
           action.setAttribute("aria-label", `Fit ${button.textContent}`);
-          action.title = action.disabled ? "No coordinates available" : "";
+          action.title = action.disabled ? "No coordinates available" : "Fit";
         });
         listen(child, action, "click", navigate, report);
       }
@@ -202,10 +200,10 @@ export function mountGpxRow(input) {
       return button;
     };
     const categories = Object.keys(categoryLabels).filter((category) => data[category].length);
-    const documentRow = node(header, "div", "tilia-gpx-row");
+    const documentRow = node(header, "div", "tilia-layer-heading-content");
     const disclosure = categories.length && disclose(leading ?? documentRow, () => state.entryOpen, (open) => { state.entryOpen = open; });
     const name = select(documentRow, data.name, { kind: "document" }, "tilia-layer-name");
-    const summary = node(container, "div", "tilia-layer-meta");
+    const summary = node(container, "div", "tilia-layer-meta tilia-gpx-summary");
     projections.push((v) => {
       const text = formatGpxSummary(v.snapshot.data);
       if (summary.textContent !== text) summary.textContent = text;
@@ -219,8 +217,9 @@ export function mountGpxRow(input) {
       const row = node(item, "div", "tilia-gpx-row");
       const disclosure = discloseMember(row, state.categories, category);
       const label = node(row, "label", "tilia-gpx-category-label");
-      const toggle = node(label, "input", "tilia-gpx-category-visible"); toggle.type = "checkbox"; model.controls.add(toggle); child.defer(() => model.controls.delete(toggle));
-      node(label, "span", "", `${categoryLabels[category]} (${data[category].length})`);
+      const toggle = node(label, "input", "tilia-layer-checkbox tilia-gpx-category-visible"); toggle.type = "checkbox"; model.controls.add(toggle); child.defer(() => model.controls.delete(toggle));
+      const title = node(label, "span", "tilia-gpx-category-name", categoryLabels[category]);
+      node(title, "span", "tilia-gpx-category-count", ` (${data[category].length})`);
       projections.push((v) => {
         toggle.setAttribute("aria-label", `${v.snapshot.data.name} ${category}`);
         toggle.checked = v.snapshot.preferences[`${category}Visible`];
@@ -235,7 +234,8 @@ export function mountGpxRow(input) {
         const branch = node(children, "li", "tilia-gpx-track");
         const row = node(branch, "div", "tilia-gpx-row");
         const disclosure = track.segments.length && discloseMember(row, state.tracks, trackIndex);
-        const check = node(row, "input", "tilia-gpx-track-visible"); check.type = "checkbox"; model.controls.add(check); child.defer(() => model.controls.delete(check));
+        const visibility = node(row, "label", "tilia-layer-check-slot");
+        const check = node(visibility, "input", "tilia-layer-checkbox tilia-gpx-track-visible"); check.type = "checkbox"; model.controls.add(check); child.defer(() => model.controls.delete(check));
         projections.push((v) => {
           check.setAttribute("aria-label", `${v.snapshot.data.name} show track ${trackIndex + 1}`);
           check.checked = v.snapshot.preferences.trackVisibility[trackIndex] !== false;
@@ -254,7 +254,8 @@ export function mountGpxRow(input) {
         const branch = node(children, "li", "tilia-gpx-route");
         const row = node(branch, "div", "tilia-gpx-row");
         const disclosure = route.points.length && discloseMember(row, state.routes, routeIndex);
-        const check = node(row, "input", "tilia-gpx-route-visible"); check.type = "checkbox"; model.controls.add(check); child.defer(() => model.controls.delete(check));
+        const visibility = node(row, "label", "tilia-layer-check-slot");
+        const check = node(visibility, "input", "tilia-layer-checkbox tilia-gpx-route-visible"); check.type = "checkbox"; model.controls.add(check); child.defer(() => model.controls.delete(check));
         projections.push((v) => {
           check.setAttribute("aria-label", `${v.snapshot.data.name} show route ${routeIndex + 1}`);
           check.checked = v.snapshot.preferences.routeVisibility[routeIndex] !== false;

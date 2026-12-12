@@ -14,7 +14,7 @@ export default Object.freeze({
       const close = () => { void scope.dispose().catch(report); };
       input.scope.signal.addEventListener("abort", close, { once: true });
       input.scope.defer(() => scope.dispose(), { retry: "safe" });
-      scope.defer(() => { input.scope.signal.removeEventListener("abort", close); input.container.replaceChildren(); }, { retry: "safe" });
+      scope.defer(() => { input.scope.signal.removeEventListener("abort", close); input.container.replaceChildren(); input.header?.replaceChildren(); }, { retry: "safe" });
       if (!input.scope.alive) { close(); return; }
       build({ ...input, scope, photo, entries: context.entries, map: context.map, selection: input.selection ?? context.selection, report });
     };

@@ -75,12 +75,12 @@ export function mountPhotoRow(input) {
   const model = domainMount({ ...input, domain: photo });
   let image;
   let timeForm;
-  container.classList.add("tilia-photo-layer-content");
-  const text = node(container, "div", "tilia-photo-row-text");
-  const button = node(text, "button", "tilia-layer-name"); button.type = "button";
+  const header = node(input.header ?? container, "div", "tilia-layer-heading-content");
+  const button = node(header, "button", "tilia-layer-name"); button.type = "button";
+  const fit = node(header, "button", "tilia-control-button tilia-layer-fit tilia-photo-fit"); fit.type = "button";
+  const details = node(container, "div", "tilia-photo-layer-content");
+  const text = node(details, "div", "tilia-photo-row-text");
   const meta = node(text, "div", "tilia-layer-meta");
-  const navigation = node(text, "div", "tilia-photo-navigation");
-  const fit = node(navigation, "button", "tilia-control-button tilia-photo-fit", "Fit"); fit.type = "button";
   const coordinate = (view) => {
     const point = view.snapshot.data.coordinate ?? view.snapshot.derived.inferredLocation;
     return point && Number.isFinite(point.lat) && Number.isFinite(point.lon) ? point : null;
@@ -91,9 +91,9 @@ export function mountPhotoRow(input) {
     meta.textContent = formatRowCaptured(view.snapshot);
     fit.disabled = !coordinate(view);
     fit.setAttribute("aria-label", `Fit ${data.name}`);
-    fit.title = fit.disabled ? "No coordinates available" : "";
+    fit.title = fit.disabled ? "No coordinates available" : "Fit";
     if (canEditPhotoTime(data)) {
-      timeForm ??= mountPhotoTime({ ...input, container: text, navigation, scope: scope.child({ label: "photo-time" }) });
+      timeForm ??= mountPhotoTime({ ...input, container: text, scope: scope.child({ label: "photo-time" }) });
       timeForm.render(view);
     } else if (timeForm) {
       timeForm.close();
@@ -123,7 +123,7 @@ export function mountPhotoRow(input) {
   model.subscribe(render);
   const subscription = selection.subscribe(() => model.update(renderSelection)); scope.defer(() => subscription.unsubscribe(), { retry: "safe" });
   renderSelection();
-  model.update(render); image = mountPreview({ ...input, className: "tilia-layer-thumbnail" });
+  model.update(render); image = mountPreview({ ...input, container: details, className: "tilia-layer-thumbnail" });
 }
 export function mountPhotoPopup({ container, scope, selection, photo, report }) {
   container.classList.add("tilia-popup");
@@ -148,9 +148,9 @@ export function mountPhotoPopup({ container, scope, selection, photo, report }) 
   }
 }
 function mountPhotoTime(input) {
-  const { container, navigation, scope, entry, photo, report } = input;
+  const { container, scope, entry, photo, report } = input;
   const model = domainMount({ ...input, domain: photo });
-  const select = node(navigation, "select", "tilia-control-select tilia-photo-time-mode-select"); model.controls.add(select);
+  const select = node(container, "select", "tilia-control-select tilia-photo-time-mode-select"); model.controls.add(select);
   for (const mode of ["auto", "local", "utc", "custom"]) { const option = node(select, "option", "", mode === "custom" ? "Custom offset" : mode === "utc" ? "UTC" : mode); option.value = mode; }
   const custom = node(container, "div", "tilia-photo-time-custom");
   const sign = node(custom, "select", "tilia-control-select tilia-photo-time-sign");

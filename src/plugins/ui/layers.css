@@ -1,212 +1,229 @@
-.tilia-layer-list {
-  list-style: none;
-  margin: 0;
+.tilia-side-panel-body:has(> .tilia-layers-panel-content) {
+  display: flex;
+  overflow: clip;
   padding: 0;
+}
+
+.tilia-layers-panel-content {
+  --layer-slot: 24px;
+  --layer-row-size: 28px;
+  --layer-tool-size: 28px;
+  --layer-check-size: 16px;
+  --layer-symbol-size: 16px;
+  --layer-line-height: 20px;
+  --layer-text-padding: 4px;
+  --layer-row-padding: calc((var(--layer-row-size) - var(--layer-line-height)) / 2);
+  --layer-name-inset: calc(2 * var(--layer-slot) + var(--layer-text-padding));
+  --layer-ink: #1d2125;
+  --layer-muted: #505a66;
+  --layer-border: #e0e4e8;
+  --layer-control-border: #c3c8ce;
+  --layer-hover: #eef1f4;
+  --layer-accent: #205db5;
+  --layer-selected-ink: #1f4f99;
+  --layer-selection: #dce8fa;
+  --layer-selected-border: #b4c6e4;
+  --layer-danger: #a6241d;
+  --layer-danger-hover: #fdf0ef;
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-}
-
-.tilia-layer-item {
-  font-size: 12px;
-}
-
-.tilia-layer-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin: 8px;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-.tilia-layer-bulk-toggles {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.tilia-layer-bulk-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-}
-
-.tilia-layer-bulk-toggle input {
-  margin: 0;
-}
-
-.tilia-layer-bulk-toggle:has(input:disabled) {
-  opacity: 0.55;
-}
-
-.tilia-layer-clear-button {
-  padding: 6px 8px;
-  font-size: 11px;
-}
-
-.tilia-layer-clear-button:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-
-.tilia-layer-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 8px;
-  border: 1px solid #e7e5e4;
-  border-radius: 12px;
-  background: #ffffff;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-.tilia-layer-card:hover {
-  border-color: #a8a29e;
-}
-
-.tilia-layer-card-body {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  gap: 6px;
-  min-width: 0;
-}
-
-.tilia-layer-header {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.tilia-layer-header .tilia-layer-toggle {
-  flex: 1 1 auto;
-}
-
-.tilia-layer-delete-button {
-  flex: 0 0 auto;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 6px;
-  font-size: 12px;
-  line-height: 1;
-}
-
-.tilia-layer-empty {
-  color: #78716c;
-}
-
-.tilia-layer-toggle {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  min-width: 0;
-}
-
-.tilia-layer-name-wrap {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  min-width: 0;
-}
-
-.tilia-layer-style-chip {
-  display: inline-block;
-  width: 1em;
-  height: 1em;
-  flex: 0 0 1em;
-  border: 1px solid #00000026;
-  border-radius: 2px;
-  box-sizing: border-box;
-}
-
-.tilia-layer-name {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  text-align: left;
-  font-size: 12px;
-  font-weight: 600;
-  color: #1c1917;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-
-.tilia-layer-option {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.tilia-layer-meta {
-  font-size: 11px;
-  line-height: 1.4;
-  color: #57534e;
-}
-
-.tilia-layer-option-label,
-.tilia-time-mode-label {
-  font-size: 12px;
-  color: #57534e;
-}
-
-@media (max-width: 640px) {
-.tilia-layer-card {
-    gap: 8px;
-  }
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+  color: var(--layer-ink);
+  font: 13px / var(--layer-line-height) system-ui, -apple-system, sans-serif;
 }
 
 .tilia-layer-mutations {
-  border: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
   margin: 0;
   padding: 0;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  flex: 1;
+  border: 0;
 }
 
-.tilia-layer-clear-button { align-self: flex-end; }
-.tilia-layer-visible { margin: 2px 0 0; flex-shrink: 0; }
-.tilia-layer-adapter { min-width: 0; }
+.tilia-layer-actions {
+  padding: 4px;
+  border-block-end: 1px solid var(--layer-border);
+  background: #fff;
+}
 
-.tilia-layers-panel-content {
+.tilia-layer-clear-button {
+  min-block-size: var(--layer-tool-size);
+  padding: 0 8px;
+  border: 0;
+  color: var(--layer-danger);
+  font: inherit;
+  font-size: 12px;
+}
+
+.tilia-layer-list {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 8px;
-  height: 100%;
-  min-height: 0;
-}
-.tilia-layers-panel-text {
+  min-block-size: 0;
   margin: 0;
-  font-size: 12px;
-  color: #57534e;
-  line-height: 1.5;
+  padding: 8px 12px 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
 }
-.tilia-layer-selected { border-color: var(--accent); }
+
+.tilia-layer-card {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--layer-border);
+  border-radius: 8px;
+  background: var(--panel);
+}
 
 .tilia-layer-card:has(> .tilia-layer-card-heading > :not(:empty)) {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: var(--layer-slot) var(--layer-slot) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 2px 0;
 }
-.tilia-layer-card:has(> .tilia-layer-adapter-leading:not(:empty)):has(> .tilia-layer-card-heading > :not(:empty)) {
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
-}
-.tilia-layer-card-heading { min-width: 0; }
+
 .tilia-layer-adapter-leading:empty,
 .tilia-layer-card-heading:not(:has(> :not(:empty))) { display: none; }
+
+.tilia-layer-adapter-leading { grid-column: 1; grid-row: 1; }
+.tilia-layer-card-heading { grid-column: 3; grid-row: 1; min-inline-size: 0; }
+.tilia-layer-card > .tilia-layer-delete-button { grid-column: 4; grid-row: 1; }
+.tilia-layer-card-body { flex: 1 1 auto; min-inline-size: 0; }
 .tilia-layer-card-heading:has(> :not(:empty)) ~ .tilia-layer-card-body {
   grid-column: 1 / -1;
   grid-row: 2;
+}
+.tilia-layer-check-slot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--layer-slot);
+  block-size: var(--layer-row-size);
+  grid-column: 2;
+  grid-row: 1;
+  cursor: pointer;
+}
+
+.tilia-layer-heading-content {
+  display: flex;
+  align-items: start;
+  min-block-size: var(--layer-row-size);
+}
+
+.tilia-layer-card .tilia-layer-name,
+.tilia-layers-panel-content .tilia-layer-label {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  padding: var(--layer-row-padding) var(--layer-text-padding);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--layer-name-color, var(--layer-ink));
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.tilia-layer-card .tilia-layer-name { font-size: 14px; font-weight: 700; }
+.tilia-layer-card button.tilia-layer-name { min-block-size: var(--layer-row-size); cursor: pointer; }
+.tilia-layers-panel-content :is(.tilia-layer-name, .tilia-layer-label):hover { background: var(--layer-hover); }
+.tilia-layers-panel-content :is(.tilia-layer-name, .tilia-layer-label)[aria-pressed="true"] {
+  background: var(--layer-selection);
+  color: var(--layer-name-color, var(--layer-selected-ink));
+}
+.tilia-layer-selected { border-color: var(--layer-selected-border); }
+
+.tilia-layers-panel-content .tilia-layer-checkbox {
+  flex: none;
+  inline-size: var(--layer-check-size);
+  block-size: var(--layer-check-size);
+  margin: 0;
+  accent-color: var(--layer-checkbox-accent, var(--layer-accent));
+}
+
+.tilia-layers-panel-content :is(.tilia-layer-delete-button, .tilia-layer-fit) {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--layer-tool-size);
+  block-size: var(--layer-row-size);
+  padding: 0;
+  border: 0;
+  color: #414b57;
+}
+.tilia-layers-panel-content .tilia-layer-delete-button {
+  color: var(--layer-danger);
+  --layer-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 4l8 8m0-8-8 8' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.tilia-layers-panel-content .tilia-layer-fit {
+  --layer-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 6V3h3m6 0h3v3m0 4v3h-3m-6 0H2v-3m6-2h.01' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.tilia-layers-panel-content :is(.tilia-layer-fit, .tilia-layer-delete-button)::before {
+  content: "";
+  inline-size: var(--layer-symbol-size);
+  block-size: var(--layer-symbol-size);
+  background-color: currentColor;
+  mask: var(--layer-icon) center / contain no-repeat;
+  forced-color-adjust: none;
+}
+
+.tilia-layers-panel-content :is(.tilia-layer-fit, .tilia-layer-delete-button, .tilia-layer-clear-button, .tilia-gpx-disclosure) {
+  background: transparent;
+}
+.tilia-layers-panel-content :is(.tilia-layer-fit, .tilia-gpx-disclosure):not(:disabled):hover {
+  background: var(--layer-hover);
+}
+.tilia-layers-panel-content :is(.tilia-layer-delete-button, .tilia-layer-clear-button):not(:disabled):hover {
+  background: var(--layer-danger-hover);
+}
+
+.tilia-layers-panel-content :is(button, input, select):focus-visible {
+  outline: 2px solid var(--layer-accent);
+  outline-offset: 1px;
+}
+.tilia-layers-panel-content :is(button, select, input):disabled {
+  color: #777f89;
+  cursor: default;
+}
+
+.tilia-layers-panel-content .tilia-layer-check-slot > .tilia-layer-checkbox:focus-visible { outline: none; }
+.tilia-layer-check-slot:has(> .tilia-layer-checkbox:focus-visible) {
+  outline: 2px solid var(--layer-accent);
+  outline-offset: -2px;
+  border-radius: 5px;
+}
+
+/* A closed visibility gate only changes presentation. */
+.tilia-layer-card:has(> .tilia-layer-check-slot > .tilia-layer-visible:not(:checked)) {
+  --layer-name-color: var(--layer-muted);
+  --layer-preview-opacity: .55;
+}
+.tilia-layer-card:has(> .tilia-layer-check-slot > .tilia-layer-visible:not(:checked)) > .tilia-layer-card-body {
+  --layer-checkbox-accent: #7086a5;
+}
+
+.tilia-layer-meta { color: var(--layer-muted); font-size: 12px; line-height: 16px; }
+.tilia-layer-empty {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  padding: 16px 12px;
+  color: var(--layer-muted);
+  text-align: center;
+}
+
+@media (any-pointer: coarse) {
+  .tilia-layers-panel-content {
+    --layer-row-size: 40px;
+    --layer-tool-size: 40px;
+    --layer-check-size: 20px;
+  }
 }

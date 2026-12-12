@@ -25,6 +25,7 @@ test("viewer sample imports a GPX file and reflects it in the layers panel", asy
 
   await page.getByRole("button", { name: "Delete all" }).click();
   await expect(page.locator(".tilia-layer-empty")).toContainText("No layers");
+  await expect(page.getByRole("button", { name: "Delete all" })).toBeDisabled();
   await expect(page.locator(".tilia-status-text")).toContainText("Cleared all layers and sources");
 
   expect(pageErrors).toEqual([]);

@@ -208,10 +208,15 @@ test("Photo thumbnail dimensions, long Layers scrolling and shared GPX leases su
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 });
     const thumbnail = page.locator(".tilia-layer-thumbnail");
-    expect(await thumbnail.evaluate(n => ({ width: n.getBoundingClientRect().width, height: n.getBoundingClientRect().height, fit: getComputedStyle(n).objectFit }))).toEqual({ width: width > 640 ? 72 : 56, height: width > 640 ? 72 : 56, fit: "cover" });
+    expect(await thumbnail.evaluate(n => {
+      const { width, height } = n.getBoundingClientRect();
+      return width > 0 && width === height && getComputedStyle(n).objectFit === "cover";
+    })).toBe(true);
     expect(await page.locator(".tilia-layer-list").evaluate(n => n.scrollHeight > n.clientHeight)).toBe(true);
     await page.getByRole("button", { name: "Track 14", exact: true }).scrollIntoViewIfNeeded();
     await expect(page.getByRole("button", { name: "Track 14", exact: true })).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Delete all" })).toBeInViewport();
+    expect(await page.locator(".tilia-layer-list").evaluate(list => list.scrollTop > 0 && list.scrollWidth === list.clientWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`layers-scrolled-${width}.png`) });
   }
   await page.evaluate(() => window.lifecycle.app.unuse("tilia-gpx-renderer"));

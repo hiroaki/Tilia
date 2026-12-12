@@ -31,9 +31,9 @@ export default Object.freeze({
       if (panel.isOpen("layers")) return panel.close("layers");
       openPanel({ id: "layers", title: "Layers", layout: "side", mount({ container, scope }) {
         container.classList.add("tilia-layers-panel-content");
-        node(container, "p", "tilia-layers-panel-text", "Layers panel: show or hide layers and inspect their contents.");
         const mutations = node(container, "fieldset", "tilia-layer-mutations");
-        const clear = node(mutations, "button", "tilia-control-button tilia-layer-clear-button", "Delete all"); clear.type = "button";
+        const actions = node(mutations, "div", "tilia-layer-actions");
+        const clear = node(actions, "button", "tilia-control-button tilia-layer-clear-button", "Delete all"); clear.type = "button";
         const list = node(mutations, "ul", "tilia-layer-list"), rows = new Map();
         let empty;
         const withdraw = (row) => { if (rows.get(row.id) === row) rows.delete(row.id); void row.scope.dispose().catch(report); row.item.remove(); };
@@ -48,7 +48,8 @@ export default Object.freeze({
             if (!row) {
               const child = scope.child({ label: `entry:${entry.id}` }), item = node(list, "li", "tilia-layer-item tilia-layer-card");
               row = { id: entry.id, scope: child, item }; rows.set(entry.id, row); child.defer(() => item.remove(), { retry: "safe" });
-              row.toggle = node(item, "input", "tilia-layer-visible"); row.toggle.type = "checkbox"; row.toggle.setAttribute("aria-label", `Show entry ${entry.id}`);
+              const visibility = node(item, "label", "tilia-layer-check-slot");
+              row.toggle = node(visibility, "input", "tilia-layer-checkbox tilia-layer-visible"); row.toggle.type = "checkbox"; row.toggle.setAttribute("aria-label", `Show entry ${entry.id}`);
               row.header = node(item, "div", "tilia-layer-card-heading");
               row.content = node(item, "div", "tilia-layer-card-body");
               const captured = row;
@@ -64,7 +65,7 @@ export default Object.freeze({
                   }
                 } finally { if (present(captured)) captured.toggle.checked = context.entries.get(entry.id).visible; }
               }, report);
-              const remove = row.remove = node(item, "button", "tilia-control-button tilia-layer-delete-button", "×"); remove.type = "button";
+              const remove = row.remove = node(item, "button", "tilia-control-button tilia-layer-delete-button"); remove.type = "button";
               remove.setAttribute("aria-label", "Remove"); remove.title = `Remove entry ${entry.id}`;
               listen(child, remove, "click", async () => { if (!present(captured) || remove.disabled) return; remove.disabled = true; try { await context.entries.remove(entry.id); } finally { if (present(captured)) remove.disabled = false; } }, report);
             }
@@ -81,7 +82,7 @@ export default Object.freeze({
                 const header = node(row.header, "div", "tilia-layer-adapter-heading");
                 // Adapter controls can precede the host-owned visibility checkbox in DOM order.
                 const leading = row.leading = node(row.item, "div", "tilia-layer-adapter-leading");
-                row.item.insertBefore(leading, row.toggle);
+                row.item.insertBefore(leading, row.toggle.parentNode);
                 child.defer(() => { leading.remove(); header.remove(); assigned.remove(); }, { retry: "safe" });
                 const getViewStateScope = () => {
                   child.assertAlive();
@@ -113,11 +114,12 @@ export default Object.freeze({
             const position = list.children[index];
             if (position !== row.item) list.insertBefore(row.item, position ?? null);
           }
+          clear.disabled = mutations.disabled || entries.length === 0;
           if (entries.length) { empty?.remove(); empty = null; }
           else if (!empty) empty = node(list, "li", "tilia-layer-empty", "No layers");
           selection();
         };
-        listen(scope, clear, "click", async () => { if (clear.disabled) return; clear.disabled = true; mutations.disabled = true; try { await context.entries.clear(); if (scope.alive) context.services.optional(statusServiceKey)?.set("Cleared all layers and sources"); } finally { if (scope.alive) { clear.disabled = false; mutations.disabled = false; reconcile(); } } }, report);
+        listen(scope, clear, "click", async () => { if (clear.disabled) return; clear.disabled = true; mutations.disabled = true; try { await context.entries.clear(); if (scope.alive) context.services.optional(statusServiceKey)?.set("Cleared all layers and sources"); } finally { if (scope.alive) { mutations.disabled = false; reconcile(); } } }, report);
         const subscriptions = [context.entries.subscribe(reconcile, { emitCurrent: false }), context.contributions.layers.subscribe(reconcile, { emitCurrent: false }), context.selection.subscribe(selection)];
         scope.defer(() => subscriptions.forEach((s) => s.unsubscribe()), { retry: "safe" }); reconcile();
       } });
