@@ -5,8 +5,8 @@
 }
 
 .tilia-layers-panel-content {
-  --layer-slot: 24px;
-  --layer-row-size: 28px;
+  --layer-slot: 20px;
+  --layer-row-size: 26px;
   --layer-tool-size: 28px;
   --layer-check-size: 16px;
   --layer-symbol-size: 16px;
@@ -222,6 +222,7 @@
 
 @media (any-pointer: coarse) {
   .tilia-layers-panel-content {
+    --layer-slot: 24px;
     --layer-row-size: 40px;
     --layer-tool-size: 40px;
     --layer-check-size: 20px;
