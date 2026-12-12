@@ -112,7 +112,7 @@ const app = createDefaultTiliaApp("map", {
 await app.ready;
 ```
 
-Use **Open files**, **Load URL**, or drop files onto the map. Use **Layers** to show or hide GPX entries, categories, and individual tracks or routes, or to remove entries. Click a rendered feature to select it and display its contributed popup. Closing the popup does not clear the semantic selection.
+Use **Open files**, **Load URL**, or drop files onto the map. Click a rendered feature to select it and display its contributed popup. Closing the popup does not clear the semantic selection.
 
 Open **Elevation** for a track containing elevation data. Hover to locate chart samples on the map, or click to select a track point. Arrow keys move through samples; Enter or Space selects one. Map-linked presentation also needs the GPX renderer. Routes and standalone waypoints are not track elevation profiles.
 
@@ -120,7 +120,15 @@ In both modes the elevation chart reserves horizontal space for the estimated di
 
 By default, the built-in renderer cycles through the preset palette once per GPX entry. All tracks and routes in that entry start with the same color. In **Layers**, use the color swatch beside a visible track or route to give just that object a temporary color. The swatch is display-only when the object cannot be recolored. Temporary colors survive panel and visibility changes. Replacing or removing the GPX, changing its preset with `setStylePreset()`, or removing the renderer clears them. They are not serialized to GPX or copied by GPX Editor.
 
-The [viewer sample](../samples/viewer/index.html) combines GPX and Photos. In the Layers panel, select a track name to show its distance markers. Select the same name again to clear the selection. The [embed gallery](../samples/embed/index.html) demonstrates separate map instances.
+### Layers panel
+
+- A new GPX entry with content starts expanded. Its **Waypoints**, **Routes**, and **Tracks** groups start collapsed, as do individual routes and tracks with children. A photo with details starts expanded. Use the disclosure button to open or close a branch or a photo’s details. Photos without details have no disclosure button.
+- **Collapse all** and **Expand all** apply to existing rows that support bulk disclosure, including branches inside collapsed groups. You can still open or close individual rows afterward. Reopening the panel restores each entry’s expansion state during the current page session. New entries use their default state. Selecting a GPX feature on the map can open its ancestors. Selecting a photo leaves its details as they are.
+- Checkboxes control what appears on the map independently of what is expanded in **Layers**. A child checkbox may look dimmed when its parent is hidden, but you can still change the child’s visibility setting.
+- Click a name or activate it with Enter or Space to select it. Use **Fit** where available. Double-click a waypoint or route point name to pan to it. This replaces the former **Reveal** button. Double-click a GPX entry, route, track, or segment name to fit its bounds, or a photo name to pan to its location.
+- Use the remove button on a card to remove one entry. **Delete all** asks “Remove all layers from the map?” and removes the entries only if you confirm.
+
+The [viewer sample](../samples/viewer/index.html) combines GPX and photos. Expand **Tracks** and select a track name to show its distance markers. Select the same name again to clear the selection. The [embed gallery](../samples/embed/index.html) demonstrates separate map instances.
 
 ## Photos
 

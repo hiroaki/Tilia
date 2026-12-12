@@ -235,6 +235,21 @@ Load your plugin's stylesheet with `context.styles.use({id, href})`, using an ab
 
 Use `context.baseMaps.register` for base-map contributions; there is no `app.baseMaps` API. Advanced access through `context.map.advancedLeafletMap()` is borrowed access, not ownership of the Map or another renderer's layers. Prefer owned handles for plugin effects.
 
+### Layers row adapters
+
+Register a row adapter with `context.contributions.layers.register(domainKey, { mount })`. Layers owns the entry card, its visibility and removal controls, and the mount lifetime. The adapter renders domain-specific content into the supplied slots. The existing mount inputs are `container` for the body, `scope` for the current mount, `entry` for the entry at mount time, and `withdraw()` to withdraw the current row without deleting the entry.
+
+| Optional mount input | Use |
+| --- | --- |
+| `header` | DOM element for the entry heading, including its name and any adapter-provided actions. Use `container` for details. |
+| `leading` | DOM element before the host’s visibility checkbox. Use it for an entry disclosure button when needed. |
+| `getViewStateScope()` | Returns the host-owned Scope for UI state associated with the current entry and adapter registration. Call it from a live mount. It throws if the mount, entry, or registration is no longer current. |
+| `setExpansionHandler(handler)` | Registers or replaces the current mount’s synchronous `(expanded: boolean) => void` callback for **Expand all** and **Collapse all**. Update all supported branches in the row, including those currently hidden by an ancestor. Pass `null` when the row has no expandable content. The setter returns `undefined`. |
+
+The mount Scope ends when the current row is withdrawn, the panel closes, or the adapter registration ends. Use that lifetime for DOM, event listeners, and previews. Layers creates the View State Scope on demand and returns the same Scope across panel remounts for the same entry and adapter registration. Use it for UI state that must survive a remount and for its cleanup. Layers closes it when the entry is removed or cleared, when the adapter registration ends, or when Layers is uninstalled. The bulk handler belongs to the current mount and is released with it.
+
+Adapters can continue using only the existing mount inputs. Rows that do not register a bulk handler and fallback rows do not participate in bulk disclosure. The shared disclosure renderer is an internal helper.
+
 ## 5. Own resources with Scope
 
 Every plugin has a root Scope owned by the runtime. Create a child Scope for a shorter operation, panel session, or entry-bound presentation. Child scopes expose `dispose()`; the plugin root is closed by the runtime rather than by plugin code.
