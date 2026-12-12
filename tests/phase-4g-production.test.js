@@ -32,6 +32,7 @@ afterEach(async () => {
 });
 async function fixture(plugins = ["tilia-photo-ui", "tilia-photo-renderer", "tilia-map-selection-presenter", "tilia-layers", "tilia-settings", "tilia-file-import"], providerOptions = {}) {
   const doc = documentFixture(); vi.stubGlobal("document", doc); vi.stubGlobal("HTMLElement", Element);
+  doc.defaultView = { confirm: vi.fn(() => true) };
   const map = { container: doc.createElement("div"), layers: new Set(), panes: new Map(), on() {}, off() {},
     getContainer() { return this.container; }, getPane(name) { return this.panes.get(name); },
     createPane(name) { const pane = doc.createElement("div"); this.panes.set(name, pane); return pane; },
@@ -87,6 +88,7 @@ describe("Phase 4G actual production plugins", () => {
     const f = await fixture(["tilia-photo-domain", "tilia-layers"]); const entry = await photo(f);
     click(f, "Layers"); await settle();
     expect(byClass(f.map.container, "tilia-layer-name")[0].textContent).toBe(`photo ${entry.id}`);
+    expect(byClass(f.map.container, "tilia-layer-bulk-disclosure").every(button => button.disabled)).toBe(true);
     const toggle = byClass(f.map.container, "tilia-layer-visible")[0]; toggle.checked = false; toggle.dispatchEvent(new Event("change")); await settle();
     expect(f.app.entries.get(entry.id).visible).toBe(false);
     byClass(f.map.container, "tilia-layer-delete-button")[0].click(); await settle();
@@ -141,6 +143,90 @@ describe("Phase 4G actual production plugins", () => {
     await f.app.domains.photo.replaceData(entry.id, { ...f.app.domains.photo.get(entry.id).snapshot.data, blob: new Blob(["next"]) }, { expectedRevision: 1 }); await settle();
     expect(imagesAtRevoke[0]).toEqual([""]);
     expect(byClass(f.map.container, "tilia-layer-thumbnail")[0].src).toBe("blob:2");
+  });
+
+  it("keeps a collapsed Photo's preview and time form mounted, and resets disclosure with the adapter", async () => {
+    const f = await fixture();
+    const entry = await photo(f, null), panel = f.context.services.require(panelServiceKey);
+    const get = (name) => byClass(f.map.container, name)[0];
+    click(f, "Layers"); await settle();
+    const details = get("tilia-photo-layer-content"), image = get("tilia-layer-thumbnail");
+    const mode = get("tilia-photo-time-mode-select");
+    expect(get("tilia-layer-disclosure").attributes["aria-expanded"]).toBe("true");
+    mode.focus();
+    click(f, "Toggle photo.jpg");
+    expect(f.doc.activeElement).toBe(get("tilia-layer-disclosure"));
+    expect(details.hidden).toBe(true);
+    expect(image.src).toBe("blob:1");
+    expect(get("tilia-layer-thumbnail")).toBe(image);
+    expect(get("tilia-photo-time-mode-select")).toBe(mode);
+    await f.app.selection.request(f.app.domains.photo.selection.createCandidate(entry.id));
+    expect(details.hidden).toBe(true);
+    click(f, "Toggle photo.jpg");
+    expect(details.hidden).toBe(false);
+    expect(get("tilia-layer-thumbnail")).toBe(image);
+    expect(f.revoke).not.toHaveBeenCalled();
+    click(f, "Collapse all");
+    await panel.close("layers"); await settle();
+    expect(image.src).toBe("");
+    click(f, "Layers"); await settle();
+    expect(get("tilia-layer-disclosure").attributes["aria-expanded"]).toBe("false");
+    expect(get("tilia-layer-thumbnail").src).toBe("blob:1");
+    await f.app.unuse("tilia-photo-ui"); await settle();
+    expect(get("tilia-layer-bulk-disclosure").disabled).toBe(true);
+    expect(get("tilia-layer-disclosure")).toBeUndefined();
+    await f.app.use("tilia-photo-ui"); await settle();
+    expect(get("tilia-layer-disclosure").attributes["aria-expanded"]).toBe("true");
+    click(f, "Collapse all");
+    get("tilia-layer-delete-button").click(); await settle();
+    expect(f.doc.defaultView.confirm).not.toHaveBeenCalled();
+    expect(f.app.entries.get(entry.id)).toBeNull();
+    expect(get("tilia-layer-bulk-disclosure").disabled).toBe(true);
+    const next = await photo(f, null);
+    expect(get("tilia-layer-disclosure").attributes["aria-expanded"]).toBe("true");
+    click(f, "Collapse all");
+    get("tilia-layer-clear-button").click(); await settle();
+    expect(f.doc.defaultView.confirm).toHaveBeenCalledExactlyOnceWith("Remove all layers from the map?");
+    expect(f.app.entries.get(next.id)).toBeNull();
+    expect(get("tilia-layer-bulk-disclosure").disabled).toBe(true);
+  });
+
+  it("enables bulk disclosure only while a Photo has details or a preview", async () => {
+    const f = await fixture();
+    const data = { name: "Empty photo.jpg" };
+    const entry = await f.app.domains.photo.create({ data });
+    const get = (name) => byClass(f.map.container, name)[0];
+    click(f, "Layers"); await settle();
+    expect(get("tilia-layer-disclosure").hidden).toBe(true);
+    expect(get("tilia-layer-bulk-disclosure").disabled).toBe(true);
+    await f.app.domains.photo.replaceData(entry.id, { ...data, capturedAt: 0 }, { expectedRevision: 1 });
+    await settle();
+    expect(get("tilia-layer-disclosure").hidden).toBe(false);
+    expect(get("tilia-layer-bulk-disclosure").disabled).toBe(false);
+    click(f, "Collapse all");
+    expect(get("tilia-photo-layer-content").hidden).toBe(true);
+    await f.app.entries.remove(entry.id);
+    await f.app.domains.photo.create({ data, blob: new Blob(["preview"]) }); await settle();
+    expect(get("tilia-layer-disclosure").attributes["aria-expanded"]).toBe("true");
+    expect(get("tilia-layer-bulk-disclosure").disabled).toBe(false);
+  });
+
+  it("ignores a bulk operation registered by a failing adapter mount", async () => {
+    const f = await fixture(["tilia-layers"]);
+    const setExpanded = vi.fn();
+    await photo(f);
+    await f.app.use({ id: "x-broken-disclosure", setup(context) {
+      context.contributions.layers.register(photoDomainKey, { mount({ setExpansionHandler }) {
+        setExpansionHandler(setExpanded);
+        throw new Error("adapter mount failed");
+      } });
+    } });
+    click(f, "Layers"); await settle();
+    const bulk = byClass(f.map.container, "tilia-layer-bulk-disclosure");
+    expect(bulk.every(button => button.disabled)).toBe(true);
+    for (const button of bulk) button.click();
+    expect(setExpanded).not.toHaveBeenCalled();
+    expect(byClass(f.map.container, "tilia-layer-name")[0].textContent).toMatch(/^photo /);
   });
 
   it("definitive replacement failure retires stale marker while selection/semantic entry survive", async () => {

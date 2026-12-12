@@ -48,12 +48,14 @@
 }
 
 .tilia-layer-actions {
+  display: flex;
   padding: 4px;
   border-block-end: 1px solid var(--layer-border);
   background: #fff;
 }
 
 .tilia-layer-clear-button {
+  margin-inline-start: auto;
   min-block-size: var(--layer-tool-size);
   padding: 0 8px;
   border: 0;
@@ -153,7 +155,7 @@
   opacity: var(--layer-checkbox-opacity, 1);
 }
 
-.tilia-layers-panel-content :is(.tilia-layer-delete-button, .tilia-layer-fit) {
+.tilia-layers-panel-content :is(.tilia-layer-delete-button, .tilia-layer-fit, .tilia-layer-bulk-disclosure, .tilia-layer-disclosure) {
   display: grid;
   place-items: center;
   flex: none;
@@ -163,6 +165,20 @@
   border: 0;
   color: #414b57;
 }
+.tilia-layers-panel-content .tilia-layer-bulk-disclosure {
+  block-size: var(--layer-tool-size);
+  --layer-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 4 4 4-4 4m5-8 4 4-4 4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.tilia-layer-collapse-all::before { transform: rotate(-90deg); }
+.tilia-layer-expand-all::before { transform: rotate(90deg); }
+.tilia-layers-panel-content .tilia-layer-disclosure {
+  inline-size: var(--layer-slot);
+  color: var(--layer-muted);
+  --layer-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='m3 2 3 3-3 3' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --layer-icon-size: 10px;
+}
+.tilia-layers-panel-content .tilia-layer-disclosure[hidden] { display: none; }
+.tilia-layer-disclosure[aria-expanded="true"]::before { transform: rotate(90deg); }
 .tilia-layers-panel-content .tilia-layer-delete-button {
   color: var(--layer-danger);
   --layer-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 4l8 8m0-8-8 8' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
@@ -170,19 +186,19 @@
 .tilia-layers-panel-content .tilia-layer-fit {
   --layer-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 6V3h3m6 0h3v3m0 4v3h-3m-6 0H2v-3m6-2h.01' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
-.tilia-layers-panel-content :is(.tilia-layer-fit, .tilia-layer-delete-button)::before {
+.tilia-layers-panel-content :is(.tilia-layer-fit, .tilia-layer-delete-button, .tilia-layer-bulk-disclosure, .tilia-layer-disclosure)::before {
   content: "";
-  inline-size: var(--layer-symbol-size);
-  block-size: var(--layer-symbol-size);
+  inline-size: var(--layer-icon-size, var(--layer-symbol-size));
+  block-size: var(--layer-icon-size, var(--layer-symbol-size));
   background-color: currentColor;
   mask: var(--layer-icon) center / contain no-repeat;
   forced-color-adjust: none;
 }
 
-.tilia-layers-panel-content :is(.tilia-layer-fit, .tilia-layer-delete-button, .tilia-layer-clear-button, .tilia-gpx-disclosure) {
+.tilia-layers-panel-content :is(.tilia-layer-fit, .tilia-layer-delete-button, .tilia-layer-clear-button, .tilia-layer-bulk-disclosure, .tilia-layer-disclosure) {
   background: transparent;
 }
-.tilia-layers-panel-content :is(.tilia-layer-fit, .tilia-gpx-disclosure):not(:disabled):hover {
+.tilia-layers-panel-content :is(.tilia-layer-fit, .tilia-layer-bulk-disclosure, .tilia-layer-disclosure):not(:disabled):hover {
   background: var(--layer-hover);
 }
 .tilia-layers-panel-content :is(.tilia-layer-delete-button, .tilia-layer-clear-button):not(:disabled):hover {

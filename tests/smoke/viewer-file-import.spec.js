@@ -23,6 +23,7 @@ test("viewer sample imports a GPX file and reflects it in the layers panel", asy
   await expect(page.locator(".tilia-layer-name")).toContainText("sample-track.gpx");
   await expect(page.locator(".tilia-layer-meta")).toContainText("1 waypoint / 1 track");
 
+  page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Delete all" }).click();
   await expect(page.locator(".tilia-layer-empty")).toContainText("No layers");
   await expect(page.getByRole("button", { name: "Delete all" })).toBeDisabled();

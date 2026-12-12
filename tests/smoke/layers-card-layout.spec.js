@@ -14,6 +14,8 @@ test("Layers cards wrap long names and preserve visual and keyboard order", asyn
   const card = name => panel.locator(".tilia-layer-item").filter({ has: page.getByRole("button", { name, exact: true }) });
   const list = panel.locator(".tilia-layer-list");
   await expect(button("Delete all")).toBeDisabled();
+  await expect(button("Collapse all")).toBeDisabled();
+  await expect(button("Expand all")).toBeDisabled();
   await expect(panel.getByText("No layers", { exact: true })).toBeVisible();
   await panel.screenshot({ path: testInfo.outputPath("layers-empty.png") });
 
@@ -45,25 +47,42 @@ test("Layers cards wrap long names and preserve visual and keyboard order", asyn
   const photoHeading = photo.locator(".tilia-layer-card-heading");
   const photoDetails = photo.locator(".tilia-layer-card-body");
   const photoCheckbox = photo.getByRole("checkbox", { name: `Show entry ${photoId}` });
+  const photoDisclosure = button(`Toggle ${photoName}`);
   const mode = photoDetails.getByRole("combobox", { name: `${photoName} photo time mode` });
   await expect(photoHeading.getByRole("button", { name: photoName, exact: true })).toBeVisible();
   await expect(photoHeading.getByRole("button", { name: `Fit ${photoName}`, exact: true })).toBeDisabled();
   await expect(photoDetails.locator(".tilia-layer-thumbnail")).toBeVisible();
   await expect(photoDetails.locator(".tilia-layer-meta")).toContainText("+09:00");
   await expect(mode).toHaveValue("custom");
-  await photoCheckbox.focus();
-  for (const control of [button(photoName), photo.getByRole("button", { name: "Remove" }), mode]) {
+  await photoDisclosure.focus();
+  for (const control of [photoCheckbox, button(photoName), photo.getByRole("button", { name: "Remove" }), mode]) {
     await page.keyboard.press("Tab");
     await expect(control).toBeFocused();
   }
   await panel.screenshot({ path: testInfo.outputPath("layers-mixed.png") });
+  await photo.screenshot({ path: testInfo.outputPath("photo-expanded.png") });
+  await photoDisclosure.press("Space");
+  await expect(photoDisclosure).toHaveAttribute("aria-expanded", "false");
+  await expect(photoDetails).toBeHidden();
+  await photo.screenshot({ path: testInfo.outputPath("photo-collapsed.png") });
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  await button("Toggle Waypoints").click();
-  await button("Toggle Routes").click();
-  await button("Toggle Canal path").click();
-  await button("Toggle Tracks").click();
-  await button(`Toggle ${trackName}`).click();
+  const collapse = button("Collapse all"), expand = button("Expand all");
+  const actions = panel.locator(".tilia-layer-actions");
+  expect(await actions.getByRole("button").evaluateAll(buttons => buttons.map(button => button.getAttribute("aria-label") ?? button.textContent)))
+    .toEqual(["Collapse all", "Expand all", "Delete all"]);
+  await expect(collapse).toHaveAttribute("title", "Collapse all");
+  await expect(expand).toHaveAttribute("title", "Expand all");
+  await button("Close").focus();
+  await page.keyboard.press("Tab");
+  await expect(collapse).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(expand).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(button("Delete all")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(photoDisclosure).toHaveAttribute("aria-expanded", "true");
   const track = button(trackName);
   const picker = gpx.getByLabel(`Change color of ${trackName}`, { exact: true });
   const trackFit = button(`Fit ${trackName}`);
@@ -149,8 +168,15 @@ test("Layers cards wrap long names and preserve visual and keyboard order", asyn
     await align(entryCheck, tracks, centerX);
     await align(groupCheck, trackDisclosure, centerX);
     await align(trackFit, segmentFit, endX);
+    await align(photoDisclosure, entryDisclosure, centerX);
     await checkLeafAlignment();
     expect(await list.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    const [clearBox, collapseBox, expandBox, barBox] = await Promise.all([button("Delete all"), collapse, expand, actions].map(control => control.boundingBox()));
+    expect(endX(collapseBox)).toBeLessThanOrEqual(expandBox.x);
+    expect(endX(expandBox)).toBeLessThanOrEqual(clearBox.x);
+    expect(collapseBox.x).toBeCloseTo(barBox.x + 4, 0);
+    expect(endX(clearBox)).toBeCloseTo(endX(barBox) - 4, 0);
+    expect(barBox.height).toBe(37);
     await list.evaluate(node => { node.scrollTop = 0; });
     await panel.screenshot({ path: testInfo.outputPath(`layers-${name}.png`) });
   }
@@ -159,11 +185,124 @@ test("Layers cards wrap long names and preserve visual and keyboard order", asyn
   }
   await list.evaluate(node => { node.scrollTop = 0; });
   await panel.screenshot({ path: testInfo.outputPath("layers-expanded-mobile.png") });
+  await page.setViewportSize({ width: 1280, height: 1050 });
+  await collapse.press("Space");
+  await expect(photoDetails).toBeHidden();
+  await expect(button("Toggle Tracks")).toBeHidden();
+  await panel.screenshot({ path: testInfo.outputPath("layers-collapsed.png") });
+  await entryDisclosure.click();
+  await expect(button("Toggle Tracks")).toHaveAttribute("aria-expanded", "false");
+  await expect(segment).toBeHidden();
+  await expand.click();
+  await expect(segment).toHaveAttribute("aria-pressed", "true");
 
+  await page.setViewportSize({ width: 320, height: 1050 });
   await page.evaluate(id => window.phase4h.app.entries.remove(id), gpxId);
   await expect(list.locator(".tilia-layer-item")).toHaveCount(1);
   await expect(mode).toHaveValue("custom");
   await panel.screenshot({ path: testInfo.outputPath("layers-photo-mobile.png") });
+});
+
+test("Layers bulk disclosure persists mixed entries without mutating map or selection", async ({ page }) => {
+  await page.route("https://**/*", route => route.abort());
+  await page.goto("/tests/fixtures/phase-4h/");
+  await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true");
+  const ids = await page.evaluate(async () => {
+    const { app, map } = window.phase4h;
+    const start = { lat: 35, lon: 135.8, name: "Start" };
+    map.setView([start.lat, start.lon], 13);
+    const route = await app.domains.gpx.create({ name: "Routes.gpx", routes: [{ name: "Route", points: [start] }] });
+    const track = await app.domains.gpx.create({ name: "Tracks.gpx", tracks: [{ name: "Track", segments: [{ points: [start] }] }] });
+    await app.entries.setVisible(route.id, false);
+    const gps = await app.domains.photo.create({ data: { name: "GPS.jpg", coordinate: start, capturedAt: 0 } });
+    await app.domains.photo.create({ data: { name: "Timestamp.jpg", capturedAt: 0 } });
+    await app.selection.request(app.domains.photo.selection.createCandidate(gps.id));
+    return { route: route.id, gps: gps.id };
+  });
+  const launch = page.getByRole("button", { name: "Layers", exact: true });
+  await launch.click();
+  const panel = page.getByRole("dialog", { name: "Layers" });
+  const button = name => panel.getByRole("button", { name, exact: true });
+  const popup = page.locator(".leaflet-popup").filter({ hasText: "GPS.jpg" });
+  await expect(popup).toBeVisible();
+  const readMap = () => page.evaluate(() => {
+    const { app, map } = window.phase4h;
+    const { lat, lng } = map.getCenter();
+    return { zoom: map.getZoom(), lat, lng, selection: app.selection.getCurrent() };
+  });
+  const before = await readMap();
+  await button("Toggle Routes.gpx").click();
+  await button("Toggle Timestamp.jpg").click();
+  await button("Expand all").click();
+  await expect(button("Start")).toBeVisible();
+  await expect(button("Segment #1 (1 points)")).toBeVisible();
+  await expect(button("Toggle Timestamp.jpg")).toHaveAttribute("aria-expanded", "true");
+  await button("Collapse all").click();
+  for (const entry of ["Routes.gpx", "Tracks.gpx", "GPS.jpg", "Timestamp.jpg"]) {
+    await expect(button(`Toggle ${entry}`)).toHaveAttribute("aria-expanded", "false");
+  }
+  await expect(button("GPS.jpg")).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.getByRole("checkbox", { name: `Show entry ${ids.route}` })).not.toBeChecked();
+  await expect(panel.getByRole("checkbox", { name: `Show entry ${ids.gps}` })).toBeChecked();
+  await expect(popup).toBeVisible();
+  expect(await readMap()).toEqual(before);
+  await button("Close").click();
+  await launch.click();
+  await expect(button("Toggle GPS.jpg")).toHaveAttribute("aria-expanded", "false");
+  await button("Toggle Tracks.gpx").click();
+  await expect(button("Toggle Tracks")).toHaveAttribute("aria-expanded", "false");
+  await button("Toggle Tracks").click();
+  await expect(button("Toggle Track")).toHaveAttribute("aria-expanded", "false");
+  await page.evaluate(async () => window.phase4h.app.domains.gpx.create({
+    name: "New.gpx", waypoints: [{ lat: 35, lon: 135.8 }],
+  }));
+  await expect(button("Toggle New.gpx")).toHaveAttribute("aria-expanded", "true");
+  await expect(button("Toggle Waypoints")).toHaveAttribute("aria-expanded", "false");
+  let accepted = false;
+  const dialogs = [];
+  page.on("dialog", async dialog => {
+    dialogs.push([dialog.type(), dialog.message()]);
+    if (accepted) await dialog.accept();
+    else await dialog.dismiss();
+  });
+  const readEntries = () => page.evaluate(() => window.phase4h.app.entries.list().map(({ id, visible }) => [id, visible]));
+  const readExpansion = () => panel.locator(".tilia-layer-disclosure").evaluateAll(buttons => buttons.map(node => node.getAttribute("aria-expanded")));
+  const entriesBefore = await readEntries();
+  const expansionBefore = await readExpansion();
+  const layersBefore = await page.evaluateHandle(() => {
+    const layers = new Set();
+    window.phase4h.map.eachLayer(layer => layers.add(layer));
+    return layers;
+  });
+  await button("Delete all").press("Enter");
+  expect(dialogs).toEqual([["confirm", "Remove all layers from the map?"]]);
+  expect(await readEntries()).toEqual(entriesBefore);
+  expect(await readExpansion()).toEqual(expansionBefore);
+  expect(await readMap()).toEqual(before);
+  expect(await layersBefore.evaluate(layers => {
+    const { map } = window.phase4h;
+    let count = 0;
+    map.eachLayer(() => count++);
+    return count === layers.size && [...layers].every(layer => map.hasLayer(layer));
+  })).toBe(true);
+  await layersBefore.dispose();
+  await expect(popup).toBeVisible();
+  await expect(button("Delete all")).toBeEnabled();
+
+  const timestamp = panel.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Timestamp.jpg", exact: true }) });
+  await timestamp.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(timestamp).toHaveCount(0);
+  expect(dialogs).toHaveLength(1);
+
+  accepted = true;
+  await button("Delete all").click();
+  expect(dialogs).toHaveLength(2);
+  expect(dialogs[1]).toEqual(dialogs[0]);
+  await expect(panel.getByText("No layers", { exact: true })).toBeVisible();
+  await expect(popup).toHaveCount(0);
+  await expect(button("Delete all")).toBeDisabled();
+  await expect(button("Collapse all")).toBeDisabled();
+  await expect(button("Expand all")).toBeDisabled();
 });
 
 test.describe("coarse pointer", () => {
@@ -176,13 +315,23 @@ test.describe("coarse pointer", () => {
     await page.evaluate(() => window.phase4h.app.domains.gpx.create({
       name: "Touch tree", waypoints: [{ name: "Start", lat: 35, lon: 135.8 }],
     }));
+    await page.evaluate(async () => {
+      const blob = await fetch("/tests/fixtures/photo-exif.jpg").then(response => response.blob());
+      await window.phase4h.app.domains.photo.create({ data: { name: "Canal.jpg", capturedAt: 0 }, blob });
+    });
     await page.getByRole("button", { name: "Layers", exact: true }).tap();
     const panel = page.getByRole("dialog", { name: "Layers" });
     const disclose = panel.getByRole("button", { name: "Toggle Waypoints" });
     const { width, height } = await disclose.boundingBox();
     expect(width).toBe(24);
     expect(height).toBe(40);
-    await disclose.tap();
+    const collapse = panel.getByRole("button", { name: "Collapse all" });
+    const expand = panel.getByRole("button", { name: "Expand all" });
+    const photo = panel.getByRole("button", { name: "Toggle Canal.jpg" });
+    await photo.tap();
+    await expect(photo).toHaveAttribute("aria-expanded", "false");
+    await expand.tap();
+    await expect(photo).toHaveAttribute("aria-expanded", "true");
     const point = panel.getByRole("button", { name: "Start", exact: true });
     await expect(point).toHaveAttribute("aria-pressed", "false");
     const check = panel.getByRole("checkbox", { name: "Touch tree waypoints" });
@@ -190,9 +339,27 @@ test.describe("coarse pointer", () => {
     expect(leafBox.x + groupBox.width / 2).toBeCloseTo(checkBox.x + checkBox.width / 2 + groupBox.width, 0);
     await point.tap({ position: { x: 12, y: 20 } });
     await expect(point).toHaveAttribute("aria-pressed", "true");
-    await panel.screenshot({ path: testInfo.outputPath("layers-touch.png") });
-    await disclose.tap();
-    await expect(disclose).toHaveAttribute("aria-expanded", "false");
+    const clear = panel.getByRole("button", { name: "Delete all" });
+    const actions = panel.locator(".tilia-layer-actions");
+    for (const [width, panelWidth] of [[1280, 360], [624, 600], [320, 296]]) {
+      await page.setViewportSize({ width, height: 700 });
+      expect((await panel.boundingBox()).width).toBe(panelWidth);
+      const [del, up, down, photoToggle, bar] = await Promise.all([clear, collapse, expand, photo, actions].map(control => control.boundingBox()));
+      expect(up.x + up.width).toBeLessThanOrEqual(down.x);
+      expect(down.x + down.width).toBeLessThanOrEqual(del.x);
+      expect(bar.height).toBe(49);
+      for (const box of [up, down]) {
+        expect(box.width).toBe(40);
+        expect(box.height).toBe(40);
+      }
+      expect(photoToggle.width).toBe(24);
+      expect(photoToggle.height).toBe(40);
+      expect(await panel.locator(".tilia-layer-list").evaluate(list => list.scrollWidth <= list.clientWidth)).toBe(true);
+      await panel.screenshot({ path: testInfo.outputPath(`layers-touch-${panelWidth}.png`) });
+    }
+    await collapse.tap();
+    await expect(photo).toHaveAttribute("aria-expanded", "false");
+    await expect(disclose).toBeHidden();
     await expect(point).toHaveCount(0);
   });
 });

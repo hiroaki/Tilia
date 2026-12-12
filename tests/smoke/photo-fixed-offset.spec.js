@@ -17,6 +17,10 @@ test.describe("Photo custom offset UI", () => {
       await app.ready;
       await app.use({ id: "offset-test-observer", setup(context) {
         window.offsetViewport = () => context.map.getViewport();
+        window.centerOnPhoto = () => {
+          const { lat, lon } = window.offsetView().snapshot.derived.inferredLocation;
+          context.map.fitBounds([[lat, lon], [lat, lon]], { maxZoom: 13, animate: false });
+        };
       } });
       for (const url of ["/tests/fixtures/photo-offset-track.gpx", "/tests/fixtures/photo-exif.jpg"]) {
         const blob = await (await fetch(url)).blob();
@@ -94,11 +98,37 @@ test.describe("Photo custom offset UI", () => {
     await offset.fill("09:00"); await offset.press("Enter");
     await expect(captured).toHaveText("2013/11/24 15:22:39 +09:00");
     await page.screenshot({ path: testInfo.outputPath("photo-custom-offset-desktop.png") });
+    const disclosure = row.getByRole("button", { name: "Toggle photo-exif.jpg" });
+    const photoName = row.getByRole("button", { name: "photo-exif.jpg", exact: true });
+    const visible = row.getByRole("checkbox", { name: /^Show entry / });
+    await offset.fill("08:30");
+    await disclosure.click();
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await expect(offset).toBeHidden();
+    await expect.poll(() => page.evaluate(() => window.offsetView().snapshot.preferences.requestedTimeMode)).toBe("+08:30");
+    await visible.uncheck();
+    await expect(marker).toHaveCount(0);
+    await visible.check();
+    await page.evaluate(() => window.centerOnPhoto());
+    await marker.click();
+    await expect(photoName).toHaveAttribute("aria-pressed", "true");
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    const viewport = await page.evaluate(() => window.offsetViewport());
+    await row.getByRole("button", { name: "Fit photo-exif.jpg" }).click();
+    await expect.poll(() => page.evaluate(() => window.offsetViewport())).not.toEqual(viewport);
+    await page.getByRole("dialog", { name: "Layers" }).getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Layers", exact: true }).click();
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await disclosure.press("Enter");
+    await expect(offset).toHaveValue("08:30");
+    await offset.fill("09:00"); await offset.press("Enter");
+    await expect(captured).toHaveText("2013/11/24 15:22:39 +09:00");
     await page.evaluate(() => window.lifecycle.app.unuse("tilia-photo-ui"));
     await expect(mode).toHaveCount(0);
     await page.evaluate(() => window.lifecycle.app.use("tilia-photo-ui"));
     await expect(offset).toHaveValue("09:00");
-    await page.evaluate(() => window.lifecycle.app.entries.remove(window.offsetId));
+    await disclosure.click();
+    await row.getByRole("button", { name: "Remove", exact: true }).click();
     await expect(offset).toHaveCount(0);
     await page.evaluate(() => window.lifecycle.app.destroy());
     await expect(page.locator("link[data-tilia-stylesheet]")).toHaveCount(0);

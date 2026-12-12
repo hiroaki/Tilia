@@ -854,10 +854,33 @@ describe("Phase B Layers host ordering", () => {
 });
 
 describe("GPX Layers expansion", () => {
-  const disclosure = (f, name) => byClass(f.map.container, "tilia-gpx-disclosure")
+  const disclosure = (f, name) => byClass(f.map.container, "tilia-layer-disclosure")
     .find(button => button.attributes["aria-label"] === `Toggle ${name}`);
   const close = (f) => byClass(f.map.container, "tilia-side-panel-close")[0].click();
   const expanded = (f, name) => disclosure(f, name).attributes["aria-expanded"] === "true";
+
+  it("tracks bulk availability across empty GPX replacements and keeps the existing branch reset rules", async () => {
+    const f = await fixture(["tilia-gpx-ui", "tilia-layers"]), { gpx } = f.app.domains;
+    const data = phaseAData(), entry = await gpx.create({ name: data.name });
+    const replacement = (doc) => gpx.replaceData(entry.id, doc, { expectedRevision: gpx.get(entry.id).revision });
+    launch(f, "Layers"); await settle();
+    const [collapse, expand] = byClass(f.map.container, "tilia-layer-bulk-disclosure");
+    expect(expand.disabled).toBe(true);
+    await replacement(data);
+    expect(expand.disabled).toBe(false);
+    expand.click();
+    for (const name of [data.name, "Waypoints", "Routes", "Tracks", "Route A", "Track A"]) expect(expanded(f, name)).toBe(true);
+    await replacement({ ...data, tracks: [...data.tracks].reverse() });
+    for (const name of [data.name, "Waypoints", "Routes", "Tracks"]) expect(expanded(f, name)).toBe(true);
+    expect(expanded(f, "Track A")).toBe(false);
+    expect(expanded(f, "Route A")).toBe(false);
+    collapse.click();
+    disclosure(f, data.name).click();
+    for (const name of ["Waypoints", "Routes", "Tracks", "Track A"]) expect(expanded(f, name)).toBe(false);
+    await replacement({ name: data.name });
+    expect(collapse.disabled).toBe(true);
+    expect(expand.disabled).toBe(true);
+  });
 
   it("preserves independent expansion across visibility, point edits, other entries and panel closure, and resets reordered branches", async () => {
     const f = await fixture(["tilia-gpx-ui", "tilia-layers"]), { gpx } = f.app.domains;

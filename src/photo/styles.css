@@ -5,6 +5,8 @@
   gap: 8px;
   padding-inline-start: var(--layer-name-inset, 0px);
 }
+.tilia-photo-layer-content[hidden],
+.tilia-layer-card-body:has(> .tilia-layer-adapter > .tilia-photo-layer-content[hidden]) { display: none; }
 .tilia-photo-layer-content:has(> .tilia-layer-thumbnail[src]) {
   grid-template-columns: auto minmax(0, 1fr);
 }

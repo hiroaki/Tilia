@@ -33,8 +33,33 @@ export default Object.freeze({
         container.classList.add("tilia-layers-panel-content");
         const mutations = node(container, "fieldset", "tilia-layer-mutations");
         const actions = node(mutations, "div", "tilia-layer-actions");
-        const clear = node(actions, "button", "tilia-control-button tilia-layer-clear-button", "Delete all"); clear.type = "button";
         const list = node(mutations, "ul", "tilia-layer-list"), rows = new Map();
+        const bulkButton = (name, className, expanded) => {
+          const button = node(actions, "button", `tilia-control-button tilia-layer-bulk-disclosure ${className}`);
+          button.type = "button";
+          button.title = name;
+          button.setAttribute("aria-label", name);
+          button.disabled = true;
+          listen(scope, button, "click", () => {
+            if (button.disabled || mutations.disabled) return;
+            for (const row of [...rows.values()]) {
+              if (!row.adapterScope?.alive || !row.setExpanded) continue;
+              try { row.setExpanded(expanded); } catch (error) { report(error); }
+            }
+          }, report);
+          return button;
+        };
+        const collapse = bulkButton("Collapse all", "tilia-layer-collapse-all", false);
+        const expand = bulkButton("Expand all", "tilia-layer-expand-all", true);
+        const clear = node(actions, "button", "tilia-control-button tilia-layer-clear-button", "Delete all"); clear.type = "button";
+        const updateBulkActions = () => {
+          for (const row of rows.values()) {
+            if (!row.adapterScope?.alive || !row.setExpanded) continue;
+            collapse.disabled = expand.disabled = false;
+            return;
+          }
+          collapse.disabled = expand.disabled = true;
+        };
         let empty;
         const withdraw = (row) => { if (rows.get(row.id) === row) rows.delete(row.id); void row.scope.dispose().catch(report); row.item.remove(); };
         const present = (row) => { if (!scope.alive || !row.scope.alive) return false; if (!context.entries.get(row.id)) { withdraw(row); return false; } return true; };
@@ -73,6 +98,7 @@ export default Object.freeze({
             const adapter = context.contributions.layers.get(entry.domain);
             if (!row.projected || row.adapter !== adapter) {
               row.projected = true; row.adapter = adapter;
+              row.setExpanded = null;
               void row.adapterScope?.dispose().catch(report);
               row.leading?.remove();
               row.header.replaceChildren();
@@ -97,7 +123,19 @@ export default Object.freeze({
                   }
                   return record.scope;
                 };
-                try { adapter.mount({ container: assigned, leading, header, scope: child, entry, getViewStateScope, withdraw: () => withdraw(row) }); }
+                // A mounted adapter opts in with a synchronous setter, or passes null when it has no disclosures.
+                const setExpansionHandler = (handler) => {
+                  if (!child.alive || row.adapterScope !== child) return;
+                  row.setExpanded = handler;
+                  updateBulkActions();
+                };
+                child.defer(() => {
+                  if (row.adapterScope === child) {
+                    row.setExpanded = null;
+                    if (scope.alive) updateBulkActions();
+                  }
+                }, { retry: "safe" });
+                try { adapter.mount({ container: assigned, leading, header, scope: child, entry, getViewStateScope, setExpansionHandler, withdraw: () => withdraw(row) }); }
                 catch (error) {
                   report(error);
                   leading.remove(); header.remove(); assigned.remove();
@@ -115,11 +153,17 @@ export default Object.freeze({
             if (position !== row.item) list.insertBefore(row.item, position ?? null);
           }
           clear.disabled = mutations.disabled || entries.length === 0;
+          updateBulkActions();
           if (entries.length) { empty?.remove(); empty = null; }
           else if (!empty) empty = node(list, "li", "tilia-layer-empty", "No layers");
           selection();
         };
-        listen(scope, clear, "click", async () => { if (clear.disabled) return; clear.disabled = true; mutations.disabled = true; try { await context.entries.clear(); if (scope.alive) context.services.optional(statusServiceKey)?.set("Cleared all layers and sources"); } finally { if (scope.alive) { mutations.disabled = false; reconcile(); } } }, report);
+        listen(scope, clear, "click", async () => {
+          if (clear.disabled || !container.ownerDocument.defaultView.confirm("Remove all layers from the map?")) return;
+          clear.disabled = true; mutations.disabled = true;
+          try { await context.entries.clear(); if (scope.alive) context.services.optional(statusServiceKey)?.set("Cleared all layers and sources"); }
+          finally { if (scope.alive) { mutations.disabled = false; reconcile(); } }
+        }, report);
         const subscriptions = [context.entries.subscribe(reconcile, { emitCurrent: false }), context.contributions.layers.subscribe(reconcile, { emitCurrent: false }), context.selection.subscribe(selection)];
         scope.defer(() => subscriptions.forEach((s) => s.unsubscribe()), { retry: "safe" }); reconcile();
       } });

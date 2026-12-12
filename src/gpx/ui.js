@@ -1,4 +1,5 @@
 import { domainMount } from "../ui/domain-mount.js";
+import { mountLayerDisclosure } from "../ui/layer-disclosure.js";
 import { listen, node } from "../ui/scoped-dom.js";
 import { resolveGpxTarget } from "./document.js";
 import { formatGpxSummary, getTrackDisplayName } from "./interpretation.js";
@@ -35,9 +36,14 @@ export function mountGpxRow(input) {
   const state = input.treeState ?? createGpxTreeState();
   const model = domainMount({ ...input, domain: gpx });
   let structure, structuralScope, viewRevision, projections = [], colorProjections = [], buttons = [];
-  let expansionProjections = [];
+  let disclosures = [], summary;
   const renderExpansion = () => {
-    for (const project of expansionProjections) project();
+    for (const { project } of disclosures) project();
+    if (disclosures.length) summary.hidden = state.entryOpen;
+  };
+  const setAllExpanded = (expanded) => {
+    for (const { setOpen } of disclosures) setOpen(expanded);
+    renderExpansion();
   };
   const expandAncestors = (ref) => {
     switch (ref.kind) {
@@ -83,27 +89,17 @@ export function mountGpxRow(input) {
     structure = data; void structuralScope?.dispose().catch(report); container.replaceChildren();
     leading?.replaceChildren();
     if (header !== container) header.replaceChildren();
-    expansionProjections = [];
+    disclosures = [];
     structuralScope = scope.child({ label: "gpx-tree" }); projections = []; colorProjections = []; buttons = [];
     const child = structuralScope;
     const disclose = (row, isOpen, setOpen) => {
-      const button = node(row, "button", "tilia-control-button tilia-gpx-disclosure");
-      button.type = "button";
-      let content;
-      const project = () => {
-        const expanded = isOpen();
-        if (!expanded && content.contains(content.ownerDocument.activeElement)) button.focus();
-        button.setAttribute("aria-expanded", String(expanded));
-        content.hidden = !expanded;
-      };
-      listen(child, button, "click", () => {
+      const disclosure = mountLayerDisclosure(row, child, () => {
         setOpen(!isOpen());
         renderExpansion();
       }, report);
-      expansionProjections.push(project);
       return (list, name) => {
-        content = list;
-        projections.push(() => button.setAttribute("aria-label", `Toggle ${name()}`));
+        disclosures.push({ setOpen, project: () => disclosure.project(list, isOpen()) });
+        projections.push(() => disclosure.button.setAttribute("aria-label", `Toggle ${name()}`));
       };
     };
     const discloseMember = (row, members, key) => disclose(row, () => members.has(key), (open) => {
@@ -203,15 +199,15 @@ export function mountGpxRow(input) {
     const documentRow = node(header, "div", "tilia-layer-heading-content");
     const disclosure = categories.length && disclose(leading ?? documentRow, () => state.entryOpen, (open) => { state.entryOpen = open; });
     const name = select(documentRow, data.name, { kind: "document" }, "tilia-layer-name");
-    const summary = node(container, "div", "tilia-layer-meta tilia-gpx-summary");
+    summary = node(container, "div", "tilia-layer-meta tilia-gpx-summary");
     projections.push((v) => {
       const text = formatGpxSummary(v.snapshot.data);
       if (summary.textContent !== text) summary.textContent = text;
     });
+    input.setExpansionHandler?.(disclosure ? setAllExpanded : null);
     if (!disclosure) return;
     const tree = node(container, "ul", "tilia-gpx-tree");
     disclosure(tree, () => name.textContent);
-    expansionProjections.push(() => { summary.hidden = state.entryOpen; });
     for (const category of categories) {
       const item = node(tree, "li", "tilia-gpx-category");
       const row = node(item, "div", "tilia-gpx-row");
