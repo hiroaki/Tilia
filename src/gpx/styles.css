@@ -27,7 +27,21 @@
   min-block-size: var(--layer-row-size);
   cursor: pointer;
 }
-.tilia-gpx-category-label > .tilia-layer-checkbox { justify-self: center; }
+.tilia-gpx-category-label > .tilia-layer-checkbox {
+  grid-area: 1 / 1;
+  justify-self: center;
+}
+/* Keep the focus ring outside the dimmed native input. */
+.tilia-layers-panel-content .tilia-gpx-category-label > .tilia-layer-checkbox:focus-visible { outline: none; }
+.tilia-gpx-category-label:has(> .tilia-layer-checkbox:focus-visible)::after {
+  content: "";
+  grid-area: 1 / 1;
+  place-self: center;
+  inline-size: var(--layer-check-size);
+  block-size: var(--layer-check-size);
+  outline: 2px solid var(--layer-accent);
+  outline-offset: 1px;
+}
 .tilia-gpx-category-name {
   padding-inline-start: var(--layer-text-padding);
   font-size: 12px;
@@ -124,6 +138,7 @@
 }
 .tilia-gpx-category:has(> .tilia-gpx-row .tilia-gpx-category-visible:not(:checked)) > .tilia-gpx-children {
   --layer-checkbox-accent: var(--layer-checkbox-inherited-accent, #7086a5);
+  --layer-checkbox-opacity: var(--layer-checkbox-inherited-opacity, 1);
 }
 
 .tilia-route-point-marker {
