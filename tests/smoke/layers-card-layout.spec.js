@@ -85,20 +85,39 @@ test("Layers cards wrap long names and preserve visual and keyboard order", asyn
   await align(entryCheck, tracks, centerX);
   await align(groupCheck, trackDisclosure, centerX);
   await align(trackCheck, trackDisclosure, centerY);
-  const segmentBox = await segment.boundingBox();
-  const trackCheckboxBox = await trackCheck.boundingBox();
-  const disclosureBox = await trackDisclosure.boundingBox();
-  expect(segmentBox.x + disclosureBox.width / 2).toBeCloseTo(centerX(trackCheckboxBox) + disclosureBox.width, 0);
   const waypoint = button("Start");
-  expect(await waypoint.evaluate(node => {
-    const box = document.createRange();
-    box.selectNodeContents(node);
-    return box.getBoundingClientRect().left;
-  })).toBeCloseTo(await track.evaluate(node => {
-    const box = document.createRange();
-    box.selectNodeContents(node);
-    return box.getBoundingClientRect().left;
-  }), 0);
+  const routePoint = button("First lock");
+  const textX = locator => locator.evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return range.getClientRects()[0].left;
+  });
+  const iconCenter = locator => locator.evaluate(node => {
+    const style = getComputedStyle(node);
+    const icon = getComputedStyle(node, "::before");
+    const { left, top } = node.getBoundingClientRect();
+    return {
+      x: left + parseFloat(style.paddingInlineStart) + parseFloat(style.gridTemplateColumns) / 2,
+      y: top + parseFloat(style.paddingBlockStart) + parseFloat(icon.marginBlockStart) + parseFloat(icon.height) / 2,
+      justified: icon.justifySelf,
+      mask: icon.maskImage,
+    };
+  });
+  const checkLeafAlignment = async () => {
+    const checkbox = await trackCheck.boundingBox();
+    const disclosure = await trackDisclosure.boundingBox();
+    for (const [leaf, depth] of [[waypoint, 0], [routePoint, 1], [segment, 1]]) {
+      const icon = await iconCenter(leaf);
+      const box = await leaf.boundingBox();
+      expect(icon.mask).toContain("data:image/svg+xml");
+      expect(icon.justified).toBe("center");
+      expect(icon.x).toBeCloseTo(centerX(checkbox) + depth * disclosure.width, 0);
+      expect(icon.y).toBeCloseTo(box.y + disclosure.height / 2, 0);
+    }
+    expect(await textX(waypoint)).toBeCloseTo(await textX(track), 0);
+    expect(await textX(routePoint)).toBeCloseTo(await textX(segment), 0);
+  };
+  await checkLeafAlignment();
   await align(trackFit, segmentFit, endX);
   await align(entryDisclosure, gpx.getByRole("button", { name: "Remove" }), centerY);
   const [nameBox, pickerBox, fitBox] = await Promise.all([track.boundingBox(), picker.boundingBox(), trackFit.boundingBox()]);
@@ -130,6 +149,7 @@ test("Layers cards wrap long names and preserve visual and keyboard order", asyn
     await align(entryCheck, tracks, centerX);
     await align(groupCheck, trackDisclosure, centerX);
     await align(trackFit, segmentFit, endX);
+    await checkLeafAlignment();
     expect(await list.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
     await list.evaluate(node => { node.scrollTop = 0; });
     await panel.screenshot({ path: testInfo.outputPath(`layers-${name}.png`) });
@@ -165,6 +185,9 @@ test.describe("coarse pointer", () => {
     await disclose.tap();
     const point = panel.getByRole("button", { name: "Start", exact: true });
     await expect(point).toHaveAttribute("aria-pressed", "false");
+    const check = panel.getByRole("checkbox", { name: "Touch tree waypoints" });
+    const [leafBox, groupBox, checkBox] = await Promise.all([point.boundingBox(), disclose.boundingBox(), check.boundingBox()]);
+    expect(leafBox.x + groupBox.width / 2).toBeCloseTo(checkBox.x + checkBox.width / 2 + groupBox.width, 0);
     await point.tap({ position: { x: 12, y: 20 } });
     await expect(point).toHaveAttribute("aria-pressed", "true");
     await panel.screenshot({ path: testInfo.outputPath("layers-touch.png") });
