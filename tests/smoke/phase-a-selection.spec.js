@@ -297,3 +297,50 @@ test("Photo title toggles selection with clicks and keyboard while the marker ca
   await title.click();
   await checkCleared();
 });
+
+test("Photo title double-click runs two ordinary toggles without a dedicated map action", async ({ page }) => {
+  await ready(page);
+  const id = await page.evaluate(async () => {
+    const { app } = window.phase4h;
+    const entry = await app.domains.photo.create({ data: { name: "Located photo", coordinate: { lat: 35.005, lon: 135 } } });
+    window.phase4h.photoTransitions = [];
+    window.phase4h.photoRequests = [];
+    app.selection.subscribe(({ reason }) => window.phase4h.photoTransitions.push(reason));
+    app.selection.subscribeRequests(({ entryId }) => window.phase4h.photoRequests.push(entryId));
+    return entry.id;
+  });
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  const title = page.getByRole("dialog", { name: "Layers" }).getByRole("button", { name: "Located photo", exact: true });
+  const state = () => page.evaluate(() => {
+    const { map, navigation, photoTransitions, photoRequests } = window.phase4h;
+    return { center: map.getCenter(), zoom: map.getZoom(), navigation, photoTransitions, photoRequests };
+  });
+  await instrumentNavigation(page);
+  const before = await state();
+
+  for (const initiallySelected of [false, true]) {
+    if (initiallySelected) {
+      await title.click();
+      await expect(popup(page)).toContainText("Located photo");
+    }
+    await expect(title).toHaveAttribute("aria-pressed", String(initiallySelected));
+    await page.evaluate(() => {
+      const { navigation, photoTransitions, photoRequests } = window.phase4h;
+      navigation.length = photoTransitions.length = photoRequests.length = 0;
+    });
+    await title.dblclick();
+    await expect(title).toHaveAttribute("aria-pressed", String(initiallySelected));
+    if (initiallySelected) {
+      expect(await selected(page)).toMatchObject({ entryId: id, ref: { kind: "photo" } });
+      await expect(popup(page)).toContainText("Located photo");
+    } else {
+      expect(await selected(page)).toBeNull();
+      await expect(popup(page)).toHaveCount(0);
+    }
+    expect(await state()).toEqual({
+      ...before,
+      photoTransitions: initiallySelected ? ["cleared", "requested"] : ["requested", "cleared"],
+      photoRequests: [id],
+    });
+  }
+});

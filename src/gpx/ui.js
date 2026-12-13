@@ -157,42 +157,25 @@ export function mountGpxRow(input) {
           && selected.ref.kind === target.kind && Object.entries(target).every(([key, value]) => selected.ref[key] === value);
         return matches ? selection.clear({ ifCurrent: selected }) : selection.request(gpx.selection.createCandidate(entry.id, target));
       }, report);
-      const isPoint = ["waypoint", "route-point", "track-point"].includes(target.kind);
-      const coordinate = (view) => {
-        const point = resolveGpxTarget(view.snapshot.data, target);
-        return Number.isFinite(point.lat) && Number.isFinite(point.lon) ? point : null;
-      };
       const extent = (view) => gpx.getExtent(entry.id, {
         target: target.kind === "document" ? target : { ...target, revision: view.revision },
       }).bounds;
-      const navigate = async () => {
-        const view = current(); if (!view) return;
-        if (isPoint) {
-          if (!coordinate(view)) return;
-          const requested = await selection.request(gpx.selection.createCandidate(entry.id, target));
-          const latest = current();
-          if (!latest || latest.revision !== view.revision || selection.getCurrent() !== requested) return;
-          const point = coordinate(latest);
-          if (point) map?.panTo({ lat: point.lat, lng: point.lon });
-        } else {
-          const bounds = extent(view), latest = current();
-          if (bounds && latest?.revision === view.revision) map?.fitBounds(
-            [[bounds.southWest.lat, bounds.southWest.lon], [bounds.northEast.lat, bounds.northEast.lon]],
-            { padding: [20, 20], maxZoom: 18 },
-          );
-        }
-      };
-      if (!isPoint) {
-        const action = node(parent, "button", "tilia-control-button tilia-layer-fit tilia-gpx-fit");
-        action.type = "button";
-        projections.push((view) => {
-          action.disabled = !extent(view);
-          action.setAttribute("aria-label", `Fit ${button.textContent}`);
-          action.title = action.disabled ? "No coordinates available" : "Fit";
-        });
-        listen(child, action, "click", navigate, report);
-      }
-      listen(child, button, "dblclick", (event) => { event.preventDefault(); return navigate(); }, report);
+      const action = node(parent, "button", "tilia-control-button tilia-layer-fit tilia-gpx-fit");
+      action.type = "button";
+      projections.push((view) => {
+        action.disabled = !extent(view);
+        action.setAttribute("aria-label", `Fit ${button.textContent}`);
+        action.title = action.disabled ? "No coordinates available" : "Fit";
+      });
+      listen(child, action, "click", () => {
+        const view = current();
+        if (!view) return;
+        const bounds = extent(view), latest = current();
+        if (bounds && latest?.revision === view.revision) map?.fitBounds(
+          [[bounds.southWest.lat, bounds.southWest.lon], [bounds.northEast.lat, bounds.northEast.lon]],
+          { padding: [20, 20], maxZoom: 18 },
+        );
+      }, report);
       return button;
     };
     const categories = Object.keys(categoryLabels).filter((category) => data[category].length);

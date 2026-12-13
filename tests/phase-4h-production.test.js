@@ -527,7 +527,7 @@ describe("Phase A GPX selection and popup UX", () => {
     if (open) expect(popupIn(f).options.autoPan).toBe(false);
   });
 
-  it("toggles Layers names and preserves double-click and Fit actions", async () => {
+  it("toggles Layers names and keeps point and track Fit independent of selection", async () => {
     const f = await fixture(phaseAPlugins), entry = await f.app.domains.gpx.create(phaseAData()); await settle(); launch(f, "Layers"); await settle();
     const name = byClass(f.map.container, "tilia-gpx-node").find((node) => node.textContent === "Waypoint A");
     name.click(); await settle(); expect(f.app.selection.getCurrent().ref.kind).toBe("waypoint"); expect(popupIn(f)).toBeDefined();
@@ -536,8 +536,9 @@ describe("Phase A GPX selection and popup UX", () => {
     byClass(f.map.container, "tilia-gpx-node").find((node) => node.textContent === "Track A").click(); await settle();
     expect(f.app.selection.getCurrent().ref).toMatchObject({ kind: "track", trackIndex: 0 });
     expect(byClass(f.map.container, "tilia-gpx-reveal")).toHaveLength(0);
-    name.dispatchEvent(new Event("dblclick")); await settle();
-    expect(f.map.panTo).toHaveBeenCalledWith({ lat: 7, lng: 0 }, undefined); expect(f.app.selection.getCurrent().ref.kind).toBe("waypoint");
+    byClass(f.map.container, "tilia-gpx-fit").find((node) => node.attributes["aria-label"] === "Fit Waypoint A").click();
+    expect(f.map.fitBounds).toHaveBeenLastCalledWith([[7, 0], [7, 0]], { padding: [20, 20], maxZoom: 18 });
+    expect(f.app.selection.getCurrent().ref.kind).toBe("track");
     byClass(f.map.container, "tilia-gpx-fit").find((node) => node.attributes["aria-label"] === "Fit Track A").click(); await settle(); expect(f.map.fitBounds).toHaveBeenCalled();
     expect(f.app.selection.getCurrent().entryId).toBe(entry.id);
   });
@@ -732,7 +733,7 @@ describe("Phase B Layers hierarchy and deterministic renderer styling", () => {
     const [largeTrack] = byClass(largeRow, "tilia-gpx-node");
     const [waypoint, route, point, track, segment] = byClass(smallRow, "tilia-gpx-node");
     const [documentName] = byClass(smallRow, "tilia-layer-name");
-    const [, , fitTrack] = byClass(smallRow, "tilia-gpx-fit");
+    const fitTrack = byClass(smallRow, "tilia-gpx-fit").find(node => node.attributes["aria-label"] === "Fit Small track");
     expect(extents().length).toBeGreaterThan(0);
     query.mockClear();
 
@@ -763,7 +764,9 @@ describe("Phase B Layers hierarchy and deterministic renderer styling", () => {
     expect(track.attributes["aria-pressed"]).toBe("false");
     expect(byClass(smallRow, "tilia-gpx-node")[3]).toBe(track);
     expect(fitTrack.attributes["aria-label"]).toBe("Fit Moved track");
-    expect(extents().map(([view]) => view.entry.id)).toEqual([small.id, small.id, small.id, small.id]);
+    expect(extents().map(([view, , target]) => [view.entry.id, target.kind])).toEqual(
+      ["document", "waypoint", "route", "route-point", "track", "segment"].map(kind => [small.id, kind]),
+    );
     fitTrack.click();
     expect(f.map.fitBounds).toHaveBeenCalledExactlyOnceWith([[12, 0], [15, 0]], { padding: [20, 20], maxZoom: 18 });
 

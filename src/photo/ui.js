@@ -169,15 +169,6 @@ export function mountPhotoRow(input) {
       ? selection.clear({ ifCurrent: selected })
       : selection.request(photo.selection.createCandidate(entry.id));
   }, report);
-  listen(scope, button, "dblclick", async (event) => {
-    event.preventDefault();
-    const view = model.current(); if (!view || !coordinate(view)) return;
-    const requested = await selection.request(photo.selection.createCandidate(entry.id));
-    const latest = model.current();
-    if (!latest || latest.revision !== view.revision || selection.getCurrent() !== requested) return;
-    const point = coordinate(latest);
-    if (point) map?.panTo({ lat: point.lat, lng: point.lon });
-  }, report);
   listen(scope, fit, "click", () => {
     const view = model.current(); if (!view) return;
     const point = coordinate(view), latest = model.current();
