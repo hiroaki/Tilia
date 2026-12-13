@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("leaflet", () => import("./helpers/leaflet-ui.js"));
 import { uiFixture, byClass, settle } from "./helpers/production-ui.js";
-import { mountGpxRow } from "../src/gpx/ui.js";
-import { mountPhotoRow } from "../src/photo/ui.js";
+import { gpxDomainKey } from "../src/domains/keys.js";
 
-let f, release;
-afterEach(async () => { release?.(); release = null; await f?.close(); f = null; });
+let f;
+afterEach(async () => { await f?.close(); f = null; });
 const data = () => ({
   name: "bounds.gpx",
   tracks: [
@@ -32,7 +31,8 @@ describe("Phase 4I explicit semantic navigation", () => {
     f.click("Layers"); await settle();
     const buttons = byClass(f.map.container, "tilia-gpx-fit");
     const bounds = [
-      [[1, 10], [7, 70]], [[5, 50], [6, 60]], [[1, 10], [3, 30]], [[1, 10], [2, 20]],
+      [[1, 10], [7, 70]], [[7, 70], [7, 70]], [[5, 50], [6, 60]], [[5, 50], [5, 50]], [[6, 60], [6, 60]],
+      [[1, 10], [3, 30]], [[1, 10], [2, 20]],
       [[3, 30], [3, 30]], [[4, 40], [4, 40]], [[4, 40], [4, 40]],
     ];
     expect(buttons).toHaveLength(bounds.length);
@@ -46,44 +46,86 @@ describe("Phase 4I explicit semantic navigation", () => {
     expect(f.app.selection.getCurrent()).toBeNull();
     byClass(byClass(f.map.container, "tilia-gpx-track")[0], "tilia-gpx-node")[0].click();
     await settle(); expect(f.map.panTo).not.toHaveBeenCalled();
-    const documentButton = byClass(f.map.container, "tilia-layer-name")[0];
-    f.map.fitBounds.mockClear(); documentButton.dispatchEvent(new Event("dblclick", { cancelable: true }));
-    await settle(); expect(f.map.fitBounds).toHaveBeenCalledWith(bounds[0], fitOptions);
+    const selected = f.app.selection.getCurrent();
+    const requests = vi.fn();
+    f.app.selection.subscribeRequests(requests);
+    const names = [
+      ...byClass(f.map.container, "tilia-layer-name"),
+      ...byClass(f.map.container, "tilia-gpx-node"),
+    ];
+    expect(names).toHaveLength(bounds.length);
+    f.map.fitBounds.mockClear();
+    for (const name of names) name.dispatchEvent(new Event("dblclick", { cancelable: true }));
+    await settle();
+    expect(f.map.fitBounds).not.toHaveBeenCalled();
+    expect(f.map.panTo).not.toHaveBeenCalled();
+    expect(requests).not.toHaveBeenCalled();
+    expect(f.app.selection.getCurrent()).toBe(selected);
   });
 
-  it("navigates from point names by double-click and keeps click selection without an explicit pan", async () => {
-    f = await uiFixture(["tilia-gpx-ui", "tilia-layers"]);
+  it.each(["hidden without a renderer", "with drawing suppressed"])("fits individual GPX points %s without affecting selection", async (mode) => {
+    const suppressed = mode === "with drawing suppressed";
+    f = await uiFixture(["tilia-gpx-ui", "tilia-layers", ...(suppressed ? ["tilia-gpx-renderer"] : [])]);
     const entry = await f.app.domains.gpx.create(data());
+    if (suppressed) {
+      await settle();
+      const point = { kind: "waypoint", waypointIndex: 0, revision: 1 };
+      expect(f.context.presentation.resolve(entry.id, point)).not.toBeNull();
+      const scope = f.context.scope.child();
+      const lease = f.context.rendering.suppress({ entryId: entry.id, domain: gpxDomainKey, target: { kind: "document" }, expectedRevision: 1, scope });
+      await lease.applied;
+      expect(f.context.presentation.resolve(entry.id, point)).toBeNull();
+    } else {
+      await f.app.entries.setVisible(entry.id, false);
+      expect(f.app.hasPlugin("tilia-gpx-renderer")).toBe(false);
+    }
+
     f.click("Layers"); await settle();
-    expect(byClass(f.map.container, "tilia-gpx-reveal")).toHaveLength(0);
     const point = byClass(f.map.container, "tilia-gpx-node").find(n => n.textContent === "Point #2");
-    point.click(); await settle();
-    expect(f.app.selection.getCurrent().ref.kind).toBe("route-point");
-    expect(f.map.panTo).not.toHaveBeenCalled();
-    point.click(); await settle();
+    const fit = (label) => byClass(f.map.container, "tilia-gpx-fit").find(node => node.attributes["aria-label"] === label);
+    const waypointFit = fit("Fit W"), routePointFit = fit("Fit Point #2");
+    expect(waypointFit.disabled).toBe(false);
+    expect(routePointFit.disabled).toBe(false);
+    waypointFit.click();
+    expect(f.map.fitBounds).toHaveBeenLastCalledWith([[7, 70], [7, 70]], fitOptions);
     expect(f.app.selection.getCurrent()).toBeNull();
-    point.dispatchEvent(new Event("dblclick", { cancelable: true })); await settle();
-    expect(f.app.selection.getCurrent()).toMatchObject({ entryId: entry.id, ref: { kind: "route-point", routeIndex: 0, pointIndex: 1, revision: 1 } });
-    expect(f.map.panTo).toHaveBeenLastCalledWith({ lat: 6, lng: 60 }, undefined);
-    const waypoint = byClass(f.map.container, "tilia-gpx-node").find(n => n.textContent === "W");
-    waypoint.dispatchEvent(new Event("dblclick", { cancelable: true })); await settle();
-    expect(f.app.selection.getCurrent()).toMatchObject({ entryId: entry.id, ref: { kind: "waypoint", waypointIndex: 0, revision: 1 } });
-    expect(f.map.panTo).toHaveBeenLastCalledWith({ lat: 7, lng: 70 }, undefined);
+
+    point.click(); await settle();
+    const selected = f.app.selection.getCurrent();
+    expect(selected).toMatchObject({ entryId: entry.id, ref: { kind: "route-point", routeIndex: 0, pointIndex: 1, revision: 1 } });
+    const requests = vi.fn();
+    f.app.selection.subscribeRequests(requests);
+    routePointFit.click();
+    expect(f.map.fitBounds).toHaveBeenLastCalledWith([[6, 60], [6, 60]], fitOptions);
+    waypointFit.click();
+    expect(f.map.fitBounds).toHaveBeenLastCalledWith([[7, 70], [7, 70]], fitOptions);
+    expect(f.app.selection.getCurrent()).toBe(selected);
+    expect(requests).not.toHaveBeenCalled();
+    expect(f.map.panTo).not.toHaveBeenCalled();
   });
 
   it("disables empty extents and ignores withdrawn structural controls after replacement", async () => {
     f = await uiFixture(["tilia-gpx-ui", "tilia-layers"]);
     const entry = await f.app.domains.gpx.create(data()); f.click("Layers"); await settle();
-    const oldFit = byClass(f.map.container, "tilia-gpx-fit")[1];
-    const oldPoint = byClass(f.map.container, "tilia-gpx-node").find(n => n.textContent === "W");
-    await f.app.domains.gpx.replaceData(entry.id, { name: "empty" }, { expectedRevision: 1 }); await settle();
+    const oldFit = byClass(f.map.container, "tilia-gpx-fit").find(node => node.attributes["aria-label"] === "Fit W");
+    const changed = data();
+    changed.waypoints[0].lat = NaN;
+    await expect(f.app.domains.gpx.replaceData(entry.id, changed, { expectedRevision: 1 })).rejects.toThrow();
+    changed.waypoints[0].lat = 8;
+    await f.app.domains.gpx.replaceData(entry.id, changed, { expectedRevision: 1 }); await settle();
+    oldFit.click();
+    expect(f.map.fitBounds).toHaveBeenLastCalledWith([[8, 70], [8, 70]], fitOptions);
+    f.map.fitBounds.mockClear();
+    await f.app.domains.gpx.replaceData(entry.id, { name: "empty" }, { expectedRevision: 2 }); await settle();
     const fit = byClass(f.map.container, "tilia-gpx-fit");
     expect(fit).toHaveLength(1); expect(fit[0].disabled).toBe(true);
-    oldFit.click(); oldPoint.dispatchEvent(new Event("dblclick")); fit[0].click(); await settle();
-    expect(f.map.fitBounds).not.toHaveBeenCalled(); expect(f.map.panTo).not.toHaveBeenCalled();
+    oldFit.click(); fit[0].click(); await settle();
+    await f.app.entries.remove(entry.id);
+    fit[0].click(); await settle();
+    expect(f.map.fitBounds).not.toHaveBeenCalled();
   });
 
-  it("Photo Fit and name selection have separate effects, with pan on double-click", async () => {
+  it("Photo Fit and name selection have separate effects and only click requests selection", async () => {
     f = await uiFixture(["tilia-photo-ui", "tilia-layers"]);
     const other = await createPhoto({ lat: 1, lon: 2 }), entry = await createPhoto();
     await f.app.entries.setVisible(entry.id, false);
@@ -98,11 +140,16 @@ describe("Phase 4I explicit semantic navigation", () => {
     expect(f.map.panTo).not.toHaveBeenCalled();
     expect(f.app.entries.get(entry.id).visible).toBe(false);
     expect(f.app.hasPlugin("tilia-photo-renderer")).toBe(false);
+    const selected = f.app.selection.getCurrent();
+    const requests = vi.fn();
+    f.app.selection.subscribeRequests(requests);
     byClass(f.map.container, "tilia-layer-name")[1].dispatchEvent(new Event("dblclick", { cancelable: true })); await settle();
-    expect(f.map.panTo).toHaveBeenCalledWith({ lat: 35, lng: 135 }, undefined);
+    expect(f.map.panTo).not.toHaveBeenCalled();
+    expect(requests).not.toHaveBeenCalled();
+    expect(f.app.selection.getCurrent()).toBe(selected);
   });
 
-  it("navigates using saved inferred Photo coordinates after the source GPX is removed", async () => {
+  it("fits saved inferred Photo coordinates after the source GPX is removed", async () => {
     f = await uiFixture(["tilia-photo-ui", "tilia-gpx-domain", "tilia-layers"]);
     const track = await f.app.domains.gpx.create({ name: "timeline", tracks: [{ segments: [{ points: [
       { lat: 0, lon: 20, timestamp: 0 }, { lat: 10, lon: 40, timestamp: 10_000 },
@@ -113,9 +160,8 @@ describe("Phase 4I explicit semantic navigation", () => {
     await f.app.entries.remove(track.id); f.click("Layers"); await settle();
     byClass(f.map.container, "tilia-photo-fit")[0].click(); await settle();
     expect(f.map.fitBounds).toHaveBeenCalledWith([[5, 30], [5, 30]], fitOptions);
-    byClass(f.map.container, "tilia-layer-name")[0].dispatchEvent(new Event("dblclick", { cancelable: true })); await settle();
-    expect(f.app.selection.getCurrent().entryId).toBe(entry.id);
-    expect(f.map.panTo).toHaveBeenCalledWith({ lat: 5, lng: 30 }, undefined);
+    expect(f.app.selection.getCurrent()).toBeNull();
+    expect(f.map.panTo).not.toHaveBeenCalled();
   });
 
   it("Photo without coordinates remains selectable without camera effects", async () => {
@@ -123,42 +169,8 @@ describe("Phase 4I explicit semantic navigation", () => {
     const entry = await createPhoto(null); f.click("Layers"); await settle();
     expect(byClass(f.map.container, "tilia-photo-fit")[0].disabled).toBe(true);
     expect(byClass(f.map.container, "tilia-photo-reveal")).toHaveLength(0);
-    byClass(f.map.container, "tilia-layer-name")[0].dispatchEvent(new Event("dblclick", { cancelable: true })); await settle();
-    expect(f.map.panTo).not.toHaveBeenCalled(); expect(f.map.fitBounds).not.toHaveBeenCalled();
     byClass(f.map.container, "tilia-layer-name")[0].click(); await settle();
     expect(f.app.selection.getCurrent().entryId).toBe(entry.id);
-  });
-
-  it.each(["gpx", "photo"])("%s navigation suppresses a camera effect after deletion, revision change, selection change or mount close", async (domain) => {
-    f = await uiFixture([domain === "gpx" ? "tilia-gpx-ui" : "tilia-photo-ui"]);
-    for (const race of ["delete", "revision", "selection", "close"]) {
-      const entry = domain === "gpx" ? await f.app.domains.gpx.create(data()) : await createPhoto();
-      const other = domain === "gpx" ? await f.app.domains.gpx.create(data()) : await createPhoto({ lat: 8, lon: 9 });
-      const scope = f.context.scope.child({ label: "navigation-race" }), container = f.doc.createElement("div"); f.doc.body.appendChild(container);
-      const gate = new Promise(resolve => { release = resolve; });
-      let requested;
-      const selection = { ...f.context.selection, async request(candidate) {
-        requested = await f.context.selection.request(candidate); await gate; return requested;
-      } };
-      // Issue and request candidates through the same observer consumer Scope.
-      // Hold request settlement to exercise the continuation with real stores.
-      const mount = domain === "gpx" ? mountGpxRow : mountPhotoRow;
-      mount({ container, scope, entry, selection, entries: f.context.entries,
-        gpx: f.context.domains.gpx, photo: f.context.domains.photo, map: f.context.map, report: vi.fn() });
-      if (domain === "gpx") byClass(container, "tilia-gpx-node").find(n => n.textContent === "W").dispatchEvent(new Event("dblclick"));
-      else byClass(container, "tilia-layer-name")[0].dispatchEvent(new Event("dblclick", { cancelable: true }));
-      await settle();
-      expect(requested?.entryId).toBe(entry.id);
-      if (race === "delete") await f.app.entries.remove(entry.id);
-      else if (race === "revision") {
-        if (domain === "gpx") await f.app.domains.gpx.replaceData(entry.id, { ...data(), name: "replaced" }, { expectedRevision: 1 });
-        else await f.app.domains.photo.replaceData(entry.id, { ...f.app.domains.photo.get(entry.id).snapshot.data, coordinate: { lat: 8, lon: 9 } }, { expectedRevision: 1 });
-      } else if (race === "selection") {
-        const candidate = domain === "gpx" ? f.app.domains.gpx.selection.createCandidate(other.id, { kind: "document" }) : f.app.domains.photo.selection.createCandidate(other.id);
-        await f.app.selection.request(candidate);
-      } else await scope.dispose();
-      release(); release = null; await settle();
-      expect(f.map.panTo).not.toHaveBeenCalled(); await scope.dispose(); container.remove();
-    }
+    expect(f.map.panTo).not.toHaveBeenCalled(); expect(f.map.fitBounds).not.toHaveBeenCalled();
   });
 });

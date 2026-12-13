@@ -363,3 +363,97 @@ test.describe("coarse pointer", () => {
     await expect(point).toHaveCount(0);
   });
 });
+
+for (const hasTouch of [false, true]) {
+  const pointer = hasTouch ? "coarse" : "fine";
+  test.describe(`GPX point Fit with a ${pointer} pointer`, () => {
+    test.use({ hasTouch });
+
+    test("keeps Fit aligned and reachable in a dense point list", async ({ page }, testInfo) => {
+      await page.route(/^https?:/, route => new URL(route.request().url()).hostname === "127.0.0.1"
+        ? route.continue() : route.abort());
+      await page.setViewportSize({ width: 1280, height: 1050 });
+      await page.goto("/tests/fixtures/phase-4h/");
+      await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true");
+      const names = {
+        waypoint: "HigashiyamaAndLakeBiwaCanalViewpointAlongTheOldWaterwayWithoutSeparators",
+        routePoint: "琵琶湖疏水沿いの旧水路と取水施設を見渡す散策路の曲がり角と道案内の地点",
+      };
+      await page.evaluate(async ({ waypoint, routePoint }) => {
+        const { app, map } = window.phase4h;
+        map.setView([35, 135.8], 13, { animate: false });
+        const points = (prefix, first) => Array.from({ length: 10 }, (_, index) => ({
+          name: index === 0 ? first : `${prefix} ${index + 1}`,
+          lat: 35 + index * 0.001,
+          lon: 135.8 + index * 0.002,
+        }));
+        await app.domains.gpx.create({
+          name: "Canal walk.gpx",
+          waypoints: points("Waypoint", waypoint),
+          routes: [{ name: "Canal route", points: points("Route point", routePoint) }],
+        });
+      }, names);
+
+      const launch = page.getByRole("button", { name: "Layers", exact: true });
+      await (hasTouch ? launch.tap() : launch.click());
+      const panel = page.getByRole("dialog", { name: "Layers" });
+      const button = (name) => panel.getByRole("button", { name, exact: true });
+      const expand = button("Expand all");
+      await (hasTouch ? expand.tap() : expand.click());
+      const list = panel.locator(".tilia-layer-list");
+      const leafRows = panel.locator(".tilia-gpx-children > .tilia-gpx-row, .tilia-gpx-route-points > .tilia-gpx-row");
+      await expect(leafRows.locator(".tilia-gpx-fit")).toHaveCount(20);
+      const longTitles = [button(names.waypoint), button(names.routePoint)];
+      const longFits = [button(`Fit ${names.waypoint}`), button(`Fit ${names.routePoint}`)];
+      for (const fit of longFits) {
+        await expect(fit).toBeVisible();
+        await expect(fit).toBeEnabled();
+        await expect(fit).toHaveAttribute("title", "Fit");
+      }
+      for (const title of longTitles) await expect(title).toHaveAttribute("aria-pressed", "false");
+
+      const standardFit = button("Fit Canal route");
+      const mask = await standardFit.evaluate(node => getComputedStyle(node, "::before").maskImage);
+      expect(mask).toContain("data:image/svg+xml");
+      const geometry = () => leafRows.evaluateAll(rows => rows.map(row => {
+        const title = row.querySelector(".tilia-gpx-node"), fit = row.querySelector(".tilia-gpx-fit");
+        const nameBox = title.getBoundingClientRect(), fitBox = fit.getBoundingClientRect();
+        return {
+          nameWidth: nameBox.width, nameHeight: nameBox.height,
+          gap: fitBox.left - nameBox.right, startOffset: fitBox.top - nameBox.top, right: fitBox.right,
+          width: fitBox.width, height: fitBox.height, mask: getComputedStyle(fit, "::before").maskImage,
+        };
+      }));
+      for (const [viewportWidth, panelWidth] of [[1280, 360], [320, 296]]) {
+        await page.setViewportSize({ width: viewportWidth, height: 1050 });
+        expect((await panel.boundingBox()).width).toBe(panelWidth);
+        const standardBounds = await standardFit.boundingBox();
+        const before = await geometry();
+        for (const box of before) {
+          expect(box.width).toBe(hasTouch ? 40 : 28);
+          expect(box.height).toBe(hasTouch ? 40 : 24);
+          expect(box.mask).toBe(mask);
+          expect(box.right).toBeCloseTo(standardBounds.x + standardBounds.width, 0);
+          expect(box.startOffset).toBeCloseTo(0, 0);
+          expect(box.gap).toBeGreaterThanOrEqual(0);
+        }
+        for (const title of longTitles) {
+          expect((await title.boundingBox()).height).toBeGreaterThan(hasTouch ? 40 : 24);
+        }
+        expect(await list.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+
+        await longTitles[1].press("Enter");
+        await expect(longTitles[1]).toHaveAttribute("aria-pressed", "true");
+        expect(await geometry()).toEqual(before);
+        await page.keyboard.press("Tab");
+        await expect(longFits[1]).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(button("Route point 2")).toBeFocused();
+        await list.evaluate(node => { node.scrollTop = 0; });
+        await panel.screenshot({ path: testInfo.outputPath(`point-fit-${pointer}-${panelWidth}.png`) });
+        await longTitles[1].press("Space");
+        await expect(longTitles[1]).toHaveAttribute("aria-pressed", "false");
+      }
+    });
+  });
+}
