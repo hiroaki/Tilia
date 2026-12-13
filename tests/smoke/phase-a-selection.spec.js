@@ -239,3 +239,61 @@ test('a new map selection opens only its ancestors and the selected branch can c
   await expect(button('Toggle Route A')).toHaveAttribute('aria-expanded', 'false');
   expect((await selected(page)).ref.kind).toBe('route-point');
 });
+
+test("Photo title toggles selection with clicks and keyboard while the marker can reopen its popup", async ({ page }) => {
+  await ready(page);
+  const id = await page.evaluate(async () => {
+    const entry = await window.phase4h.app.domains.photo.create({ data: {
+      name: "Toggle photo", coordinate: { lat: 35.005, lon: 135 },
+    } });
+    return entry.id;
+  });
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Layers" });
+  const title = panel.getByRole("button", { name: "Toggle photo", exact: true });
+  const card = panel.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Toggle photo", exact: true }) });
+  const marker = page.locator('img.leaflet-marker-icon[title="Toggle photo"]');
+  const close = page.getByRole("button", { name: "Close popup" });
+  const checkSelected = async () => {
+    await expect(title).toHaveAttribute("aria-pressed", "true");
+    await expect(card).toHaveClass(/tilia-layer-selected/);
+    expect(await selected(page)).toMatchObject({ entryId: id, ref: { kind: "photo" } });
+    await expect(popup(page)).toBeVisible();
+  };
+  const checkCleared = async () => {
+    await expect(title).toHaveAttribute("aria-pressed", "false");
+    await expect(card).not.toHaveClass(/tilia-layer-selected/);
+    expect(await selected(page)).toBeNull();
+    await expect(popup(page)).toHaveCount(0);
+  };
+
+  await title.click();
+  await checkSelected();
+  await title.click();
+  await checkCleared();
+  for (const [selectKey, clearKey] of [["Enter", "Space"], ["Space", "Enter"]]) {
+    await title.press(selectKey);
+    await checkSelected();
+    await title.press(clearKey);
+    await checkCleared();
+    await expect(title).toBeFocused();
+  }
+
+  await marker.click();
+  await checkSelected();
+  await title.click();
+  await checkCleared();
+
+  await marker.click();
+  await checkSelected();
+  await close.click();
+  await expect(popup(page)).toHaveCount(0);
+  expect((await selected(page)).entryId).toBe(id);
+  await marker.click();
+  await checkSelected();
+  await close.click();
+  await expect(popup(page)).toHaveCount(0);
+  expect((await selected(page)).entryId).toBe(id);
+  await title.click();
+  await checkCleared();
+});

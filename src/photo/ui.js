@@ -161,7 +161,14 @@ export function mountPhotoRow(input) {
   const renderSelection = () => {
     button.setAttribute("aria-pressed", String(selection.getCurrent()?.entryId === entry.id));
   };
-  listen(scope, button, "click", () => { if (model.current()) return selection.request(photo.selection.createCandidate(entry.id)); }, report);
+  listen(scope, button, "click", () => {
+    if (!model.current()) return;
+    const selected = selection.getCurrent();
+    const matches = selected?.entryId === entry.id && selected.domain === entry.domain && selected.ref.kind === "photo";
+    return matches
+      ? selection.clear({ ifCurrent: selected })
+      : selection.request(photo.selection.createCandidate(entry.id));
+  }, report);
   listen(scope, button, "dblclick", async (event) => {
     event.preventDefault();
     const view = model.current(); if (!view || !coordinate(view)) return;

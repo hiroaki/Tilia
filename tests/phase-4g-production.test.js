@@ -68,6 +68,83 @@ describe("Phase 4G actual production plugins", () => {
     expect(f.app.selection.getCurrent()).not.toBeNull();
   });
 
+  it("toggles a Photo title after preview and semantic updates, including a dismissed popup", async () => {
+    const f = await fixture(), domain = f.app.domains.photo;
+    const data = { name: "Late image", coordinate: { lat: 35, lon: 135 } };
+    const entry = await domain.create({ data });
+    click(f, "Layers"); await settle();
+    const [title] = byClass(f.map.container, "tilia-layer-name");
+    const [row] = byClass(f.map.container, "tilia-layer-item");
+    const popup = () => [...f.map.layers].find((layer) => layer instanceof Popup);
+    const ring = () => [...f.map.layers].find((layer) => layer.options.radius === 18);
+    const current = () => f.app.selection.getCurrent();
+
+    title.click(); await settle();
+    const selected = current();
+    expect(selected).toMatchObject({ entryId: entry.id, domain: photoDomainKey, ref: { kind: "photo" } });
+    expect(title.attributes["aria-pressed"]).toBe("true");
+    expect(row.classList.contains("tilia-layer-selected")).toBe(true);
+    expect(ring()).toBeDefined();
+    const originalPopup = popup();
+
+    await domain.replaceData(entry.id, { ...data, blob: new Blob(["image"]) }, { expectedRevision: 1 });
+    expect(domain.get(entry.id).revision).toBe(1);
+    expect(current()).toBe(selected);
+    expect(popup()).toBe(originalPopup);
+    expect(byClass(originalPopup.content, "tilia-popup-thumbnail")[0].src).toBe("blob:1");
+    expect(byClass(row, "tilia-layer-thumbnail")[0].src).toBe("blob:1");
+    title.click(); await settle();
+    expect(current()).toBeNull();
+    expect(title.attributes["aria-pressed"]).toBe("false");
+    expect(row.classList.contains("tilia-layer-selected")).toBe(false);
+    expect(popup()).toBeUndefined();
+    expect(ring()).toBeUndefined();
+
+    const marker = () => [...f.map.layers].find((layer) => layer.options.title === "Late image");
+    marker().fire("click"); await settle();
+    expect(current()?.entryId).toBe(entry.id);
+    await domain.replaceData(entry.id, { ...data, make: "Camera" }, { expectedRevision: 1 });
+    expect(domain.get(entry.id).revision).toBe(2);
+    expect(current()?.ref).toEqual({ kind: "photo" });
+    popup().remove(); await settle();
+    expect(current()?.entryId).toBe(entry.id);
+    expect(ring()).toBeDefined();
+    title.click(); await settle();
+    expect(current()).toBeNull();
+    expect(popup()).toBeUndefined();
+    expect(ring()).toBeUndefined();
+  });
+
+  it("switches between Photo and GPX selections and toggles a hidden Photo without a renderer", async () => {
+    const f = await fixture(["tilia-photo-ui", "tilia-layers", "tilia-gpx-ui"]);
+    const first = await photo(f, null);
+    const second = await f.app.domains.photo.create({ data: { name: "Hidden photo" } });
+    await f.app.entries.setVisible(second.id, false);
+    const gpx = await f.app.domains.gpx.create({ name: "Route data", waypoints: [{ name: "Waypoint", lat: 35, lon: 135 }] });
+    click(f, "Layers"); await settle();
+    click(f, "Toggle Waypoints");
+    const titles = byClass(f.map.container, "tilia-layer-name");
+    const firstTitle = titles.find((node) => node.textContent === "photo.jpg");
+    const secondTitle = titles.find((node) => node.textContent === "Hidden photo");
+    const [waypoint] = byClass(f.map.container, "tilia-gpx-node");
+
+    firstTitle.click(); await settle();
+    expect(f.app.selection.getCurrent()?.entryId).toBe(first.id);
+    secondTitle.click(); await settle();
+    expect(f.app.selection.getCurrent()?.entryId).toBe(second.id);
+    expect(firstTitle.attributes["aria-pressed"]).toBe("false");
+    waypoint.click(); await settle();
+    expect(f.app.selection.getCurrent()).toMatchObject({ entryId: gpx.id, ref: { kind: "waypoint" } });
+    expect(secondTitle.attributes["aria-pressed"]).toBe("false");
+    secondTitle.click(); await settle();
+    expect(f.app.selection.getCurrent()?.entryId).toBe(second.id);
+    expect(waypoint.attributes["aria-pressed"]).toBe("false");
+    secondTitle.click(); await settle();
+    expect(f.app.selection.getCurrent()).toBeNull();
+    expect(f.app.entries.get(second.id).visible).toBe(false);
+    expect([...f.map.layers].some((layer) => layer instanceof Popup)).toBe(false);
+  });
+
   it("removes popup adapter independently from highlight and closes both on rendering termination", async () => {
     const f = await fixture(); const entry = await photo(f);
     f.app.selection.request(f.app.domains.photo.selection.createCandidate(entry.id)); await settle();
