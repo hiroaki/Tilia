@@ -122,11 +122,17 @@ By default, the built-in renderer cycles through the preset palette once per GPX
 
 ### Layers panel
 
-- A new GPX entry with content starts expanded. Its **Waypoints**, **Routes**, and **Tracks** groups start collapsed, as do individual routes and tracks with children. A photo with details starts expanded. Use the disclosure button to open or close a branch or a photo’s details. Photos without details have no disclosure button.
-- **Collapse all** and **Expand all** apply to existing rows that support bulk disclosure, including branches inside collapsed groups. You can still open or close individual rows afterward. Reopening the panel restores each entry’s expansion state during the current page session. New entries use their default state. Selecting a GPX feature on the map can open its ancestors. Selecting a photo leaves its details as they are.
-- Checkboxes control what appears on the map independently of what is expanded in **Layers**. A child checkbox may look dimmed when its parent is hidden, but you can still change the child’s visibility setting.
-- Click a name or activate it with Enter or Space to select it. Use **Fit** where available. Double-click a waypoint or route point name to pan to it. This replaces the former **Reveal** button. Double-click a GPX entry, route, track, or segment name to fit its bounds, or a photo name to pan to its location.
-- Use the remove button on a card to remove one entry. **Delete all** asks “Remove all layers from the map?” and removes the entries only if you confirm.
+
+- **Select** a photo or GPX item by clicking its name. Click the same name again to clear the selection. With the name focused, Enter or Space does the same. Selecting an item may open a popup and pan the map to bring it into view.
+- **Fit** adjusts the map to a location or extent without changing the selection. It is disabled when no coordinates are available.
+- **Expand or collapse** a branch or a photo’s details with the disclosure button. Checkboxes control visibility on the map independently. When a hidden parent dims a child checkbox, you can still change the child’s visibility setting.
+- **Remove** a single entry with the remove button on its card. **Delete all** asks “Remove all layers from the map?” and removes the entries only if you confirm.
+
+**GPX** — A new entry with content starts expanded. Its **Waypoints**, **Routes**, and **Tracks** groups start collapsed, as do routes and tracks with children. Selecting a feature on the map can open its ancestors. **Fit** shows the extent of an entry, route, track, or segment. Each waypoint and route point also has a **Fit** button at the right end of its row to center the map on that point.
+
+**Photos** — **Fit** centers the map on the photo’s location. Details start expanded when a preview or capture time first becomes available. Photos with neither have no disclosure button. Selecting a photo leaves its details as they are. If you add, replace, or remove an image later, the panel and any open popup for that photo update automatically.
+
+**Collapse all** and **Expand all** apply to existing rows that support bulk disclosure, including branches inside collapsed groups. You can still open or close individual rows afterward. Reopening the panel restores each entry’s expansion state during the current page session. New entries use their default state.
 
 The [viewer sample](../samples/viewer/index.html) combines GPX and photos. Expand **Tracks** and select a track name to show its distance markers. Select the same name again to clear the selection. The [embed gallery](../samples/embed/index.html) demonstrates separate map instances.
 
@@ -163,9 +169,9 @@ await app.ready;
 
 EXIF GPS coordinates take precedence. A photo without GPS can receive an inferred location from a matching GPX timeline supplied by an installed GPX domain. For this, add `tilia-gpx-input` and load the timestamped GPX before the photo; a GPX renderer is optional for inference. Inference may fail to find a location, in which case no photo marker is shown.
 
-The inferred result is saved on the Photo entry. Later GPX changes or deletion do not automatically relocate it. In **Layers**, select a photo by clicking its name and use **Fit** to center and zoom the map on its location.
+The inferred result is saved on the Photo entry. Later GPX changes or deletion do not automatically relocate it. **Fit** in **Layers** uses this saved location.
 
-For photos with a capture time and no EXIF GPS, the **Photo time** menu beside **Fit** adjusts how the capture time is matched against the GPX timeline for location inference. It is available before and after a match is found. Choose `auto`, `local`, `utc`, or **Custom offset** (sign plus hours/minutes). Commit custom fields with Enter or by moving focus outside the offset controls. The capture date shows the interpreted UTC offset when available. `local` uses the browser's time zone on the capture date, including daylight saving time. Unresolved `auto` shows the capture date without an offset. Photos with EXIF GPS show the original capture date without an offset. Photos without a capture time display `-`. Both omit the menu.
+For photos with a capture time and no EXIF GPS, the time zone menu in the **Layers** photo details adjusts how the capture time is matched against the GPX timeline for location inference. It is available before and after a match is found. Choose `auto`, `local`, **UTC**, or **Custom offset** (sign plus hours/minutes). Commit custom fields with Enter or by moving focus outside the offset controls. The capture date shows the interpreted UTC offset when available. `local` uses the browser's time zone on the capture date, including daylight saving time. Unresolved `auto` shows the capture date without an offset. Photos with EXIF GPS show the original capture date without an offset. When a preview is available without a capture time, the details show `-` for the date. Photos with EXIF GPS or no capture time have no time zone menu.
 
 Changing the Photo's relevant data or time mode, or explicitly recomputing, can attempt new inference. Failed changes preserve the committed setting and position. Editing Photo time leaves the map viewport in place.
 
