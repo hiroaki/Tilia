@@ -1,6 +1,6 @@
 # Layers panel
 
-This reference describes Layers at the baseline in [SKILL.md](../SKILL.md). Paths are relative to the Tilia repository root. Treat measured relationships as the baseline for review and consult the current source for exact values.
+This reference builds on the layout and interaction baselines in [SKILL.md](../SKILL.md) and includes the approved row selection highlight. Paths are relative to the Tilia repository root. Treat measured relationships as the baseline for review and consult the current source for exact values.
 
 ## Structure and alignment
 
@@ -26,7 +26,9 @@ This reference describes Layers at the baseline in [SKILL.md](../SKILL.md). Path
 
 The category checkbox label also spans the title. A card uses an 8px radius, 4px block and 8px inline padding, and an 8px list gap. Layers body text uses 13px on a 20px line. Entry names are 14px bold. Category titles and counts use 12px with different weights. Metadata uses 12px on a 16px line. Derive first-line padding from the row minimum and line height. Native inputs and fonts can render differently from CSS box dimensions.
 
-- **Selection.** The owning card border is `#b4c6e4`. The pressed name gets a `#dce8fa` fill and normally `#1f4f99` ink. The selected surface includes the leaf icon where present and stops before trailing controls. Font metrics and control locations stay stable.
+- **Selection.** The owning card keeps a `#b4c6e4` border even when a GPX descendant is selected. Give only the selected item's own heading or row a `#dce8fa` fill with a 6px radius. Include its leading controls, icon, name and trailing tools through Fit or Remove. The pressed name normally uses `#1f4f99` ink. Keep the leaf icon in the name's color.
+- **Highlight boundaries.** A Photo or GPX entry highlight spans the full height of its wrapped heading. Leave Photo details, the GPX summary and child lists outside it. A selected GPX tree row starts at its existing grid edge, including the vacant disclosure slot on leaf rows. Keep the list indentation clear. Selecting a child leaves ancestor headings and rows unfilled.
+- **Interaction.** The fill groups controls visually. Only the name button toggles selection within the row. Preserve each control's hit area, Tab order, hover and disabled states. Keep keyboard focus visible independently of selection, with no changes to font metrics or control positions.
 - **Visibility.** A native checkbox records its own visibility preference. A closed ancestor gate changes effective map visibility. The regular checkbox accent is `#718092`. Inherited dimming uses `#767676` at `.42` input opacity. The child remains checked or unchecked according to its own preference, is focusable, and can be toggled. A real disabled control has a separate meaning.
 - **Focus, hover, and destructive actions.** Keep keyboard focus visible, including for dimmed checkboxes. Their outline is drawn separately through the label. Check the local focus, hover, disabled, and destructive tokens in the stylesheet. Painted SVG masks and native checkmarks can occupy less space than their interactive targets.
 
@@ -43,6 +45,7 @@ The category checkbox label also spans the title. A card uses an 8px radius, 4px
 
 ## Verify the actual panel
 
+- In `tests/smoke/layers-card-layout.spec.js`, check selection changes across Photo, GPX entry, Waypoint, Route, Route Point, Track and Segment. Verify the card border, a single highlighted heading or row, stable geometry and usable tools with both regular and coarse pointers.
 - Use the existing local fixture at `tests/fixtures/phase-4h/index.html` and relate checks to `tests/smoke/layers-card-layout.spec.js`. Its regular and touch-emulated panel widths are 296, 360, and 600px. These are measured fixture targets, not viewport breakpoints. The shared side shell switches to available width at viewport widths of 640px and below.
 - Compare parent and child centers, leaf and checkbox columns, text starts, first-line tool positions, and trailing edges. Use mixed GPX and Photo, long unbroken names, empty and collapsed states, absent tools, and a selected child under a visibility restriction. Inspect for overflow and overlapping targets. Verify Tab order, focus on collapse, and an operable dimmed child checkbox.
 - Choose the tests closest to the change. Use `tests/smoke/phase-b-layers.spec.js` for GPX disclosure and visibility interactions, `tests/smoke/photo-fixed-offset.spec.js` for Photo controls and mount lifetime, and `tests/phase-4g-production.test.js` or `tests/phase-4h-production.test.js` for state and adapter regressions.
