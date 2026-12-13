@@ -457,3 +457,94 @@ for (const hasTouch of [false, true]) {
     });
   });
 }
+
+for (const hasTouch of [false, true]) {
+  test.describe(`Layers selection with a ${hasTouch ? "coarse" : "fine"} pointer`, () => {
+    test.use({ hasTouch });
+
+    test("highlights only the selected heading or tree row and keeps its tools usable", async ({ page }) => {
+      await page.route(/^https?:/, route => new URL(route.request().url()).hostname === "127.0.0.1"
+        ? route.continue() : route.abort());
+      await page.setViewportSize({ width: hasTouch ? 320 : 1280, height: 1200 });
+      await page.goto("/tests/fixtures/phase-4h/");
+      await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true");
+      await page.evaluate(async ({ documentName, trackName, photoName }) => {
+        const { app, map } = window.phase4h;
+        map.setView([35, 135.8], 13);
+        const point = { lat: 35, lon: 135.8 };
+        const points = [{ ...point, name: "Lock" }, { lat: 35.01, lon: 135.81 }];
+        await app.domains.gpx.create({
+          name: documentName, waypoints: [{ ...point, name: "Start" }],
+          routes: [{ name: "Canal", points }], tracks: [{ name: trackName, segments: [{ points }] }],
+        });
+        await app.domains.photo.create({ data: { name: photoName, capturedAt: Date.UTC(2026, 3, 18), coordinate: point } });
+      }, { documentName, trackName, photoName });
+      await page.getByRole("button", { name: "Layers", exact: true }).click();
+      const panel = page.getByRole("dialog", { name: "Layers" });
+      const button = name => panel.getByRole("button", { name, exact: true });
+      await button("Expand all").click();
+      const cards = panel.locator(".tilia-layer-card");
+      const photo = cards.filter({ has: page.getByRole("button", { name: photoName, exact: true }) });
+      const geometry = () => panel.locator(".tilia-layer-card, .tilia-gpx-row, button, input, select")
+        .evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+      const before = await geometry();
+      const highlighted = () => panel.evaluate(root => {
+        const fill = "rgb(220, 232, 250)";
+        return [...root.querySelectorAll(".tilia-layer-card, .tilia-gpx-row")]
+          .filter(row => getComputedStyle(row, row.matches(".tilia-layer-card") ? "::before" : null).backgroundColor === fill)
+          .map(row => row.querySelector("button[aria-pressed]").textContent);
+      });
+      const details = photo.locator(".tilia-layer-card-body");
+      const normal = await details.evaluate(node => getComputedStyle(node).backgroundColor);
+      for (const name of [documentName, "Start", "Canal", "Lock", trackName, "Segment #1 (2 points)", photoName]) {
+        await button(name).click();
+        await expect(button(name)).toHaveAttribute("aria-pressed", "true");
+        expect(await highlighted()).toEqual([name]);
+        const owner = name === photoName ? photo : cards.first();
+        await expect(owner).toHaveCSS("border-top-color", "rgb(180, 198, 228)");
+        if (name === documentName || name === photoName) {
+          const fill = await owner.evaluate(card => {
+            const style = getComputedStyle(card, "::before");
+            return { width: parseFloat(style.width), height: parseFloat(style.height) };
+          });
+          const first = await owner.locator(".tilia-layer-adapter-leading").boundingBox();
+          const last = await owner.getByRole("button", { name: "Remove", exact: true }).boundingBox();
+          expect(fill.width).toBeCloseTo(last.x + last.width - first.x, 0);
+          expect(fill.height).toBeCloseTo((await button(name).boundingBox()).height, 0);
+        }
+        expect(await geometry()).toEqual(before);
+        await expect(details).toHaveCSS("background-color", normal);
+        if (name === trackName) {
+          const picker = panel.getByLabel(`Change color of ${trackName}`);
+          await picker.click({ trial: true });
+          await picker.fill("#ff3300");
+          await expect(picker).toHaveValue("#ff3300");
+          await expect(button(name)).toHaveAttribute("aria-pressed", "true");
+        }
+      }
+      await button(photoName).press("Space");
+      await expect(button(photoName)).toHaveAttribute("aria-pressed", "false");
+      expect(await highlighted()).toEqual([]);
+      await button(photoName).press("Enter");
+      await page.keyboard.press("Tab");
+      const fit = button(`Fit ${photoName}`);
+      await expect(fit).toBeFocused();
+      await expect(fit).toHaveCSS("outline-style", "solid");
+      await fit.hover();
+      await expect(fit).toHaveCSS("background-color", "rgb(238, 241, 244)");
+      await fit.click();
+      await button(`Toggle ${photoName}`).click();
+      await expect(details).toBeHidden();
+      await expect(button(photoName)).toHaveAttribute("aria-pressed", "true");
+      await photo.getByRole("checkbox").uncheck();
+      await expect(button(photoName)).toHaveAttribute("aria-pressed", "false");
+      await button(photoName).click();
+      await expect(button(photoName)).toHaveAttribute("aria-pressed", "true");
+      const remove = photo.getByRole("button", { name: "Remove", exact: true });
+      await remove.hover();
+      await expect(remove).toHaveCSS("background-color", "rgb(253, 240, 239)");
+      await remove.click();
+      await expect(photo).toHaveCount(0);
+    });
+  });
+}

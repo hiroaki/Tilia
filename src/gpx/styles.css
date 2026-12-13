@@ -14,6 +14,10 @@
   align-items: start;
   min-block-size: var(--layer-row-size);
 }
+.tilia-gpx-row:has(> .tilia-gpx-node[aria-pressed="true"], > .tilia-gpx-color-name > .tilia-gpx-node[aria-pressed="true"]) {
+  background: var(--layer-selection);
+  border-radius: 6px;
+}
 .tilia-gpx-row > .tilia-layer-disclosure { grid-area: 1 / 1; }
 .tilia-gpx-color-name { grid-area: 1 / 3; }
 .tilia-gpx-row > .tilia-gpx-fit { grid-area: 1 / 4; }

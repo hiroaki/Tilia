@@ -106,6 +106,15 @@
   grid-column: 1 / -1;
   grid-row: 2;
 }
+/* Paint behind the heading controls only. A selected descendant also marks the card border. */
+.tilia-layer-card:has(> .tilia-layer-card-heading .tilia-layer-name[aria-pressed="true"])::before {
+  content: "";
+  grid-area: 1 / 1 / 2 / -1;
+  align-self: stretch;
+  background: var(--layer-selection);
+  border-radius: 6px;
+  pointer-events: none;
+}
 .tilia-layer-check-slot {
   display: grid;
   flex: none;
@@ -141,7 +150,7 @@
 .tilia-layer-card button.tilia-layer-name { min-block-size: var(--layer-row-size); cursor: pointer; }
 .tilia-layers-panel-content :is(.tilia-layer-name, .tilia-layer-label):hover { background: var(--layer-hover); }
 .tilia-layers-panel-content :is(.tilia-layer-name, .tilia-layer-label)[aria-pressed="true"] {
-  background: var(--layer-selection);
+  background: transparent;
   color: var(--layer-name-color, var(--layer-selected-ink));
 }
 .tilia-layer-selected { border-color: var(--layer-selected-border); }
