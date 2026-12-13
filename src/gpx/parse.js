@@ -334,6 +334,7 @@ export async function parseGpxFile(file, options = {}) {
   const routeLimits = resolveRouteLimits(options);
   const xmlText = await readText(file, { signal, scope });
   check();
+  scope?.assertAlive();
   const parsed = parseLimitedGpxText(xmlText, { fileName, createDomParser }, hardLimits, routeLimits);
   check();
   return parsed;
