@@ -21,6 +21,7 @@ test("Phase 4H real GPX file, numbered route click, tree selection, style/visibi
   await expect(page.locator(".leaflet-popup")).toHaveCount(0);
   expect(await page.evaluate(() => { const f = window.phase4h; let crosshairs = 0; f.map.eachLayer((l) => { if (l.options.icon?.options.className === "tilia-selection-crosshair") crosshairs++; }); return { selected: !!f.app.selection.getCurrent(), crosshairs }; })).toEqual({ selected: true, crosshairs: 1 });
   await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("button", { name: "Toggle Routes", exact: true }).click();
   await page.getByRole("button", { name: "Scenic route", exact: true }).click();
   await expect(page.locator(".leaflet-popup")).toContainText("Type: route");
   const state = await page.evaluate(async () => {

@@ -17,6 +17,8 @@ async function ready(page) {
     })).id;
   });
   await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("button", { name: "Toggle Routes", exact: true }).click();
+  await page.getByRole("button", { name: "Toggle Tracks", exact: true }).click();
 }
 const swatches = page => page.locator(".tilia-gpx-swatch");
 
@@ -183,6 +185,8 @@ test("a route color change can be retried after a marker update fails", async ({
       }
     });
   });
+  await page.locator(".tilia-layer-item").filter({ has: page.getByRole("button", { name: "Other GPX", exact: true }) })
+    .getByRole("button", { name: "Toggle Routes", exact: true }).click();
   await expect(picker(page, "Other route")).toBeEnabled();
   await changeColor(route, "#ce1201");
   await expect(route).toHaveValue("#ce1201");

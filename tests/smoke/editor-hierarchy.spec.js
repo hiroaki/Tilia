@@ -474,6 +474,8 @@ test("Save Copy, actual Export, and standard Input preserve empty Track and Segm
   await expect(button(page, "Start Edit")).toBeEnabled();
 
   await button(page, "Layers").click();
+  for (const tracks of await button(page, "Toggle Tracks").all()) await tracks.click();
+  for (const track of await button(page, /^Toggle Retained (track|segment)$/).all()) await track.click();
   await expect(button(page, "Retained track").first()).toBeVisible();
   for (const name of ["Fit Retained track", "Fit Segment #1 (0 points)"]) {
     const fitButtons = page.getByRole("button", { name, exact: true });

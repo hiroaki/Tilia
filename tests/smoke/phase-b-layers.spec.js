@@ -41,6 +41,7 @@ async function snapshot(page) {
 
 test('ordinary checkbox and selection updates preserve DOM, scroll and checkbox focus', async ({ page }) => {
   await ready(page, true);
+  await page.locator('.tilia-layer-item').nth(4).getByRole('button', { name: 'Toggle Tracks', exact: true }).click();
   const checkbox = page.getByRole('checkbox', { name: 'Entry 4 show track 1', exact: true });
   await checkbox.scrollIntoViewIfNeeded(); await checkbox.focus();
   await observe(page);
@@ -73,7 +74,7 @@ test('ordinary checkbox and selection updates preserve DOM, scroll and checkbox 
 test('category checkbox precedes its label; keyboard visibility changes preserve selection isolation', async ({ page }) => {
   await ready(page);
   const category = page.getByRole('checkbox', { name: 'Entry 0 tracks', exact: true });
-  expect(await category.evaluate((node) => node.parentElement.firstElementChild === node && node.nextElementSibling.textContent === 'tracks')).toBe(true);
+  expect(await category.evaluate((node) => node.parentElement.firstElementChild === node && node.nextElementSibling.textContent === 'Tracks (2)')).toBe(true);
   await observe(page);
   await category.focus(); await page.keyboard.press('Space'); await expect(category).not.toBeChecked(); await expect(category).toBeEnabled();
   expect(await page.evaluate(() => window.phase4h.app.selection.getCurrent())).toBeNull();
@@ -82,6 +83,7 @@ test('category checkbox precedes its label; keyboard visibility changes preserve
   const dom = await snapshot(page);
   expect(dom).toMatchObject({ mutations: 0, rows: true, trees: true });
   await expect(category).toBeFocused();
+  await page.getByRole('button', { name: 'Toggle Tracks', exact: true }).click();
   const name = page.getByRole('button', { name: 'Track 0', exact: true });
   await name.focus(); await page.keyboard.press('Enter'); await expect(name).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.leaflet-popup')).toHaveCount(1);
@@ -93,7 +95,10 @@ test('category checkbox precedes its label; keyboard visibility changes preserve
 });
 
 test('addition, removal and replacement keep surviving rows, populated categories and scoped cleanup', async ({ page }) => {
-  await ready(page); await observe(page);
+  await ready(page);
+  await page.getByRole('button', { name: 'Toggle Tracks', exact: true }).click();
+  await page.getByRole('button', { name: 'Toggle Routes', exact: true }).click();
+  await observe(page);
   await expect(page.getByRole('button', { name: 'Empty track 0', exact: true })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Empty route 0', exact: true })).toHaveCount(1);
   await expect(page.locator('.tilia-gpx-segment')).toHaveCount(2);
@@ -125,4 +130,55 @@ test('addition, removal and replacement keep surviving rows, populated categorie
   await expect(page.locator('.tilia-layer-list')).toHaveCount(0);
   await page.evaluate(() => { window.phase4h.staleEntryToggle.checked = false; window.phase4h.staleEntryToggle.dispatchEvent(new Event('change')); });
   expect(await page.evaluate(() => window.phase4h.app.entries.get(window.phase4h.added).visible)).toBe(true);
+});
+
+test('keyboard disclosure skips hidden rows and retains child state on a narrow panel', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 750 });
+  await ready(page);
+  const button = name => page.getByRole('button', { name, exact: true });
+  const tracks = button('Toggle Tracks'), branch = button('Toggle Track 0'), segment = button('Segment #1 (2 points)');
+  const entry = button('Toggle Entry 0');
+  const entryCheckbox = page.locator('.tilia-layer-item').getByRole('checkbox', { name: /^Show entry / });
+  const name = button('Entry 0');
+  const [disclosureBox, checkboxBox, nameBox] = await Promise.all([
+    entry.boundingBox(), entryCheckbox.boundingBox(), name.boundingBox(),
+  ]);
+  expect(disclosureBox.x + disclosureBox.width).toBeLessThan(checkboxBox.x);
+  expect(checkboxBox.x + checkboxBox.width).toBeLessThan(nameBox.x);
+  await entry.focus();
+  for (const control of [entryCheckbox, name, button('Fit Entry 0'), button('Remove')]) {
+    await page.keyboard.press('Tab');
+    await expect(control).toBeFocused();
+  }
+  await expect(entry).toHaveAttribute('aria-expanded', 'true');
+  await expect(tracks).toHaveAttribute('aria-expanded', 'false');
+  await expect(branch).toHaveCount(0);
+  const routeCheckbox = page.getByRole('checkbox', { name: 'Entry 0 routes', exact: true });
+  await routeCheckbox.focus();
+  await page.keyboard.press('Tab');
+  await expect(tracks).toBeFocused();
+
+  await tracks.focus();
+  await page.keyboard.press('Enter');
+  await expect(branch).toHaveAttribute('aria-expanded', 'false');
+  await branch.focus();
+  await page.keyboard.press('Space');
+  await expect(segment).toBeVisible();
+  await segment.focus();
+  await tracks.evaluate(node => node.click());
+  await expect(tracks).toBeFocused();
+  await expect(segment).toHaveCount(0);
+  await page.keyboard.press('Shift+Tab');
+  await expect(routeCheckbox).toBeFocused();
+
+  await entry.click();
+  await expect(page.locator('.tilia-layer-meta')).toBeVisible();
+  await button('Close').click();
+  await button('Layers').click();
+  await expect(entry).toHaveAttribute('aria-expanded', 'false');
+  await entry.click();
+  await tracks.click();
+  await expect(branch).toHaveAttribute('aria-expanded', 'true');
+  await expect(segment).toBeVisible();
+  expect(await page.locator('.tilia-layer-list').evaluate(list => list.scrollWidth <= list.clientWidth)).toBe(true);
 });

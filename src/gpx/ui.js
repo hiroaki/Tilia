@@ -1,4 +1,5 @@
 import { domainMount } from "../ui/domain-mount.js";
+import { mountLayerDisclosure } from "../ui/layer-disclosure.js";
 import { listen, node } from "../ui/scoped-dom.js";
 import { resolveGpxTarget } from "./document.js";
 import { formatGpxSummary, getTrackDisplayName } from "./interpretation.js";
@@ -15,10 +16,51 @@ function sameTreeStructure(previous, next) {
     && previous.routes.every((route, i) => route.points.length === next.routes[i].points.length);
 }
 
+const categoryLabels = { waypoints: "Waypoints", routes: "Routes", tracks: "Tracks" };
+
+export function createGpxTreeState() {
+  return { entryOpen: true, categories: new Set(), tracks: new Set(), routes: new Set() };
+}
+
+export function resetGpxTreeState(state, data) {
+  state.tracks.clear();
+  state.routes.clear();
+  for (const category of state.categories) {
+    if (!data[category].length) state.categories.delete(category);
+  }
+}
+
 export function mountGpxRow(input) {
-  const { container, scope, entry, gpx, selection, report, entries, map, colorService, subscribeColors } = input;
+  const { container, leading, scope, entry, gpx, selection, report, map, colorService, subscribeColors } = input;
+  const header = input.header ?? container;
+  const state = input.treeState ?? createGpxTreeState();
   const model = domainMount({ ...input, domain: gpx });
   let structure, structuralScope, viewRevision, projections = [], colorProjections = [], buttons = [];
+  let disclosures = [], summary;
+  const renderExpansion = () => {
+    for (const { project } of disclosures) project();
+    if (disclosures.length) summary.hidden = state.entryOpen;
+  };
+  const setAllExpanded = (expanded) => {
+    for (const { setOpen } of disclosures) setOpen(expanded);
+    renderExpansion();
+  };
+  const expandAncestors = (ref) => {
+    switch (ref.kind) {
+      case "document": return;
+      case "waypoint": state.categories.add("waypoints"); break;
+      case "route-point": state.routes.add(ref.routeIndex);
+      // Fall through to the shared ancestor.
+      case "route": state.categories.add("routes"); break;
+      case "segment":
+      case "track-point": state.tracks.add(ref.trackIndex);
+      // Fall through to the shared ancestor.
+      case "track": state.categories.add("tracks"); break;
+      default: return;
+    }
+    state.entryOpen = true;
+    renderExpansion();
+  };
   const renderColors = (view) => {
     for (const project of colorProjections) project(view);
   };
@@ -41,16 +83,35 @@ export function mountGpxRow(input) {
     for (const project of projections) project(view);
     renderColors(view);
     renderSelection();
+    renderExpansion();
   };
   const rebuild = (data) => {
     structure = data; void structuralScope?.dispose().catch(report); container.replaceChildren();
+    leading?.replaceChildren();
+    if (header !== container) header.replaceChildren();
+    disclosures = [];
     structuralScope = scope.child({ label: "gpx-tree" }); projections = []; colorProjections = []; buttons = [];
     const child = structuralScope;
-    const select = (parent, label, target, className = "tilia-gpx-node") => {
-      let nameGroup = parent;
+    const disclose = (row, isOpen, setOpen) => {
+      const disclosure = mountLayerDisclosure(row, child, () => {
+        setOpen(!isOpen());
+        renderExpansion();
+      }, report);
+      return (list, name) => {
+        disclosures.push({ setOpen, project: () => disclosure.project(list, isOpen()) });
+        projections.push(() => disclosure.button.setAttribute("aria-label", `Toggle ${name()}`));
+      };
+    };
+    const discloseMember = (row, members, key) => disclose(row, () => members.has(key), (open) => {
+      if (open) members.add(key);
+      else members.delete(key);
+    });
+    const select = (parent, label, target, className = "tilia-layer-label tilia-gpx-node") => {
+      const hasColor = target.kind === "track" || target.kind === "route";
+      const nameGroup = hasColor ? node(parent, "span", "tilia-gpx-color-name") : parent;
+      const button = node(nameGroup, "button", className, label); button.type = "button"; buttons.push({ button, target });
       let picker;
-      if (target.kind === "track" || target.kind === "route") {
-        nameGroup = node(parent, "span", "tilia-gpx-color-name");
+      if (hasColor) {
         const colorSlot = node(nameGroup, "span", "tilia-gpx-color-slot");
         const swatch = node(colorSlot, "span", "tilia-gpx-swatch");
         swatch.setAttribute("aria-hidden", "true");
@@ -77,7 +138,6 @@ export function mountGpxRow(input) {
           }, report);
         } else colorProjections.push(({ snapshot }) => { swatch.style.backgroundColor = resolveGpxStyle(snapshot).color; });
       }
-      const button = node(nameGroup, "button", className, label); button.type = "button"; buttons.push({ button, target });
       projections.push((view) => {
         const value = resolveGpxTarget(view.snapshot.data, target);
         const text = target.kind === "document" ? value.name : target.kind === "track" ? getTrackDisplayName(value, target.trackIndex) : target.kind === "segment" ? `Segment #${target.segmentIndex + 1} (${value.points.length} points)` : value.name || label;
@@ -122,28 +182,40 @@ export function mountGpxRow(input) {
           );
         }
       };
-      const action = node(parent, "button", isPoint ? "tilia-control-button tilia-gpx-reveal" : "tilia-control-button tilia-gpx-fit", isPoint ? "Reveal" : "Fit");
-      action.type = "button";
-      projections.push((view) => {
-        action.disabled = isPoint ? !coordinate(view) : !extent(view);
-        action.setAttribute("aria-label", `${isPoint ? "Reveal" : "Fit"} ${button.textContent}`);
-        action.title = action.disabled ? "No coordinates available" : "";
-      });
-      listen(child, action, "click", navigate, report);
+      if (!isPoint) {
+        const action = node(parent, "button", "tilia-control-button tilia-layer-fit tilia-gpx-fit");
+        action.type = "button";
+        projections.push((view) => {
+          action.disabled = !extent(view);
+          action.setAttribute("aria-label", `Fit ${button.textContent}`);
+          action.title = action.disabled ? "No coordinates available" : "Fit";
+        });
+        listen(child, action, "click", navigate, report);
+      }
       listen(child, button, "dblclick", (event) => { event.preventDefault(); return navigate(); }, report);
+      return button;
     };
-    select(container, data.name, { kind: "document" }, "tilia-layer-name");
-    const summary = node(container, "div", "tilia-layer-meta"); projections.push((v) => {
+    const categories = Object.keys(categoryLabels).filter((category) => data[category].length);
+    const documentRow = node(header, "div", "tilia-layer-heading-content");
+    const disclosure = categories.length && disclose(leading ?? documentRow, () => state.entryOpen, (open) => { state.entryOpen = open; });
+    const name = select(documentRow, data.name, { kind: "document" }, "tilia-layer-name");
+    summary = node(container, "div", "tilia-layer-meta tilia-gpx-summary");
+    projections.push((v) => {
       const text = formatGpxSummary(v.snapshot.data);
       if (summary.textContent !== text) summary.textContent = text;
     });
-    const categories = ["tracks", "routes", "waypoints"].filter((category) => data[category].length);
-    if (!categories.length) return;
+    input.setExpansionHandler?.(disclosure ? setAllExpanded : null);
+    if (!disclosure) return;
     const tree = node(container, "ul", "tilia-gpx-tree");
+    disclosure(tree, () => name.textContent);
     for (const category of categories) {
-      const item = node(tree, "li", "tilia-gpx-category"), label = node(item, "label", "tilia-gpx-category-label");
-      const toggle = node(label, "input", "tilia-gpx-category-visible"); toggle.type = "checkbox"; model.controls.add(toggle); child.defer(() => model.controls.delete(toggle));
-      node(label, "span", "", category);
+      const item = node(tree, "li", "tilia-gpx-category");
+      const row = node(item, "div", "tilia-gpx-row");
+      const disclosure = discloseMember(row, state.categories, category);
+      const label = node(row, "label", "tilia-gpx-category-label");
+      const toggle = node(label, "input", "tilia-layer-checkbox tilia-gpx-category-visible"); toggle.type = "checkbox"; model.controls.add(toggle); child.defer(() => model.controls.delete(toggle));
+      const title = node(label, "span", "tilia-gpx-category-name", categoryLabels[category]);
+      node(title, "span", "tilia-gpx-category-count", ` (${data[category].length})`);
       projections.push((v) => {
         toggle.setAttribute("aria-label", `${v.snapshot.data.name} ${category}`);
         toggle.checked = v.snapshot.preferences[`${category}Visible`];
@@ -153,8 +225,13 @@ export function mountGpxRow(input) {
         await clearSelectionHiddenByGpxCheckbox(input, v, { category, visible });
       }, render); }, report);
       const children = node(item, "ul", "tilia-gpx-children");
+      disclosure(children, () => categoryLabels[category]);
       if (category === "tracks") data.tracks.forEach((track, trackIndex) => {
-        const branch = node(children, "li", "tilia-gpx-track"), check = node(branch, "input", "tilia-gpx-track-visible"); check.type = "checkbox"; model.controls.add(check); child.defer(() => model.controls.delete(check));
+        const branch = node(children, "li", "tilia-gpx-track");
+        const row = node(branch, "div", "tilia-gpx-row");
+        const disclosure = track.segments.length && discloseMember(row, state.tracks, trackIndex);
+        const visibility = node(row, "label", "tilia-layer-check-slot");
+        const check = node(visibility, "input", "tilia-layer-checkbox tilia-gpx-track-visible"); check.type = "checkbox"; model.controls.add(check); child.defer(() => model.controls.delete(check));
         projections.push((v) => {
           check.setAttribute("aria-label", `${v.snapshot.data.name} show track ${trackIndex + 1}`);
           check.checked = v.snapshot.preferences.trackVisibility[trackIndex] !== false;
@@ -163,13 +240,18 @@ export function mountGpxRow(input) {
           await gpx.setTrackVisibility(entry.id, { trackIndex, visible }, { expectedRevision: v.revision });
           await clearSelectionHiddenByGpxCheckbox(input, v, { trackIndex, visible });
         }, render); }, report);
-        select(branch, getTrackDisplayName(track, trackIndex), { kind: "track", trackIndex });
-        if (!track.segments.length) return;
+        const name = select(row, getTrackDisplayName(track, trackIndex), { kind: "track", trackIndex });
+        if (!disclosure) return;
         const segments = node(branch, "ul", "tilia-gpx-segments");
-        track.segments.forEach((segment, segmentIndex) => select(node(segments, "li", "tilia-gpx-segment"), `Segment #${segmentIndex + 1} (${segment.points.length} points)`, { kind: "segment", trackIndex, segmentIndex }));
+        disclosure(segments, () => name.textContent);
+        track.segments.forEach((segment, segmentIndex) => select(node(segments, "li", "tilia-gpx-row tilia-gpx-segment"), `Segment #${segmentIndex + 1} (${segment.points.length} points)`, { kind: "segment", trackIndex, segmentIndex }));
       });
       else if (category === "routes") data.routes.forEach((route, routeIndex) => {
-        const branch = node(children, "li", "tilia-gpx-route"), check = node(branch, "input", "tilia-gpx-route-visible"); check.type = "checkbox"; model.controls.add(check); child.defer(() => model.controls.delete(check));
+        const branch = node(children, "li", "tilia-gpx-route");
+        const row = node(branch, "div", "tilia-gpx-row");
+        const disclosure = route.points.length && discloseMember(row, state.routes, routeIndex);
+        const visibility = node(row, "label", "tilia-layer-check-slot");
+        const check = node(visibility, "input", "tilia-layer-checkbox tilia-gpx-route-visible"); check.type = "checkbox"; model.controls.add(check); child.defer(() => model.controls.delete(check));
         projections.push((v) => {
           check.setAttribute("aria-label", `${v.snapshot.data.name} show route ${routeIndex + 1}`);
           check.checked = v.snapshot.preferences.routeVisibility[routeIndex] !== false;
@@ -178,20 +260,28 @@ export function mountGpxRow(input) {
           await gpx.setRouteVisibility(entry.id, { routeIndex, visible }, { expectedRevision: v.revision });
           await clearSelectionHiddenByGpxCheckbox(input, v, { routeIndex, visible });
         }, render); }, report);
-        select(branch, `Route #${routeIndex + 1}`, { kind: "route", routeIndex });
-        if (!route.points.length) return;
-        const points = node(branch, "ul", "tilia-gpx-route-points"); route.points.forEach((point, pointIndex) => select(node(points, "li", ""), `Point #${pointIndex + 1}`, { kind: "route-point", routeIndex, pointIndex }));
+        const name = select(row, `Route #${routeIndex + 1}`, { kind: "route", routeIndex });
+        if (!disclosure) return;
+        const points = node(branch, "ul", "tilia-gpx-route-points");
+        disclosure(points, () => name.textContent);
+        route.points.forEach((point, pointIndex) => select(node(points, "li", "tilia-gpx-row"), `Point #${pointIndex + 1}`, { kind: "route-point", routeIndex, pointIndex }));
       });
-      else data.waypoints.forEach((point, waypointIndex) => select(node(children, "li", ""), `Waypoint #${waypointIndex + 1}`, { kind: "waypoint", waypointIndex }));
+      else data.waypoints.forEach((point, waypointIndex) => select(node(children, "li", "tilia-gpx-row"), `Waypoint #${waypointIndex + 1}`, { kind: "waypoint", waypointIndex }));
     }
   };
-  if (entries) {
-    const subscription = entries.subscribe((event) => {
-      if (event.entry?.id === entry.id || event.current?.id === entry.id || event.previous?.id === entry.id || event.type === "cleared") model.update(render);
-    }, { emitCurrent: false }); scope.defer(() => subscription.unsubscribe(), { retry: "safe" });
-  }
-  const subscription = selection.subscribe(({ previous, current }) => {
-    if (previous?.entryId === entry.id || current?.entryId === entry.id) model.update(renderSelection);
+  model.subscribe(render, (event) => {
+    if (!input.treeState && event.type === "domain-changed" && event.entry.id === entry.id && event.change?.type === "replace-data") {
+      model.update(({ snapshot }) => resetGpxTreeState(state, snapshot.data));
+    }
+  });
+  const subscription = selection.subscribe(({ previous, current, reason }) => {
+    if (previous?.entryId !== entry.id && current?.entryId !== entry.id) return;
+    model.update(({ revision }) => {
+      if (reason === "requested" && current?.entryId === entry.id && current.domain === entry.domain && current.ref.revision === revision) {
+        expandAncestors(current.ref);
+      }
+      renderSelection();
+    });
   });
   scope.defer(() => subscription.unsubscribe(), { retry: "safe" });
   subscribeColors?.(() => model.update(renderColors));

@@ -1,4 +1,5 @@
 import { domainMount } from "../ui/domain-mount.js";
+import { mountLayerDisclosure } from "../ui/layer-disclosure.js";
 import { listen, node } from "../ui/scoped-dom.js";
 import { buildFixedOffsetTimeMode, parseFixedOffsetMinutes, splitFixedOffsetTimeMode } from "../core/photo-time-utils.js";
 
@@ -41,12 +42,15 @@ function formatRowCaptured({ data: { capturedAt, hasGps }, derived: { resolvedTi
   return `${wallTime} ${offset}`;
 }
 
-export function mountPreview({ container, scope, entry, photo, report, className, entries, withdraw }) {
+export function mountPreview({ container, scope, entry, photo, report, className, entries, withdraw, onAvailabilityChange }) {
   const image = node(container, "img", className);
   image.alt = photo.get(entry.id).snapshot.data.name;
   let preview = null;
   let rebindQueued = false;
-  const clear = () => image.removeAttribute("src");
+  const clear = () => {
+    image.removeAttribute("src");
+    if (scope.alive) onAvailabilityChange?.(false);
+  };
   const invalidated = () => {
     clear();
     preview?.signal.removeEventListener("abort", invalidated);
@@ -62,7 +66,10 @@ export function mountPreview({ container, scope, entry, photo, report, className
       preview = photo.getPreview(entry.id, { scope });
       if (!preview) { clear(); return; }
       preview.signal.addEventListener("abort", invalidated, { once: true });
-      if (preview.isCurrent()) image.src = preview.readUrl(); else invalidated();
+      if (preview.isCurrent()) {
+        image.src = preview.readUrl();
+        onAvailabilityChange?.(true);
+      } else invalidated();
     } catch (error) { clear(); if (scope.alive) report(error); }
   };
   listen(scope, image, "error", () => { if (preview?.isCurrent()) clear(); }, report);
@@ -72,15 +79,31 @@ export function mountPreview({ container, scope, entry, photo, report, className
 
 export function mountPhotoRow(input) {
   const { container, scope, entry, photo, selection, report, map } = input;
+  const state = input.state ?? { expanded: true };
   const model = domainMount({ ...input, domain: photo });
-  let image;
-  let timeForm;
-  container.classList.add("tilia-photo-layer-content");
-  const text = node(container, "div", "tilia-photo-row-text");
-  const button = node(text, "button", "tilia-layer-name"); button.type = "button";
+  let image, timeForm, hasPreview = false, hasDetails;
+  const header = node(input.header ?? container, "div", "tilia-layer-heading-content");
+  const disclosure = mountLayerDisclosure(input.leading ?? header, scope, () => setExpanded(!state.expanded), report);
+  const button = node(header, "button", "tilia-layer-name"); button.type = "button";
+  const fit = node(header, "button", "tilia-control-button tilia-layer-fit tilia-photo-fit"); fit.type = "button";
+  const details = node(container, "div", "tilia-photo-layer-content");
+  const text = node(details, "div", "tilia-photo-row-text");
   const meta = node(text, "div", "tilia-layer-meta");
-  const navigation = node(text, "div", "tilia-photo-navigation");
-  const fit = node(navigation, "button", "tilia-control-button tilia-photo-fit", "Fit"); fit.type = "button";
+  const setExpanded = (expanded) => {
+    state.expanded = expanded;
+    disclosure.project(details, expanded);
+  };
+  const updateDetails = () => {
+    const available = hasPreview || meta.textContent !== "-";
+    if (hasDetails !== available) {
+      hasDetails = available;
+      if (!available && disclosure.button === details.ownerDocument.activeElement) button.focus();
+      disclosure.button.hidden = !available;
+      input.setExpansionHandler?.(available ? setExpanded : null);
+    }
+    if (available) disclosure.project(details, state.expanded);
+    else details.hidden = true;
+  };
   const coordinate = (view) => {
     const point = view.snapshot.data.coordinate ?? view.snapshot.derived.inferredLocation;
     return point && Number.isFinite(point.lat) && Number.isFinite(point.lon) ? point : null;
@@ -88,17 +111,19 @@ export function mountPhotoRow(input) {
   const render = (view) => {
     const { data } = view.snapshot;
     button.textContent = data.name; if (image) image.alt = data.name;
+    disclosure.button.setAttribute("aria-label", `Toggle ${data.name}`);
     meta.textContent = formatRowCaptured(view.snapshot);
     fit.disabled = !coordinate(view);
     fit.setAttribute("aria-label", `Fit ${data.name}`);
-    fit.title = fit.disabled ? "No coordinates available" : "";
+    fit.title = fit.disabled ? "No coordinates available" : "Fit";
     if (canEditPhotoTime(data)) {
-      timeForm ??= mountPhotoTime({ ...input, container: text, navigation, scope: scope.child({ label: "photo-time" }) });
+      timeForm ??= mountPhotoTime({ ...input, container: text, scope: scope.child({ label: "photo-time" }) });
       timeForm.render(view);
     } else if (timeForm) {
       timeForm.close();
       timeForm = null;
     }
+    updateDetails();
   };
   const renderSelection = () => {
     button.setAttribute("aria-pressed", String(selection.getCurrent()?.entryId === entry.id));
@@ -123,7 +148,10 @@ export function mountPhotoRow(input) {
   model.subscribe(render);
   const subscription = selection.subscribe(() => model.update(renderSelection)); scope.defer(() => subscription.unsubscribe(), { retry: "safe" });
   renderSelection();
-  model.update(render); image = mountPreview({ ...input, className: "tilia-layer-thumbnail" });
+  model.update(render);
+  image = mountPreview({ ...input, container: details, className: "tilia-layer-thumbnail",
+    onAvailabilityChange(available) { hasPreview = available; updateDetails(); },
+  });
 }
 export function mountPhotoPopup({ container, scope, selection, photo, report }) {
   container.classList.add("tilia-popup");
@@ -148,9 +176,9 @@ export function mountPhotoPopup({ container, scope, selection, photo, report }) 
   }
 }
 function mountPhotoTime(input) {
-  const { container, navigation, scope, entry, photo, report } = input;
+  const { container, scope, entry, photo, report } = input;
   const model = domainMount({ ...input, domain: photo });
-  const select = node(navigation, "select", "tilia-control-select tilia-photo-time-mode-select"); model.controls.add(select);
+  const select = node(container, "select", "tilia-control-select tilia-photo-time-mode-select"); model.controls.add(select);
   for (const mode of ["auto", "local", "utc", "custom"]) { const option = node(select, "option", "", mode === "custom" ? "Custom offset" : mode === "utc" ? "UTC" : mode); option.value = mode; }
   const custom = node(container, "div", "tilia-photo-time-custom");
   const sign = node(custom, "select", "tilia-control-select tilia-photo-time-sign");

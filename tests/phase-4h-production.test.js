@@ -435,7 +435,7 @@ describe("Phase 4H production rendering and independent presentation", () => {
     const entry = await f.app.domains.gpx.create(evidence()); await settle();
     byClass(f.map.container, "tilia-control-button")[0].click(); await settle();
     expect(byClass(f.map.container, "tilia-gpx-segment")).toHaveLength(1);
-    const toggle = byClass(f.map.container, "tilia-gpx-category-visible")[0]; toggle.checked = false; toggle.dispatchEvent(new Event("change")); await settle();
+    const toggle = byClass(f.map.container, "tilia-gpx-category-visible").find(n => n.attributes["aria-label"].endsWith(" tracks")); toggle.checked = false; toggle.dispatchEvent(new Event("change")); await settle();
     expect(f.app.domains.gpx.get(entry.id).revision).toBe(2); expect(f.ownedLayers()).toHaveLength(0);
     await f.app.domains.gpx.setStylePreset(entry.id, "amber", { expectedRevision: 2 }); await settle();
     expect(f.app.domains.gpx.get(entry.id).snapshot.preferences.stylePresetId).toBe("amber");
@@ -527,7 +527,7 @@ describe("Phase A GPX selection and popup UX", () => {
     if (open) expect(popupIn(f).options.autoPan).toBe(false);
   });
 
-  it("toggles Layers names and preserves Reveal/Fit actions", async () => {
+  it("toggles Layers names and preserves double-click and Fit actions", async () => {
     const f = await fixture(phaseAPlugins), entry = await f.app.domains.gpx.create(phaseAData()); await settle(); launch(f, "Layers"); await settle();
     const name = byClass(f.map.container, "tilia-gpx-node").find((node) => node.textContent === "Waypoint A");
     name.click(); await settle(); expect(f.app.selection.getCurrent().ref.kind).toBe("waypoint"); expect(popupIn(f)).toBeDefined();
@@ -535,7 +535,8 @@ describe("Phase A GPX selection and popup UX", () => {
     name.click(); await settle();
     byClass(f.map.container, "tilia-gpx-node").find((node) => node.textContent === "Track A").click(); await settle();
     expect(f.app.selection.getCurrent().ref).toMatchObject({ kind: "track", trackIndex: 0 });
-    byClass(f.map.container, "tilia-gpx-reveal").find((node) => node.attributes["aria-label"] === "Reveal Waypoint A").click(); await settle();
+    expect(byClass(f.map.container, "tilia-gpx-reveal")).toHaveLength(0);
+    name.dispatchEvent(new Event("dblclick")); await settle();
     expect(f.map.panTo).toHaveBeenCalledWith({ lat: 7, lng: 0 }, undefined); expect(f.app.selection.getCurrent().ref.kind).toBe("waypoint");
     byClass(f.map.container, "tilia-gpx-fit").find((node) => node.attributes["aria-label"] === "Fit Track A").click(); await settle(); expect(f.map.fitBounds).toHaveBeenCalled();
     expect(f.app.selection.getCurrent().entryId).toBe(entry.id);
@@ -665,7 +666,7 @@ describe("Phase A GPX selection and popup UX", () => {
     changeCheckbox(byClass(f.map.container, "tilia-gpx-track-visible")[0], false); await settle(); expect(f.app.selection.getCurrent()).not.toBeNull();
     await selectIn(f, entry, { kind: "document" }); await settle();
     changeCheckbox(byClass(f.map.container, "tilia-gpx-category-visible")[1], false); await settle(); expect(f.app.selection.getCurrent().ref.kind).toBe("document");
-    changeCheckbox(byClass(f.map.container, "tilia-gpx-category-visible")[2], false); await settle(); expect(f.app.selection.getCurrent()).toBeNull();
+    changeCheckbox(byClass(f.map.container, "tilia-gpx-category-visible")[0], false); await settle(); expect(f.app.selection.getCurrent()).toBeNull();
   });
 
   it("respects object/modal/background priority and disposes presentation independently of background handling", async () => {
@@ -693,7 +694,7 @@ describe("Phase B Layers hierarchy and deterministic renderer styling", () => {
     ["waypoints only", { waypoints: [p(1)] }, ["waypoints"], 0, 0, 0],
     ["tracks only", { tracks: [{ name: "Empty track", segments: [] }] }, ["tracks"], 1, 0, 0],
     ["routes only", { routes: [{ name: "Empty route", points: [] }] }, ["routes"], 0, 0, 1],
-    ["mixed empty children", { tracks: [{ segments: [{ points: [] }] }, { segments: [] }], routes: [{ points: [] }] }, ["tracks", "routes"], 2, 1, 1],
+    ["mixed empty children", { tracks: [{ segments: [{ points: [] }] }, { segments: [] }], routes: [{ points: [] }] }, ["routes", "tracks"], 2, 1, 1],
   ])("omits empty collections while preserving logical objects: %s", async (_, data, categories, tracks, segments, routes) => {
     const f = await fixture(["tilia-gpx-ui", "tilia-layers"]);
     await f.app.domains.gpx.create({ name: "collections.gpx", ...data });
@@ -729,9 +730,9 @@ describe("Phase B Layers hierarchy and deterministic renderer styling", () => {
     await settle();
     const [largeRow, smallRow] = byClass(f.map.container, "tilia-layer-item");
     const [largeTrack] = byClass(largeRow, "tilia-gpx-node");
-    const [track, segment, route, point, waypoint] = byClass(smallRow, "tilia-gpx-node");
+    const [waypoint, route, point, track, segment] = byClass(smallRow, "tilia-gpx-node");
     const [documentName] = byClass(smallRow, "tilia-layer-name");
-    const [, fitTrack] = byClass(smallRow, "tilia-gpx-fit");
+    const [, , fitTrack] = byClass(smallRow, "tilia-gpx-fit");
     expect(extents().length).toBeGreaterThan(0);
     query.mockClear();
 
@@ -760,7 +761,7 @@ describe("Phase B Layers hierarchy and deterministic renderer styling", () => {
     await settle();
     expect(pressed(smallRow)).toEqual([]);
     expect(track.attributes["aria-pressed"]).toBe("false");
-    expect(byClass(smallRow, "tilia-gpx-node")[0]).toBe(track);
+    expect(byClass(smallRow, "tilia-gpx-node")[3]).toBe(track);
     expect(fitTrack.attributes["aria-label"]).toBe("Fit Moved track");
     expect(extents().map(([view]) => view.entry.id)).toEqual([small.id, small.id, small.id, small.id]);
     fitTrack.click();
@@ -785,7 +786,7 @@ describe("Phase B Layers hierarchy and deterministic renderer styling", () => {
     const row = byClass(f.map.container, "tilia-layer-item")[0], old = byClass(row, "tilia-gpx-category-visible")[0];
     await gpx.replaceData(entry.id, { name: "replace.gpx", routes: [{ points: [] }], waypoints: [p(1)] }, { expectedRevision: 1 }); await settle();
     expect(byClass(f.map.container, "tilia-layer-item")[0]).toBe(row);
-    expect(byClass(row, "tilia-gpx-category-visible").map((n) => n.attributes["aria-label"])).toEqual(["replace.gpx routes", "replace.gpx waypoints"]);
+    expect(byClass(row, "tilia-gpx-category-visible").map((n) => n.attributes["aria-label"])).toEqual(["replace.gpx waypoints", "replace.gpx routes"]);
     changeCheckbox(old, false); await settle(); expect(gpx.get(entry.id).revision).toBe(2);
     await gpx.replaceData(entry.id, {}, { expectedRevision: 2 }); await settle(); expect(byClass(row, "tilia-gpx-tree")).toHaveLength(0);
     await f.app.unuse("tilia-layers"); await settle();
@@ -852,6 +853,130 @@ describe("Phase B Layers host ordering", () => {
   });
 });
 
+describe("GPX Layers expansion", () => {
+  const disclosure = (f, name) => byClass(f.map.container, "tilia-layer-disclosure")
+    .find(button => button.attributes["aria-label"] === `Toggle ${name}`);
+  const close = (f) => byClass(f.map.container, "tilia-side-panel-close")[0].click();
+  const expanded = (f, name) => disclosure(f, name).attributes["aria-expanded"] === "true";
+
+  it("tracks bulk availability across empty GPX replacements and keeps the existing branch reset rules", async () => {
+    const f = await fixture(["tilia-gpx-ui", "tilia-layers"]), { gpx } = f.app.domains;
+    const data = phaseAData(), entry = await gpx.create({ name: data.name });
+    const replacement = (doc) => gpx.replaceData(entry.id, doc, { expectedRevision: gpx.get(entry.id).revision });
+    launch(f, "Layers"); await settle();
+    const [collapse, expand] = byClass(f.map.container, "tilia-layer-bulk-disclosure");
+    expect(expand.disabled).toBe(true);
+    await replacement(data);
+    expect(expand.disabled).toBe(false);
+    expand.click();
+    for (const name of [data.name, "Waypoints", "Routes", "Tracks", "Route A", "Track A"]) expect(expanded(f, name)).toBe(true);
+    await replacement({ ...data, tracks: [...data.tracks].reverse() });
+    for (const name of [data.name, "Waypoints", "Routes", "Tracks"]) expect(expanded(f, name)).toBe(true);
+    expect(expanded(f, "Track A")).toBe(false);
+    expect(expanded(f, "Route A")).toBe(false);
+    collapse.click();
+    disclosure(f, data.name).click();
+    for (const name of ["Waypoints", "Routes", "Tracks", "Track A"]) expect(expanded(f, name)).toBe(false);
+    await replacement({ name: data.name });
+    expect(collapse.disabled).toBe(true);
+    expect(expand.disabled).toBe(true);
+  });
+
+  it("preserves independent expansion across visibility, point edits, other entries and panel closure, and resets reordered branches", async () => {
+    const f = await fixture(["tilia-gpx-ui", "tilia-layers"]), { gpx } = f.app.domains;
+    const data = phaseAData();
+    const entry = await gpx.create(data);
+    const expectRevision = () => ({ expectedRevision: gpx.get(entry.id).revision });
+    launch(f, "Layers"); await settle();
+    expect(expanded(f, data.name)).toBe(true);
+    for (const name of ["Waypoints", "Routes", "Tracks", "Route A", "Track A", "Track B"]) {
+      expect(expanded(f, name)).toBe(false);
+    }
+    for (const name of ["Routes", "Route A", "Tracks", "Track A"]) disclosure(f, name).click();
+    disclosure(f, data.name).click();
+    expect(expanded(f, "Track A")).toBe(true);
+    expect(gpx.get(entry.id).revision).toBe(1);
+    expect(f.app.entries.get(entry.id).visible).toBe(true);
+    await f.app.entries.setVisible(entry.id, false);
+    await gpx.setCategoryVisibility(entry.id, { category: "tracks", visible: false }, expectRevision());
+    await gpx.updatePoint(entry.id, { target: pointTarget, patch: { lat: 9 } }, expectRevision());
+    const other = await gpx.create({ name: "Other", waypoints: [p(2)] });
+    await f.app.entries.remove(other.id);
+    close(f); await settle();
+    launch(f, "Layers"); await settle();
+    expect(expanded(f, data.name)).toBe(false);
+    for (const name of ["Routes", "Route A", "Tracks", "Track A"]) expect(expanded(f, name)).toBe(true);
+
+    const track = disclosure(f, "Track A");
+    await gpx.replaceData(entry.id, { ...data, tracks: [...data.tracks].reverse() }, expectRevision());
+    expect(disclosure(f, "Track B")).toBe(track);
+    expect(expanded(f, "Track A")).toBe(false);
+    expect(expanded(f, "Track B")).toBe(false);
+    expect(expanded(f, "Route A")).toBe(false);
+    expect(expanded(f, "Tracks")).toBe(true);
+    expect(expanded(f, data.name)).toBe(false);
+    disclosure(f, data.name).click();
+    disclosure(f, "Route A").click();
+    disclosure(f, "Track A").click();
+    close(f); await settle();
+    await gpx.replaceData(entry.id, { ...data, routes: [] }, expectRevision());
+    await gpx.replaceData(entry.id, data, expectRevision());
+    launch(f, "Layers"); await settle();
+    expect(expanded(f, "Track A")).toBe(false);
+    expect(expanded(f, "Tracks")).toBe(true);
+    expect(expanded(f, "Routes")).toBe(false);
+    expect(expanded(f, "Route A")).toBe(false);
+  });
+
+  it("expands only ancestors of new selections while mounted and allows the selected branch to close", async () => {
+    const f = await fixture(["tilia-gpx-ui", "tilia-layers"]), { gpx } = f.app.domains;
+    const entry = await gpx.create(phaseAData());
+    launch(f, "Layers"); await settle();
+    disclosure(f, "phase-a.gpx").click();
+    await selectIn(f, entry, { kind: "document" });
+    expect(expanded(f, "phase-a.gpx")).toBe(false);
+
+    await selectIn(f, entry);
+    for (const name of ["phase-a.gpx", "Tracks", "Track A"]) expect(expanded(f, name)).toBe(true);
+    for (const name of ["Track B", "Routes", "Waypoints"]) expect(expanded(f, name)).toBe(false);
+    expect(byClass(f.map.container, "tilia-gpx-selected")).toHaveLength(0);
+    disclosure(f, "Track A").click();
+    await selectIn(f, entry);
+    await gpx.updatePoint(entry.id, { target: pointTarget, patch: { lat: 8 } }, { expectedRevision: 1 });
+    expect(expanded(f, "Track A")).toBe(false);
+    expect(f.app.selection.getCurrent().ref.revision).toBe(2);
+    await f.app.selection.clear();
+    expect(expanded(f, "Track A")).toBe(false);
+
+    close(f); await settle();
+    const point = { kind: "route-point", routeIndex: 0, pointIndex: 0 };
+    await selectIn(f, entry, point);
+    launch(f, "Layers"); await settle();
+    expect(expanded(f, "Routes")).toBe(false);
+    await selectIn(f, entry, point);
+    expect(expanded(f, "Routes")).toBe(false);
+    await f.app.selection.clear();
+    await selectIn(f, entry, point);
+    expect(expanded(f, "Routes")).toBe(true);
+    expect(expanded(f, "Route A")).toBe(true);
+    expect(expanded(f, "Track A")).toBe(false);
+  });
+
+  it.each(["tilia-layers", "tilia-gpx-ui"])("starts with fresh expansion on reinstalling %s", async plugin => {
+    const f = await fixture(["tilia-gpx-ui", "tilia-layers"]), { gpx } = f.app.domains;
+    await gpx.create(phaseAData());
+    launch(f, "Layers"); await settle();
+    disclosure(f, "Tracks").click();
+    disclosure(f, "Track A").click();
+    close(f); await settle();
+    await f.app.unuse(plugin);
+    await f.app.use(plugin);
+    launch(f, "Layers"); await settle();
+    expect(expanded(f, "Tracks")).toBe(false);
+    expect(expanded(f, "Track A")).toBe(false);
+  });
+});
+
 describe("Phase B update edge cases", () => {
   it("projects replacement names and coordinates without rebuilding unchanged collections", async () => {
     const f = await fixture(["tilia-gpx-ui", "tilia-layers"]), gpx = f.app.domains.gpx;
@@ -861,10 +986,10 @@ describe("Phase B update edge cases", () => {
     await gpx.replaceData(entry.id, { name: "After", tracks: [{ segments: [{ points: [p(3)] }] }], routes: [{ points: [p(4)] }], waypoints: [p(5)] }, { expectedRevision: 1 }); await settle();
     expect(byClass(f.map.container, "tilia-gpx-tree")[0]).toBe(tree);
     expect(byClass(tree, "tilia-gpx-node")).toEqual(names);
-    expect(names.map((n) => n.textContent)).toEqual(["Track #1", "Segment #1 (1 points)", "Route #1", "Point #1", "Waypoint #1"]);
-    expect(toggle.attributes["aria-label"]).toBe("After tracks");
-    names.at(-1).click(); await settle(); expect(f.app.selection.getCurrent().ref).toMatchObject({ kind: "waypoint", revision: 2 });
-    changeCheckbox(toggle, false); await settle(); expect(gpx.get(entry.id).snapshot.preferences.tracksVisible).toBe(false);
+    expect(names.map((n) => n.textContent)).toEqual(["Waypoint #1", "Route #1", "Point #1", "Track #1", "Segment #1 (1 points)"]);
+    expect(toggle.attributes["aria-label"]).toBe("After waypoints");
+    names[0].click(); await settle(); expect(f.app.selection.getCurrent().ref).toMatchObject({ kind: "waypoint", revision: 2 });
+    changeCheckbox(toggle, false); await settle(); expect(gpx.get(entry.id).snapshot.preferences.waypointsVisible).toBe(false);
   });
   it("retains active checkbox focusability while pending, rejects duplicate commands and releases controls on disposal", async () => {
     let release, admissions = 0;

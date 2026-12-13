@@ -53,6 +53,7 @@ test("viewer shows distance markers only for the selected track", async ({ page 
     </gpx>`),
   });
   await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("button", { name: "Toggle Tracks", exact: true }).click();
   const track = page.getByRole("button", { name: "Distance marker track", exact: true });
   const markers = page.locator(".x-distance-marker");
   await expect(track).toBeVisible();

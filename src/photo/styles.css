@@ -1,14 +1,46 @@
-.tilia-layer-thumbnail {
-  display: block;
-  width: 72px;
-  height: 72px;
-  margin-left: auto;
-  flex: 0 0 72px;
-  border-radius: 8px;
-  object-fit: cover;
-  background: #f5f5f4;
+.tilia-photo-layer-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding-inline-start: var(--layer-name-inset, 0px);
 }
-
+.tilia-photo-layer-content[hidden],
+.tilia-layer-card-body:has(> .tilia-layer-adapter > .tilia-photo-layer-content[hidden]) { display: none; }
+.tilia-photo-layer-content:has(> .tilia-layer-thumbnail[src]) {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.tilia-photo-layer-content .tilia-layer-thumbnail {
+  display: block;
+  grid-column: 1;
+  grid-row: 1;
+  inline-size: 64px;
+  block-size: 64px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--bg);
+  opacity: var(--layer-preview-opacity, 1);
+}
+.tilia-photo-layer-content .tilia-layer-thumbnail:not([src]) { display: none; }
+.tilia-photo-row-text { display: flex; flex-direction: column; gap: 4px; min-inline-size: 0; overflow-wrap: anywhere; }
+.tilia-photo-time-custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.tilia-photo-time-mode-select { align-self: flex-start; }
+.tilia-photo-time-custom[hidden] { display: none; }
+.tilia-photo-time-mode-select, .tilia-photo-time-sign, .tilia-photo-time-offset {
+  box-sizing: border-box;
+  min-block-size: var(--layer-row-size, 28px);
+  border-color: var(--layer-control-border, #c3c8ce);
+  background-color: #fff;
+  color: var(--layer-ink, #1d2125);
+  max-inline-size: 100%;
+  padding: 3px 4px;
+  font-size: 12px;
+}
 .tilia-popup-thumbnail {
   display: block;
   width: 220px;
@@ -19,18 +51,4 @@
   background: #f5f5f4;
   border-radius: 10px;
   align-self: center;
-}
-
-.tilia-photo-row-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.tilia-photo-navigation { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.tilia-photo-navigation .tilia-control-button { padding: 4px 6px; font-size: 11px; }
-.tilia-photo-layer-content { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 8px; }
-.tilia-photo-layer-content .tilia-layer-thumbnail { grid-column: 2; grid-row: 1; }
-.tilia-photo-time-mode-select, .tilia-photo-time-offset { max-width: 100%; }
-.tilia-photo-time-custom { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.tilia-photo-time-custom[hidden] { display: none; }
-.tilia-photo-time-offset { padding: 4px 6px; }
-@media (max-width: 640px) {
-  .tilia-layer-thumbnail { width: 56px; height: 56px; flex-basis: 56px; }
-  .tilia-photo-layer-content { grid-template-columns: minmax(0, 1fr) 56px; }
 }

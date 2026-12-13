@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("explicit Fit/Reveal uses semantic targets on real Leaflet without renderers", async ({ page }) => {
+test("Fit and point double-click uses semantic targets on real Leaflet without renderers", async ({ page }) => {
   const errors = []; page.on("pageerror", error => errors.push(error.message));
   await page.goto("/tests/fixtures/phase-4h/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true");
@@ -19,9 +19,19 @@ test("explicit Fit/Reveal uses semantic targets on real Leaflet without renderer
     return { gpx: gpx.id, photo: photo.id };
   });
   await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("button", { name: "Toggle Tracks", exact: true }).click();
   await page.getByRole("button", { name: "Fit A", exact: true }).click();
   expect(await page.evaluate(() => window.navigationCalls.fits.at(-1))).toEqual({ bounds: [[1, 10], [3, 30]], options: { padding: [20, 20], maxZoom: 18 } });
-  await page.getByRole("button", { name: "Reveal W", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Reveal W", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Toggle Waypoints", exact: true }).click();
+  const waypoint = page.getByRole("button", { name: "W", exact: true });
+  await waypoint.focus();
+  await page.keyboard.press("Enter");
+  await expect(waypoint).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Space");
+  await expect(waypoint).toHaveAttribute("aria-pressed", "false");
+  expect(await page.evaluate(() => window.navigationCalls.pans)).toEqual([]);
+  await waypoint.dblclick();
   await expect.poll(() => page.evaluate(() => window.phase4h.app.selection.getCurrent())).toMatchObject({ entryId: ids.gpx, ref: { kind: "waypoint", waypointIndex: 0 } });
   await expect.poll(() => page.evaluate(() => window.navigationCalls.pans.at(-1))).toEqual({ lat: 7, lng: 70 });
   await page.getByRole("button", { name: "Fit photo.jpg", exact: true }).click();
