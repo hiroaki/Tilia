@@ -66,6 +66,7 @@ export function createPhotoProvider({
   captureTimeline = () => ({ points: [] }),
   prepareGate = null,
   mutationGate = null,
+  onPreviewAvailable = null,
 } = {}) {
   function estimate(data, requestedTimeMode, { required = false } = {}) {
     const base = makeSnapshot(data, requestedTimeMode);
@@ -105,7 +106,7 @@ export function createPhotoProvider({
       if (prepareGate) await prepareGate;
       return { instance: prepared.instance, snapshot: prepared.snapshot, ...(prepared.dispose ? { dispose: prepared.dispose } : {}) };
     },
-    async prepareMutation({ currentInstance, command }) {
+    async prepareMutation({ entryId, currentInstance, command }) {
       if (!command || typeof command !== "object") invalid("Photo command must be an object");
 
       let data;
@@ -116,7 +117,7 @@ export function createPhotoProvider({
         data = normalizeData(command.data);
         requestedTimeMode = currentInstance.publicSnapshot.preferences.requestedTimeMode;
         if (Object.hasOwn(command.data ?? {}, "blob")) {
-          nextBlob = command.data.blob;
+          nextBlob = command.data.blob ?? null;
           resourceChanged = nextBlob !== currentInstance.blob;
         }
       } else if (command.type === "set-requested-time-mode" || command.type === "recompute-derived") {
@@ -149,13 +150,18 @@ export function createPhotoProvider({
         await prepared.dispose?.();
         throw error;
       }
+      // EntryStore runs disposePrevious after commit and disposeNext on rollback.
+      // An empty slot has no URL to dispose, so use its commit path to wake waiters.
+      const disposePrevious = currentInstance.dispose ?? (
+        prepared.instance.preview && onPreviewAvailable ? () => onPreviewAvailable(entryId) : null
+      );
       return {
         changed: true,
         nextInstance: prepared.instance,
         nextSnapshot: semanticChanged ? prepared.snapshot : currentInstance.publicSnapshot,
         revisioned: semanticChanged,
         ...(semanticChanged ? { change: cloneAndFreezePlainData({ type: command.type }) } : {}),
-        ...(currentInstance.dispose ? { disposePrevious: currentInstance.dispose } : {}),
+        disposePrevious,
         ...(prepared.dispose ? { disposeNext: prepared.dispose } : {}),
       };
     },

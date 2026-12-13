@@ -42,7 +42,7 @@ function formatRowCaptured({ data: { capturedAt, hasGps }, derived: { resolvedTi
   return `${wallTime} ${offset}`;
 }
 
-export function mountPreview({ container, scope, entry, photo, report, className, entries, withdraw, onAvailabilityChange }) {
+export function mountPreview({ container, scope, entry, photo, previewAvailability, report, className, entries, withdraw, onAvailabilityChange }) {
   const image = node(container, "img", className);
   image.alt = photo.get(entry.id).snapshot.data.name;
   let preview = null;
@@ -51,20 +51,35 @@ export function mountPreview({ container, scope, entry, photo, report, className
     image.removeAttribute("src");
     if (scope.alive) onAvailabilityChange?.(false);
   };
-  const invalidated = () => {
-    clear();
+  const queueRebind = () => {
+    if (!scope.alive || rebindQueued) return;
+    rebindQueued = true;
+    queueMicrotask(() => {
+      rebindQueued = false;
+      if (scope.alive) bind();
+    });
+  };
+  const release = () => {
     preview?.signal.removeEventListener("abort", invalidated);
     preview?.release();
-    if (scope.alive && !rebindQueued) {
-      rebindQueued = true;
-      queueMicrotask(() => { rebindQueued = false; if (scope.alive) bind(); });
-    }
+    preview = null;
+  };
+  const invalidated = () => {
+    // Clear the URL before revocation. Rebinding determines whether details
+    // are still available, so a replacement does not hide a focused toggle.
+    image.removeAttribute("src");
+    release();
+    queueRebind();
   };
   const bind = () => {
     if (entries && !entries.get(entry.id)) { clear(); withdraw?.(); return; }
     try {
       preview = photo.getPreview(entry.id, { scope });
-      if (!preview) { clear(); return; }
+      if (!preview) {
+        previewAvailability?.subscribe(entry.id, scope.signal, queueRebind);
+        clear();
+        return;
+      }
       preview.signal.addEventListener("abort", invalidated, { once: true });
       if (preview.isCurrent()) {
         image.src = preview.readUrl();
@@ -73,15 +88,29 @@ export function mountPreview({ container, scope, entry, photo, report, className
     } catch (error) { clear(); if (scope.alive) report(error); }
   };
   listen(scope, image, "error", () => { if (preview?.isCurrent()) clear(); }, report);
-  scope.defer(() => { clear(); preview?.signal.removeEventListener("abort", invalidated); preview?.release(); image.remove(); }, { retry: "safe" });
-  bind(); return image;
+  scope.defer(() => {
+    release();
+    image.removeAttribute("src");
+    image.remove();
+  }, { retry: "safe" });
+  bind();
+  return {
+    image,
+    hasPreviewToBind() {
+      if (!scope.alive || (preview ? preview.isCurrent() : !previewAvailability)) return false;
+      const committed = photo.getPreview(entry.id, { scope });
+      if (!committed) return false;
+      committed.release();
+      return true;
+    },
+  };
 }
 
 export function mountPhotoRow(input) {
   const { container, scope, entry, photo, selection, report, map } = input;
   const state = input.state ?? { expanded: true };
   const model = domainMount({ ...input, domain: photo });
-  let image, timeForm, hasPreview = false, hasDetails;
+  let previewMount, timeForm, hasPreview = false, hasDetails;
   const header = node(input.header ?? container, "div", "tilia-layer-heading-content");
   const disclosure = mountLayerDisclosure(input.leading ?? header, scope, () => setExpanded(!state.expanded), report);
   const button = node(header, "button", "tilia-layer-name"); button.type = "button";
@@ -110,7 +139,8 @@ export function mountPhotoRow(input) {
   };
   const render = (view) => {
     const { data } = view.snapshot;
-    button.textContent = data.name; if (image) image.alt = data.name;
+    button.textContent = data.name;
+    if (previewMount) previewMount.image.alt = data.name;
     disclosure.button.setAttribute("aria-label", `Toggle ${data.name}`);
     meta.textContent = formatRowCaptured(view.snapshot);
     fit.disabled = !coordinate(view);
@@ -123,6 +153,9 @@ export function mountPhotoRow(input) {
       timeForm.close();
       timeForm = null;
     }
+    // A semantic update can remove the timestamp before the committed image's
+    // notification arrives. Keep the disclosure in place until the image binds.
+    if (hasDetails && !hasPreview && meta.textContent === "-" && previewMount?.hasPreviewToBind()) return;
     updateDetails();
   };
   const renderSelection = () => {
@@ -149,16 +182,16 @@ export function mountPhotoRow(input) {
   const subscription = selection.subscribe(() => model.update(renderSelection)); scope.defer(() => subscription.unsubscribe(), { retry: "safe" });
   renderSelection();
   model.update(render);
-  image = mountPreview({ ...input, container: details, className: "tilia-layer-thumbnail",
+  previewMount = mountPreview({ ...input, container: details, className: "tilia-layer-thumbnail",
     onAvailabilityChange(available) { hasPreview = available; updateDetails(); },
   });
 }
-export function mountPhotoPopup({ container, scope, selection, photo, report }) {
+export function mountPhotoPopup({ container, scope, selection, photo, previewAvailability, entries, report }) {
   container.classList.add("tilia-popup");
   const entry = photo.get(selection.entryId).entry;
   const { data, derived, preferences } = photo.get(entry.id).snapshot;
   node(container, "h3", "tilia-popup-title", data.name);
-  mountPreview({ container, scope, entry, photo, report, className: "tilia-popup-thumbnail" });
+  mountPreview({ container, scope, entry, photo, previewAvailability, entries, report, className: "tilia-popup-thumbnail" });
   const coordinate = data.coordinate ?? derived.inferredLocation;
   const formatCoordinate = (value) => Number.isFinite(value) ? value.toFixed(6) : "-";
   const values = [["Captured", formatCaptured(data.capturedAt, preferences.requestedTimeMode)],
