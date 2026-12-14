@@ -1,4 +1,5 @@
 import { cloneAndFreezePlainData } from "../domains/immutable.js";
+import { onScopeClosed } from "../ownership/scope.js";
 import {
   renderingError,
   renderingErrorCodes as codes,
@@ -175,14 +176,10 @@ export function createGeneration({
     },
     close() {
       if (closePromise) {
-        if (lifetime.snapshot().state === "cleanup-failed") {
-          closePromise = lifetime.retryCleanup();
-          closePromise.then(
-            closed,
-            () => {},
-          );
-        }
-        return closePromise;
+        // A parent retry may have replaced the original close promise.
+        return lifetime.snapshot().state === "cleanup-failed"
+          ? lifetime.retryCleanup()
+          : lifetime.close();
       }
       retired = true;
       generation.healthy = false;
@@ -192,14 +189,12 @@ export function createGeneration({
         /* scope-owned obligations retry withdrawal */
       }
       closePromise = lifetime.close();
-      closePromise.then(
-        closed,
-        () => {},
-      );
       return closePromise;
     },
   };
   registration.generations.add(generation);
+  // A parent scope can finish cleanup independently of generation.close().
+  onScopeClosed(scope, closed);
   scope.signal.addEventListener(
     "abort",
     () => {

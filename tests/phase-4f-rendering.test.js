@@ -625,6 +625,88 @@ describe("Phase 4F generation contracts", () => {
     await close;
     expect(disposed).toHaveBeenCalledOnce();
   });
+  async function retireRetryableResource(dispose) {
+    const f = await fixture();
+    const { handle } = await f.register({
+      build(input) {
+        if (input.semanticRevision === 1)
+          input.resources.own({}, dispose, { retry: "safe" });
+        return {};
+      },
+    });
+    const entry = await f.create();
+    await tick();
+    await f.update(entry.id, 2, 1);
+    await tick();
+    expect(dispose).toHaveBeenCalledOnce();
+    return {
+      handle,
+      remove: () => f.semantic.entries.remove(f.consumer, entry.id),
+      generations: f.rendering.registry.resolve(f.key).generations,
+    };
+  }
+  it("forgets a generation after entry deletion retries its resource successfully", async () => {
+    const dispose = vi.fn().mockRejectedValueOnce(Error("first attempt"));
+    const { handle, remove } = await retireRetryableResource(dispose);
+    await remove();
+    expect(dispose).toHaveBeenCalledTimes(2);
+    await expect(handle.dispose()).resolves.toBeUndefined();
+    expect(dispose).toHaveBeenCalledTimes(2);
+  });
+  it("reports unresolved generation cleanup after entry deletion retries fail", async () => {
+    const failure = Error("still owned");
+    const dispose = vi.fn().mockRejectedValue(failure);
+    const { handle, remove } = await retireRetryableResource(dispose);
+    await expect(remove()).rejects.toMatchObject({
+      cause: { errors: [{ errors: [failure] }] },
+    });
+    expect(dispose).toHaveBeenCalledTimes(2);
+    await expect(handle.dispose()).rejects.toMatchObject({
+      errors: [{ errors: [{ errors: [failure] }] }],
+    });
+    expect(dispose).toHaveBeenCalledTimes(3);
+  });
+  it.each(["success", "failure"])(
+    "waits for an in-flight parent retry on renderer disposal (%s)",
+    async (outcome) => {
+      const started = deferred(), retry = deferred();
+      const dispose = vi.fn()
+        .mockRejectedValueOnce(Error("initial failure"))
+        .mockImplementationOnce(() => {
+          started.resolve();
+          return retry.promise;
+        });
+      const { handle, remove, generations } = await retireRetryableResource(dispose);
+      const removal = remove();
+      await started.promise;
+      expect(generations.size).toBe(1);
+      const deregister = vi.spyOn(generations, "delete");
+      const closing = handle.dispose();
+      const settled = vi.fn();
+      closing.then(settled, settled);
+      // Drain the renderer's microtasks while the resource retry is blocked.
+      await new Promise(resolve => setImmediate(resolve));
+      const settledEarly = settled.mock.calls.length > 0;
+      if (outcome === "success") {
+        retry.resolve();
+        await removal;
+        await expect(closing).resolves.toBeUndefined();
+        expect(deregister).toHaveBeenCalledOnce();
+      } else {
+        const failure = Error("retry failure");
+        retry.reject(failure);
+        await expect(removal).rejects.toMatchObject({
+          cause: { errors: [{ errors: [failure] }] },
+        });
+        await expect(closing).rejects.toMatchObject({
+          errors: [{ errors: [{ errors: [failure] }] }],
+        });
+        expect(deregister).not.toHaveBeenCalled();
+      }
+      expect(settledEarly).toBe(false);
+      expect(dispose).toHaveBeenCalledTimes(2);
+    },
+  );
   it("deletion closes rendering before provider instance disposal", async () => {
     const f = await fixture(),
       order = [];
