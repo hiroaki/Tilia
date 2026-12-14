@@ -170,6 +170,8 @@ That stale fallback is permitted while replacement is being prepared. A definiti
 
 Presenters resolve anchors, bounds, and highlights through controlled presentation handles. A handle's `isCurrent()` and `signal` describe its authority. Once invalidated, that handle never revives; renewed presentation requires a fresh resolution. This lets a popup or elevation marker stop using an old projection without accessing the renderer's raw layers.
 
+Map Selection Presenter owns its highlights across bands. For a `geometry` descriptor it places non-interactive point rings in `geometry` below marker icons and highlight lines in `selection`. Single-point descriptors (`point`) keep crosshairs and photo rings in `selection`. Sharing a band with ordinary paths gives rings no fixed order relative to those paths.
+
 When a domain can compute geographic bounds from semantic data, fitting the map should use those bounds without requiring a renderer or visible layers. Presentation resolution serves rendered anchors, extents, and highlights; it must not become the authority for semantic geometry. Neither renderer installation nor replacement inherently authorizes a viewport change; that is a caller or feature policy.
 
 ## Selection, interaction, and visibility
@@ -192,6 +194,10 @@ Selection and map presentation have different lifetimes:
 - Replacing a renderer generation re-resolves presentation; Leaflet object identity is not semantic identity.
 
 Visibility also has separate layers: whole-entry visibility, domain child/category preferences, current renderer availability, and temporary presentation suppression. Editor suppression composes with existing visibility rather than overwriting the user's settings. Releasing it follows the current preferences.
+
+The GPX domain owns the per-entry route line setting outside the semantic snapshot. Its internal service remembers only entries with lines off, even across document replacement, a temporary absence of routes, or UI and renderer reinstallation. Removing or clearing entries drops their settings. Domain teardown clears all settings.
+
+The Layers tree reads the current value on mount and on each matching notification. Its scope owns the button, listener and subscription. The GPX renderer plugin subscribes separately and calls `context.rendering.retry(entryId)` on changes. Each build reads the latest setting and omits both the line and its interaction surface when off. If a same-revision rebuild fails, the button still shows the requested setting while the previous generation may remain visible.
 
 A GPX document suppression lease gates all map layers and presentation for its entry. The rendering coordinator applies the gate to current and pending generations and withdraws stale fallback drawings so they cannot reappear after release. A track suppression lease still gates the corresponding visibility group within the entry.
 

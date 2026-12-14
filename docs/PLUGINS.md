@@ -130,6 +130,12 @@ By default, the built-in renderer cycles through the preset palette once per GPX
 
 **GPX** — A new entry with content starts expanded. Its **Waypoints**, **Routes**, and **Tracks** groups start collapsed, as do routes and tracks with children. Selecting a feature on the map can open its ancestors. **Fit** shows the extent of an entry, route, track, or segment. Each waypoint and route point also has a **Fit** button at the right end of its row to center the map on that point.
 
+**Route connecting lines** — Use the three-dot button at the right of **Routes** to toggle connecting lines for all routes in that GPX entry. Connected dots mean on (the default). Separate dots mean off. You can use the button even when the group is collapsed or the entry or its routes are hidden on the map. The entry, group and route checkboxes still determine which numbered markers appear.
+
+With lines on, selecting a route with two or more points highlights its line. With lines off, the line no longer intercepts clicks. Selecting the route shows a ring behind each visible route marker. Selecting an individual marker still shows a crosshair. Selecting the entry uses the same rings for its routes and keeps track highlights intact. Toggling lines preserves the selection, popup state and map view. **Fit** uses the same coordinates in either mode.
+
+The setting survives reopening **Layers** and replacing the document in the same entry. Reloading the page resets it. During editing, the button controls the original entry while the draft keeps its lines. After **Cancel**, the original uses its latest settings. All new entries, including copies made with **Save Copy**, start with lines on. The setting leaves GPX data and exports unchanged.
+
 **Photos** — **Fit** centers the map on the photo’s location. Details start expanded when a preview or capture time first becomes available. Photos with neither have no disclosure button. Selecting a photo leaves its details as they are. If you add, replace, or remove an image later, the panel and any open popup for that photo update automatically.
 
 **Collapse all** and **Expand all** apply to existing rows that support bulk disclosure, including branches inside collapsed groups. You can still open or close individual rows afterward. Reopening the panel restores each entry’s expansion state during the current page session. New entries use their default state.

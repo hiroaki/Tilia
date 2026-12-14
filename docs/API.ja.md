@@ -232,7 +232,9 @@ console.log(updated.revision);
 
 点のpatchで標高・時刻を消すには`null`を使います。指定する値を`undefined`にはできません。トラック・ルートの表示インデックスは範囲内の整数、`visible`は真偽値が必要です。未指定のインデックスに`true`を保存すると、既に実効的に表示されていても保存された設定が変わり、リビジョンが進みます。エントリー全体の表示と、種類・トラック・ルートごとの設定は別の操作です。
 
-ルートの表示条件は`entry.visible && preferences.routesVisible && preferences.routeVisibility[routeIndex] !== false`で、線と全番号マーカーに適用します。個別設定は`app.domains.gpx.get(id).snapshot.preferences.routeVisibility`で読み取り、種類・エントリー全体の切り替えでは保持します。`replaceData`はインデックスごとに設定を保持し、範囲外の指定を除き、新しいインデックスは表示を標準とします。`setRouteVisibility`は`setTrackVisibility`と同じく、上記のリビジョン検証付き更新の共通契約に従います。公開APIは意味的な選択を維持し、Layersのチェックボックスはその操作で不可視になる選択だけを条件付きで解除します。
+ルートの表示条件は`entry.visible && preferences.routesVisible && preferences.routeVisibility[routeIndex] !== false`です。条件を満たさない場合は、接続線とすべての番号付きマーカーが非表示になります。表示対象のルートについて、組み込みレンダラーが接続線を描くのは、点が2つ以上あり、そのエントリーの **Route connecting lines** がオンの場合だけです。**Layers** のこの設定は既定でオンです。切り替えても、マーカー、表示設定（`preferences`）を含むスナップショット、リビジョン、選択は変わりません。
+
+個別設定は`app.domains.gpx.get(id).snapshot.preferences.routeVisibility`で読み取り、種類・エントリー全体の切り替えでは保持します。`replaceData`はインデックスごとに設定を保持し、範囲外の指定を除き、新しいインデックスは表示を標準とします。`setRouteVisibility`は`setTrackVisibility`と同じく、上記のリビジョン検証付き更新の共通契約に従います。公開APIは意味的な選択を維持し、Layersのチェックボックスはその操作で不可視になる選択だけを条件付きで解除します。
 
 ### GPX 入力の制限
 
