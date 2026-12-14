@@ -10,7 +10,7 @@ Design map-facing panels that stay readable at useful densities, keep controls p
 ## Start from the current panel
 
 1. Identify the requested outcome and the panel's owner. Inspect its DOM, stylesheet, shared host, and affected interactions. For a visual change, inspect the current rendered panel when a local fixture is available.
-2. Use the user's explicit decisions and current accepted source, tests, and documentation as authority. Prefer checked findings from the Phase 4-C1 design extraction to early mockups. The original layout baseline is `3869316` (implementation `099e32b`). The Layers interaction reference includes Photo preview updates and selection and navigation changes through `cd61990`. Recheck the current checkout and flag substantive differences. Update this skill only when that work is in scope.
+2. Use the user's explicit decisions and current accepted source, tests, and documentation as authority. Prefer checked findings from the Phase 4-C1 design extraction to early mockups. The original layout baseline is `3869316` (implementation `099e32b`). The Layers interaction reference includes Photo preview updates and selection and navigation changes through `cd61990`, plus the Route connecting lines toggle and highlight ordering through `94f8a98`. Recheck the current checkout and flag substantive differences. Update this skill only when that work is in scope.
 3. Use the existing Vanilla JavaScript, CSS, Leaflet, and plugin model. Keep panel-specific layout and styles with their owner. Reuse the host and proven helpers where they fit. Keep proposed changes within the requested panel and behavior.
 
 ## Choose the reference

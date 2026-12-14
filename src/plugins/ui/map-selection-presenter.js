@@ -93,7 +93,9 @@ export default Object.freeze({
           if (state !== record || !handle.isCurrent() || !scope.alive) { close(record); return; }
           let attachment;
           scope.defer(() => attachment?.dispose(), { retry: "safe" });
-          attachment = context.map.attachLayer(layer, { band: "selection" });
+          // Draw aggregate point rings with paths, beneath the numbered marker icons.
+          const band = descriptor.kind === "geometry" && layer instanceof CircleMarker ? "geometry" : "selection";
+          attachment = context.map.attachLayer(layer, { band });
           if (state !== record || !handle.isCurrent() || !scope.alive) {
             attachment.dispose(); close(record); return;
           }

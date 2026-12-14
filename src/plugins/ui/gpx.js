@@ -1,4 +1,5 @@
 import { gpxDomainKey } from "../../domains/keys.js";
+import { gpxRouteLineVisibilityKey } from "../contracts/gpx-route-line-visibility.js";
 import { gpxLayerColorKey } from "../contracts/gpx-layer-color.js";
 import { createGpxTreeState, resetGpxTreeState, mountGpxRow, mountGpxPopup } from "../../gpx/ui.js";
 import { reportError } from "../../ui/scoped-dom.js";
@@ -40,6 +41,7 @@ export default Object.freeze({
     context.contributions.layers.register(gpxDomainKey, { mount: mount((input) => mountGpxRow({
       ...input,
       treeState: input.getViewStateScope && getTreeState(input.getViewStateScope(), input.entry.id),
+      routeLines: context.services.require(gpxRouteLineVisibilityKey),
       colorService: () => context.services.optional(gpxLayerColorKey),
       subscribeColors(refresh) {
         const subscriptions = [

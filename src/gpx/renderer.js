@@ -6,11 +6,12 @@ import { getTrackPresentationSegments } from "./presentation-segments.js";
 import { queryGpx } from "./queries.js";
 import { createRoutePointIcon } from "./route-point-icon.js";
 const position = (p) => ({ lat: p.lat, lng: p.lon });
-export function createGpxRenderer(colors) {
+export function createGpxRenderer(colors, routeLines) {
   return Object.freeze({
     planChange: () => "replace",
     build(input) {
       const { data, preferences } = input.semanticSnapshot;
+      const routeLinesVisible = routeLines?.get(input.entryId) ?? true;
       const style = resolveGpxStyle(input.semanticSnapshot);
       const beginColor = colors?.begin(input);
       const view = { entry: { id: input.entryId }, revision: input.semanticRevision, snapshot: input.semanticSnapshot };
@@ -63,7 +64,7 @@ export function createGpxRenderer(colors) {
         const target = { kind: "route", routeIndex };
         const drawable = beginColor?.(target, style.color);
         const color = drawable?.color ?? style.color;
-        if (route.points.length > 1) {
+        if (routeLinesVisible && route.points.length > 1) {
           const line = new Polyline(route.points.map(position), { ...style, color, weight: Math.max(1, style.weight - 2), dashArray: "8 6" });
           own(line, `route:${routeIndex}`, target, "geometry", true);
           drawable?.paint.push(color => line.setStyle({ color }));
@@ -75,7 +76,7 @@ export function createGpxRenderer(colors) {
         });
       });
       if (preferences.waypointsVisible) data.waypoints.forEach((point, waypointIndex) => own(new Marker(position(point), { title: point.name }), `waypoint:${waypointIndex}`, { kind: "waypoint", waypointIndex }, "markers"));
-      const geometry = (ref = { kind: "document" }) => {
+      const geometry = (ref = { kind: "document" }, highlight = false) => {
         if (ref.revision !== undefined && ref.revision !== input.semanticRevision) return null;
         try {
           const value = resolveGpxTarget(data, ref);
@@ -83,14 +84,16 @@ export function createGpxRenderer(colors) {
             && input.visibility.isVisible({ kind: "track", trackIndex });
           const visibleRoutes = (routeIndex) => preferences.routesVisible && preferences.routeVisibility[routeIndex] !== false;
           const trackPaths = (track, trackIndex) => visibleTracks(trackIndex) ? track.segments.map(segment => segment.points) : [];
+          const routePaths = route => highlight && !routeLinesVisible
+            ? route.points.map(point => [point]) : [route.points];
           switch (ref.kind) {
             case "document": return [...data.tracks.flatMap(trackPaths),
-              ...data.routes.filter((route, index) => visibleRoutes(index)).map(route => route.points),
+              ...data.routes.filter((route, index) => visibleRoutes(index)).flatMap(routePaths),
               ...(preferences.waypointsVisible ? data.waypoints.map(point => [point]) : [])];
             case "track": return trackPaths(value, ref.trackIndex);
             case "segment": return visibleTracks(ref.trackIndex) ? [value.points] : [];
             case "track-point": return visibleTracks(ref.trackIndex) ? [[value]] : [];
-            case "route": return visibleRoutes(ref.routeIndex) ? [value.points] : [];
+            case "route": return visibleRoutes(ref.routeIndex) ? routePaths(value) : [];
             case "route-point": return visibleRoutes(ref.routeIndex) ? [[value]] : [];
             case "waypoint": return preferences.waypointsVisible ? [[value]] : [];
           }
@@ -105,7 +108,7 @@ export function createGpxRenderer(colors) {
             northEast: points.reduce((a, p) => ({ lat: Math.max(a.lat, p.lat), lng: Math.max(a.lng, p.lng) })) };
         },
         highlightDescriptor(ref) {
-          const paths = geometry(ref); if (!paths?.length) return null;
+          const paths = geometry(ref, true); if (!paths?.length) return null;
           if (["waypoint", "track-point", "route-point"].includes(ref?.kind)) {
             return cloneAndFreezePlainData({ kind: "point", symbol: "crosshair", point: position(paths[0][0]) });
           }
