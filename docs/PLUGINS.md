@@ -217,9 +217,9 @@ Configure `advisoryLimits` and `hardLimits` on `tilia-gpx-domain` before listing
 | --- | --- | --- | --- |
 | `tilia-url-import`, `tilia-query-import` | `timeoutMs` | `15000` | Positive safe integer, at most `2147483647`, in milliseconds |
 | `tilia-url-import`, `tilia-query-import` | `maxBytes` | `10485760` (10 MiB) | Positive safe integer; maximum remote response body size |
-| `tilia-query-import` | `parameterName` | `"gpx"` | Nonempty string naming the page query parameter |
+| `tilia-query-import` | `parameterName` | `tilia.gpx` → `gpx` | Nonempty string naming the page query parameter |
 
-For query import, open a viewer page with a URL such as `?gpx=https%3A%2F%2Fexample.com%2Ftrack.gpx`, replacing the illustrative remote URL with a real resource. The plugin reads the first matching parameter and starts once input handlers are available; `app.ready` does not wait for this background import to finish.
+For query import, open a viewer page with a URL such as `?gpx=https%3A%2F%2Fexample.com%2Ftrack.gpx`, replacing the illustrative remote URL with a real resource. By default (including a null or undefined `parameterName`), the plugin selects `tilia.gpx` whenever present, otherwise `gpx`, regardless of URL order. An explicit nonempty name selects only that exact key. The first value of the selected key wins. An empty value skips import, and an invalid URL is reported without trying another value or key. Import starts once input handlers are available; `app.ready` does not wait for this background import to finish.
 
 Remote transports accept only HTTP/HTTPS. Cross-origin resources require CORS permission. URL and query imports share a 15-second default timeout and a 10 MiB default response-body limit. Those network limits are independent of the GPX handler's read and parse limits. The transport checks a declared Content-Length and counts delivered bytes from Fetch's decoded response stream. It cancels the reader on overflow. When a stream is unavailable, the transport checks the Blob size after receiving the full body. Your own `fetch` calls need their own network limits. Cancelling a batch or timing out does not remove already committed entries.
 
