@@ -3,6 +3,7 @@ import { createSubscriptionChannel } from "../extensions/subscriptions.js";
 import { cloneAndFreezePlainData, assertDeepImmutablePlainData } from "../domains/immutable.js";
 import { assertDomainKey } from "../domains/identity.js";
 import { semanticError, semanticErrorCodes as codes } from "../domains/errors.js";
+import { bindRequestSource } from "./request-source.js";
 import { createCandidateBroker } from "./candidates.js";
 
 export function createSelectionStore({ applicationScope, getTarget, onError = () => {} }) {
@@ -133,12 +134,12 @@ export function createSelectionStore({ applicationScope, getTarget, onError = ()
             if (command.internal) command.execute();
             else {
               assertCaller(command.scope);
-              const { result, event, requested } = command.execute();
+              const { result, event, requested, source } = command.execute();
               // Settle at commit, before any callback can terminate/reenter.
               command.resolve(result);
               notify(event);
               if (!terminal && applicationScope.alive && command.scope.alive && requested) {
-                requests.deliver(Object.freeze({ selection: requested, issuer: command.scope }));
+                requests.deliver(Object.freeze({ selection: requested, issuer: command.scope, source }));
               }
             }
           } catch (error) {
@@ -234,32 +235,33 @@ export function createSelectionStore({ applicationScope, getTarget, onError = ()
   }
 
   function createFacade(scope) {
-    return Object.freeze({
+    function request(candidate, source) {
+      return enqueue(scope, () => {
+        const value = broker.read(candidate);
+        if (!value || value.issuingScope !== scope) {
+          throw semanticError(codes.selectionCandidateInvalid, "A candidate issued to this consumer by this application is required");
+        }
+        value.issuingScope.assertAlive();
+        const target = getTarget(value.entryId, value.domainKey);
+        if (target.providerRegistration !== value.providerRegistration) {
+          throw semanticError(codes.selectionCandidateInvalid, "Selection candidate belongs to a stale provider registration");
+        }
+        const adapter = adapterFor(target);
+        if (resolveWith(adapter, target, value.canonicalRef) === null) {
+          throw semanticError(codes.selectionReferenceInvalid, "Selection candidate no longer resolves", { entryId: value.entryId });
+        }
+        assertCaller(scope);
+        const equal = current && current.entryId === value.entryId && current.domain === value.domainKey
+          && equals(adapter, current.ref, value.canonicalRef);
+        assertCaller(scope);
+        if (equal) return { result: current, requested: current, source };
+        const next = Object.freeze({ entryId: value.entryId, domain: value.domainKey, ref: value.canonicalRef });
+        return { result: next, requested: next, source, event: transition(next, value.providerRegistration, "requested") };
+      });
+    }
+    const facade = Object.freeze({
       getCurrent() { assertCaller(scope); return current; },
-      request(candidate) {
-        return enqueue(scope, () => {
-          const value = broker.read(candidate);
-          if (!value || value.issuingScope !== scope) {
-            throw semanticError(codes.selectionCandidateInvalid, "A candidate issued to this consumer by this application is required");
-          }
-          value.issuingScope.assertAlive();
-          const target = getTarget(value.entryId, value.domainKey);
-          if (target.providerRegistration !== value.providerRegistration) {
-            throw semanticError(codes.selectionCandidateInvalid, "Selection candidate belongs to a stale provider registration");
-          }
-          const adapter = adapterFor(target);
-          if (resolveWith(adapter, target, value.canonicalRef) === null) {
-            throw semanticError(codes.selectionReferenceInvalid, "Selection candidate no longer resolves", { entryId: value.entryId });
-          }
-          assertCaller(scope);
-          const equal = current && current.entryId === value.entryId && current.domain === value.domainKey
-            && equals(adapter, current.ref, value.canonicalRef);
-          assertCaller(scope);
-          if (equal) return { result: current, requested: current };
-          const next = Object.freeze({ entryId: value.entryId, domain: value.domainKey, ref: value.canonicalRef });
-          return { result: next, requested: next, event: transition(next, value.providerRegistration, "requested") };
-        });
-      },
+      request(candidate) { return request(candidate); },
       clear({ ifCurrent } = {}) {
         return enqueue(scope, () => {
           if (ifCurrent !== undefined && current !== null) {
@@ -278,15 +280,19 @@ export function createSelectionStore({ applicationScope, getTarget, onError = ()
         return subscribe(scope, requests, listener);
       },
     });
+    bindRequestSource(facade, request, listener => subscribe(scope, requests, listener, true));
+    return facade;
   }
 
-  function subscribe(scope, source, listener) {
+  function subscribe(scope, source, listener, includeSource = false) {
     assertCaller(scope);
     if (typeof listener !== "function") throw new TypeError("Selection subscriber must be a function");
     const underlying = source.subscribe(scope, (event) => {
       if (terminal || !applicationScope.alive) return;
       if (source === requests) {
-        if (event.issuer.alive) listener(event.selection);
+        if (!event.issuer.alive) return;
+        if (includeSource) listener(event.selection, event.source);
+        else listener(event.selection);
       } else listener(event);
     }, { emitCurrent: false });
     const cleanup = scope.defer(() => {

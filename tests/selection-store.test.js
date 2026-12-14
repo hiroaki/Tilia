@@ -3,6 +3,8 @@ import { createScopeController } from "../src/ownership/index.js";
 import { cloneAndFreezePlainData, defineDomainKey } from "../src/domains/index.js";
 import { createSelectionStore } from "../src/selection/store.js";
 
+import { requestWithSource, subscribePresenter } from "../src/selection/request-source.js";
+
 async function fixture({ onError = () => {} } = {}) {
   const app = createScopeController({ label: "selection-root" });
   const owner = createScopeController({ label: "provider" });
@@ -223,6 +225,20 @@ describe("explicit request notifications and conditional clearing", () => {
     await f.api.request(f.candidate()); await Promise.all(pending);
     expect(order).toEqual(["state:a", "request:a", "peer:a", "state:b", "request:b", "peer:b"]);
     expect(f.api.getCurrent().ref.target.id).toBe("b");
+  });
+
+  it("keeps the source private to a queued request even when the same candidate is reused", async () => {
+    const f = await fixture(), candidate = f.candidate(), source = {};
+    const pending = [], presenter = vi.fn(), publicListener = vi.fn();
+    subscribePresenter(f.api, presenter);
+    f.api.subscribeRequests(publicListener);
+    f.api.subscribe(() => {
+      pending.push(f.api.request(candidate), requestWithSource(f.api, candidate, source));
+    });
+    const current = await requestWithSource(f.api, candidate, source);
+    await Promise.all(pending);
+    expect(presenter.mock.calls).toEqual([[current, source], [current, undefined], [current, source]]);
+    expect(publicListener.mock.calls).toEqual([[current], [current], [current]]);
   });
 
   it("allows request subscribers to queue a clear without affecting peer delivery", async () => {

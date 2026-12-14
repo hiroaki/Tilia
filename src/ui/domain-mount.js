@@ -1,3 +1,10 @@
+import { requestWithSource } from "../selection/request-source.js";
+
+export function requestFromLayers(selection, candidate, button) {
+  const source = button.closest?.(".tilia-layers-panel-content");
+  return source ? requestWithSource(selection, candidate, source) : selection.request(candidate);
+}
+
 // A domain mount rereads current authority at admission and after settlement.
 // No UI scheduler crosses mounts; EntryStore owns semantic serialization.
 export function domainMount({ scope, entry, entries, domain, report, withdraw }) {
