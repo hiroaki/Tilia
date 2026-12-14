@@ -23,8 +23,8 @@ This shows how to use Tilia as the foundation for a map application. This sample
 - [./viewer/index.html](./viewer/index.html)
 
 If you incorporate a plugin that accepts query parameters, you can switch the initially displayed GPX file by specifying a query.
-- [./viewer/index.html?gpx=../gpx/awaji-sa.gpx](./viewer/index.html?gpx=../gpx/awaji-sa.gpx) (Awaji Service Area)
-- [./viewer/index.html?gpx=../gpx/tateyama.gpx](./viewer/index.html?gpx=../gpx/tateyama.gpx) (Tateyama Hiking)
+- [./viewer/index.html?tilia.gpx=../gpx/awaji-sa.gpx](./viewer/index.html?tilia.gpx=../gpx/awaji-sa.gpx) (Awaji Service Area)
+- [./viewer/index.html?tilia.gpx=../gpx/tateyama.gpx](./viewer/index.html?tilia.gpx=../gpx/tateyama.gpx) (Tateyama Hiking)
 
 ### GPX Editor Sample
 
