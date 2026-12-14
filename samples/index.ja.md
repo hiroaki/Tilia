@@ -23,8 +23,8 @@ Tilia の各機能はプラグインで提供されるため、すべての機�
 - [./viewer/index.html](./viewer/index.html)
 
 クエリーパラメータを受け付けるプラグインを組み込めば、クエリを指定することで初期表示させる GPX ファイルを切り替えることができます。
-- [./viewer/index.html?gpx=../gpx/awaji-sa.gpx](./viewer/index.html?gpx=../gpx/awaji-sa.gpx)（淡路サービスエリア）
-- [./viewer/index.html?gpx=../gpx/tateyama.gpx](./viewer/index.html?gpx=../gpx/tateyama.gpx)（立山ハイキング）
+- [./viewer/index.html?tilia.gpx=../gpx/awaji-sa.gpx](./viewer/index.html?tilia.gpx=../gpx/awaji-sa.gpx)（淡路サービスエリア）
+- [./viewer/index.html?tilia.gpx=../gpx/tateyama.gpx](./viewer/index.html?tilia.gpx=../gpx/tateyama.gpx)（立山ハイキング）
 
 ### GPX エディタのサンプル
 

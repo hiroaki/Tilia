@@ -1,9 +1,10 @@
 import { importRemote, remoteOptions, status } from "./transport.js";
 import { reportError } from "../../ui/scoped-dom.js";
 export default Object.freeze({ id: "tilia-query-import", setup(context, options = {}) {
-  const limits = remoteOptions(options), parameterName = options.parameterName ?? "gpx";
-  if (typeof parameterName !== "string" || !parameterName) throw new TypeError("Invalid query parameter name");
-  const url = new URLSearchParams(globalThis.window?.location?.search ?? "").get(parameterName);
+  const limits = remoteOptions(options), parameterName = options.parameterName;
+  if (parameterName != null && (typeof parameterName !== "string" || !parameterName)) throw new TypeError("Invalid query parameter name");
+  const params = new URLSearchParams(globalThis.window?.location?.search ?? "");
+  const url = parameterName == null ? params.get("tilia.gpx") ?? params.get("gpx") : params.get(parameterName);
   let activated = false, started = false, subscription;
   const start = () => {
     if (!activated || started || !url || !context.scope.alive || !context.inputs.getSnapshot().length) return;
