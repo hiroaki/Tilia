@@ -80,6 +80,53 @@ for (const renderer of ["svg", "canvas"]) {
     await clickLine();
     await expect.poll(async () => (await selection())?.ref).toMatchObject({ kind: "route-point", pointIndex: 0 });
   });
+
+  test(`aggregate rings stay below marker icons through zoom and rebuild (${renderer})`, async ({ page }) => {
+    await page.route(/^https?:\/\/(?!127\.0\.0\.1:4173\/)/, route => route.abort());
+    await page.goto(`/tests/fixtures/editor.html?renderer=${renderer}`);
+    await page.waitForFunction(() => window.editorHarness);
+    await page.evaluate(async () => {
+      const { app, map } = window.editorHarness;
+      const { gpxRouteLineVisibilityKey } = await import("/src/plugins/contracts/gpx-route-line-visibility.js");
+      const { Canvas, CircleMarker, Polyline } = await import("leaflet");
+      let service;
+      await app.use({ id: "x-ring-order", setup(context) { service = context.services.require(gpxRouteLineVisibilityKey); } });
+      const points = [{ lat: 35, lon: 135 }, { lat: 35, lon: 135.0004 }];
+      const { id } = await app.domains.gpx.create({ routes: [{ points }], tracks: [{ segments: [{ points }] }] });
+      map.setView([35, 135], 16, { animate: false });
+      window.ringOrder = {
+        select: kind => app.selection.request(app.domains.gpx.selection.createCandidate(id,
+          kind === "route" ? { kind, routeIndex: 0 } : { kind })),
+        set: visible => service.set(id, visible),
+        inspect() {
+          const markerPane = document.querySelector(".tilia-route-point-marker").parentElement;
+          const rings = [], lines = [];
+          map.eachLayer(layer => {
+            if (layer.options.color !== "#0f766e") return;
+            if (layer instanceof CircleMarker) {
+              const surface = map.getRenderer(layer);
+              const pane = surface.getPane();
+              rings.push([surface instanceof Canvas ? "canvas" : "svg", layer.options.interactive,
+                Number(getComputedStyle(pane).zIndex) < Number(getComputedStyle(markerPane).zIndex)]);
+            } else if (layer instanceof Polyline) lines.push(layer.getPane().dataset.tiliaMapBand);
+          });
+          return { rings, lines };
+        },
+      };
+    });
+    const inspect = () => page.evaluate(() => window.ringOrder.inspect());
+    const set = visible => page.evaluate(v => window.ringOrder.set(v), visible);
+    for (const kind of ["route", "document"]) {
+      await page.evaluate(k => window.ringOrder.select(k), kind);
+      await set(false);
+      const off = { rings: Array(2).fill([renderer, false, true]), lines: kind === "document" ? ["selection"] : [] };
+      await expect.poll(inspect).toEqual(off);
+      await page.evaluate(() => window.editorHarness.map.zoomOut(1, { animate: false }));
+      await expect.poll(inspect).toEqual(off);
+      await set(true);
+      await expect.poll(inspect).toEqual({ rings: [], lines: Array(kind === "document" ? 2 : 1).fill("selection") });
+    }
+  });
 }
 
 async function domainFixture(page) {
@@ -113,8 +160,10 @@ test("a failed same-revision build retains the prior generation and the requeste
       throw new Error("intentional route line build failure");
     };
     f.oldToken = f.app.rendering.getStatus(f.id).currentToken;
-    f.lines.set(f.id, true);
   });
+  await action(page, "Layers").click();
+  await linesButton(page).click();
+  await expect(linesButton(page)).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => page.evaluate(() => {
     const f = window.phase4h, status = f.app.rendering.getStatus(f.id);
     return [f.lines.get(f.id), status.state, !!status.lastFailure, status.currentToken === f.oldToken];
@@ -178,9 +227,12 @@ test("editing a hidden line keeps draft geometry and suppression independent acr
   await button("Start Edit").click();
   const draft = page.locator("path.tilia-gpx-editor-draft-route");
   await expect(draft).toHaveCount(1);
-  await change(page, true);
+  await button("Layers").click();
+  await linesButton(page).click();
+  await expect(linesButton(page)).toHaveAttribute("aria-pressed", "true");
   await expect(routePaths(page)).toHaveCount(0);
   await expect(draft).toHaveCount(1);
+  await button("GPX Editor").click();
   await button("Cancel").click();
   await expect(routePaths(page)).toHaveCount(1);
   await change(page, false);
@@ -197,7 +249,7 @@ test("editing a hidden line keeps draft geometry and suppression independent acr
 
 test("selected Route and Entry switch between line and rings without navigation or hidden geometry", async ({ page }) => {
   await domainFixture(page);
-  const highlights = page.locator('[data-tilia-map-band="selection"] path');
+  const highlights = page.locator('[data-tilia-map-band="selection"] path, [data-tilia-map-band="geometry"] path[stroke="#0f766e"]');
   const popup = page.locator(".leaflet-popup");
   for (const kind of ["route", "document"]) {
     const before = await page.evaluate(async kind => {
@@ -253,3 +305,144 @@ test("same-value writes keep the generation, semantic snapshot and entry event s
   expect(result).toEqual({ unchanged: false, sameGeneration: true, newGeneration: true, stable: true,
     snapshot: true, revision: 1, changes: [false], events: [] });
 });
+
+const linesButton = page => page.getByRole("button", { name: "Route connecting lines", exact: true });
+const action = (page, name) => page.getByRole("button", { name, exact: true });
+
+test("Layers reads the live setting across reentry, missing renderer and row replacement", async ({ page }) => {
+  await domainFixture(page);
+  await page.evaluate(() => {
+    const f = window.phase4h;
+    f.lines.subscribe(f.context.scope, event => {
+      if (f.reverse && !event.visible) {
+        f.reverse = false;
+        f.lines.set(event.entryId, true);
+      }
+    });
+    f.reverse = true;
+  });
+  await action(page, "Layers").click();
+  const toggle = linesButton(page);
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await toggle.evaluate(button => {
+    const f = window.phase4h;
+    f.observed = [];
+    f.lines.subscribe(f.context.scope, event => f.observed.push([event.visible, button.getAttribute("aria-pressed")]));
+  });
+  await toggle.click();
+  expect(await page.evaluate(() => window.phase4h.observed)).toEqual([[false, "true"], [true, "true"]]);
+  await change(page, false);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await action(page, "Close").click();
+  await action(page, "Layers").click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await page.evaluate(() => window.phase4h.app.unuse("tilia-gpx-renderer"));
+  await toggle.click();
+  await toggle.click();
+  await page.evaluate(() => window.phase4h.app.use("tilia-gpx-renderer"));
+  await expect(numbered(page)).toHaveCount(2);
+  await expect(routePaths(page)).toHaveCount(0);
+  await toggle.evaluate(button => { window.phase4h.oldToggle = button; });
+  await page.evaluate(async () => {
+    const { app, id } = window.phase4h;
+    await app.domains.gpx.replaceData(id, { routes: [] }, { expectedRevision: 1 });
+  });
+  await expect(toggle).toHaveCount(0);
+  await page.evaluate(async () => {
+    const { app, id, data, oldToggle } = window.phase4h;
+    oldToggle.click();
+    await app.domains.gpx.replaceData(id, data, { expectedRevision: 2 });
+    await app.domains.gpx.create({ ...data, name: "Second" });
+  });
+  const first = page.locator(".tilia-layer-item").filter({ has: action(page, "Source") });
+  const second = page.locator(".tilia-layer-item").filter({ has: action(page, "Second") });
+  await expect(linesButton(first)).toHaveAttribute("aria-pressed", "false");
+  await expect(linesButton(second)).toHaveAttribute("aria-pressed", "true");
+  await page.evaluate(() => window.phase4h.app.unuse("tilia-gpx-ui"));
+  await expect(toggle).toHaveCount(0);
+  await page.evaluate(() => window.phase4h.app.use("tilia-gpx-ui"));
+  await expect(linesButton(first)).toHaveAttribute("aria-pressed", "false");
+  await change(page, true);
+  expect(await page.evaluate(() => window.phase4h.oldToggle.getAttribute("aria-pressed"))).toBe("false");
+  await first.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(toggle).toHaveCount(1);
+  page.once("dialog", dialog => dialog.accept());
+  await action(page, "Delete all").click();
+  await expect(toggle).toHaveCount(0);
+});
+
+for (const hasTouch of [false, true]) {
+  test.describe(`Route connecting lines with ${hasTouch ? "coarse" : "fine"} pointer`, () => {
+    test.use({ hasTouch });
+    test("keeps its trailing target, keyboard path and independent selection", async ({ page }, info) => {
+      await domainFixture(page);
+      await page.evaluate(async () => {
+        const { app, id, data } = window.phase4h;
+        const points = Array.from({ length: 16 }, (_, i) => ({ lat: 35 + i / 12000, lon: 135.005 + i / 12000 }));
+        await app.domains.gpx.replaceData(id, { ...data, routes: [{ name: "Dense", points }],
+          tracks: [{ segments: [{ points: data.routes[0].points }] }], waypoints: [{ lat: 35.002, lon: 135 }] }, { expectedRevision: 1 });
+      });
+      await action(page, "Layers").click();
+      const toggle = linesButton(page), disclosure = action(page, "Toggle Routes");
+      const category = page.getByRole("checkbox", { name: "Source routes", exact: true });
+      const capture = name => page.screenshot({ path: info.outputPath(name + ".png"), animations: "disabled" });
+      for (const width of [1280, 320]) {
+        await page.setViewportSize({ width, height: 860 });
+        const box = await toggle.boundingBox(), label = await category.locator("..").boundingBox();
+        expect(box.width).toBe(hasTouch ? 40 : 28);
+        expect(box.height).toBe(hasTouch ? 40 : 24);
+        expect(label.x + label.width).toBeLessThanOrEqual(box.x + 0.5);
+        expect(await toggle.evaluate(b => b.parentElement.scrollWidth <= b.parentElement.clientWidth)).toBe(true);
+        await capture("collapsed-" + width);
+      }
+      await category.focus();
+      await page.keyboard.press("Tab");
+      await expect(toggle).toBeFocused();
+      expect(await toggle.evaluate(b => getComputedStyle(b).outlineStyle)).toBe("solid");
+      await capture("narrow-keyboard-focus");
+      await toggle.press("Space");
+      await expect(routePaths(page)).toHaveCount(0);
+      await expect(numbered(page)).toHaveCount(16);
+      await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+      await toggle.press("Enter");
+      await expect(routePaths(page)).toHaveCount(1);
+      await page.setViewportSize({ width: 1280, height: 860 });
+      await disclosure.click();
+      for (const [name, stem] of [["Dense", "route"], ["Source", "entry"]]) {
+        await action(page, name).click();
+        const selected = await page.evaluate(() => window.phase4h.app.selection.getCurrent());
+        await capture(stem + "-on");
+        const view = () => page.evaluate(() => {
+          const f = window.phase4h;
+          return [f.map.getCenter(), f.map.getZoom(), f.app.domains.gpx.get(f.id).revision];
+        });
+        const before = await view();
+        await (hasTouch ? toggle.tap() : toggle.click());
+        await expect(toggle).toHaveAttribute("aria-pressed", "false");
+        await expect(routePaths(page)).toHaveCount(0);
+        await expect(page.locator(".leaflet-popup")).toBeVisible();
+        expect(await page.evaluate(() => window.phase4h.app.selection.getCurrent())).toEqual(selected);
+        expect(await view()).toEqual(before);
+        await capture(stem + "-off");
+        await page.locator(".leaflet-popup-close-button").click();
+        await capture(stem + "-off-popup-closed");
+        await toggle.click();
+        await expect(routePaths(page)).toHaveCount(1);
+        await expect(page.locator(".leaflet-popup")).toHaveCount(0);
+      }
+      for (const gate of [page.getByRole("checkbox", { name: /^Show entry / }), category,
+        page.getByRole("checkbox", { name: "Source show route 1" })]) {
+        await gate.uncheck();
+        await toggle.click();
+        await expect(toggle).toHaveAttribute("aria-pressed", "false");
+        await expect(routePaths(page)).toHaveCount(0);
+        await expect(numbered(page)).toHaveCount(0);
+        await capture("hidden-" + await gate.getAttribute("class"));
+        await gate.check();
+        await expect(numbered(page)).toHaveCount(16);
+        await expect(routePaths(page)).toHaveCount(0);
+        await toggle.click();
+      }
+    });
+  });
+}

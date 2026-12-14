@@ -178,6 +178,22 @@ export function mountGpxRow(input) {
       }, report);
       return button;
     };
+    const mountRouteLines = row => {
+      const service = input.routeLines;
+      const button = node(row, "button", "tilia-control-button tilia-gpx-route-lines");
+      button.type = "button";
+      button.setAttribute("aria-label", "Route connecting lines");
+      const project = () => {
+        const visible = service.get(entry.id);
+        button.setAttribute("aria-pressed", String(visible));
+        button.title = visible ? "Hide route connecting lines" : "Show route connecting lines";
+      };
+      service.subscribe(child, change => {
+        if (change.entryId === entry.id) project();
+      });
+      project();
+      listen(child, button, "click", () => service.set(entry.id, !service.get(entry.id)), report);
+    };
     const categories = Object.keys(categoryLabels).filter((category) => data[category].length);
     const documentRow = node(header, "div", "tilia-layer-heading-content");
     const disclosure = categories.length && disclose(leading ?? documentRow, () => state.entryOpen, (open) => { state.entryOpen = open; });
@@ -207,6 +223,7 @@ export function mountGpxRow(input) {
         await gpx.setCategoryVisibility(entry.id, { category, visible }, { expectedRevision: v.revision });
         await clearSelectionHiddenByGpxCheckbox(input, v, { category, visible });
       }, render); }, report);
+      if (category === "routes" && input.routeLines) mountRouteLines(row);
       const children = node(item, "ul", "tilia-gpx-children");
       disclosure(children, () => categoryLabels[category]);
       if (category === "tracks") data.tracks.forEach((track, trackIndex) => {

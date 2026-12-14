@@ -154,7 +154,10 @@ test('keyboard disclosure skips hidden rows and retains child state on a narrow 
   await expect(tracks).toHaveAttribute('aria-expanded', 'false');
   await expect(branch).toHaveCount(0);
   const routeCheckbox = page.getByRole('checkbox', { name: 'Entry 0 routes', exact: true });
+  const routeLines = button('Route connecting lines');
   await routeCheckbox.focus();
+  await page.keyboard.press('Tab');
+  await expect(routeLines).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(tracks).toBeFocused();
 
@@ -168,6 +171,8 @@ test('keyboard disclosure skips hidden rows and retains child state on a narrow 
   await tracks.evaluate(node => node.click());
   await expect(tracks).toBeFocused();
   await expect(segment).toHaveCount(0);
+  await page.keyboard.press('Shift+Tab');
+  await expect(routeLines).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(routeCheckbox).toBeFocused();
 
