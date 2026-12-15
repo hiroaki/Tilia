@@ -1,5 +1,45 @@
 import { CircleMarker, DivIcon, Marker, Polyline, Popup } from "leaflet";
 import { reportError } from "../../ui/scoped-dom.js";
+import { subscribePresenter } from "../../selection/request-source.js";
+
+// Read all three rectangles in the mounted layout before Leaflet makes its
+// first pan. Keep its ordinary padding when the panel or popup cannot fit.
+function placeLayersPopup(layer, source) {
+  const panel = source?.closest(".tilia-side-panel");
+  const popup = layer.getElement();
+  const map = popup.closest(".leaflet-container");
+  const padding = layer.options.autoPanPadding;
+  if (panel && map?.contains(panel) && panel.dataset.tiliaPanelLayout === "side") {
+    const bounds = map.getBoundingClientRect();
+    const dock = panel.getBoundingClientRect();
+    const box = popup.getBoundingClientRect();
+    const [x, y] = padding;
+    // Leaflet takes padding in map-container pixels. For scaled hosts or an
+    // inset/floating panel with another usable side, retain stock placement.
+    const left = bounds.left + map.clientLeft;
+    const right = left + map.clientWidth;
+    const unscaled = Math.abs(bounds.width - map.offsetWidth) < 1 && Math.abs(bounds.height - map.offsetHeight) < 1;
+    const dockedRight = dock.right <= right && right - dock.right < box.width;
+    const fitsLeft = dock.left - left >= box.width + 2 * x;
+    // Test the resting rectangle under ordinary viewport padding. An offscreen
+    // popup can cross into the panel during Leaflet's first correction.
+    const top = bounds.top + map.clientTop;
+    const bottomMargin = parseInt(getComputedStyle(popup).marginBottom, 10) || 0;
+    const panHeight = popup.offsetHeight + bottomMargin;
+    const stockLeft = Math.max(left + x, Math.min(box.left, right - x - popup.offsetWidth));
+    const stockTop = Math.max(top + y, Math.min(box.top, top + map.clientHeight - y - panHeight));
+    const overlaps = dock.left < stockLeft + box.width && stockLeft < dock.right &&
+      dock.top < stockTop + box.height && stockTop < dock.bottom;
+    if (unscaled && dock.width > 0 && dock.height > 0 && dockedRight && fitsLeft && overlaps &&
+        panHeight + 2 * y <= map.clientHeight) {
+      layer.options.autoPanPaddingBottomRight = [Math.ceil(right - dock.left + x), y];
+    }
+  }
+  layer.options.autoPan = true;
+  try { layer.update(); }
+  finally { delete layer.options.autoPanPaddingBottomRight; }
+}
+
 export default Object.freeze({
   id: "tilia-map-selection-presenter",
   setup(context) {
@@ -28,16 +68,20 @@ export default Object.freeze({
       for (const attachment of record.highlights) attempt(() => attachment.dispose());
       void record.scope.dispose().catch(report);
     };
-    const mountPopup = (record, autoPan = false) => {
+    const mountPopup = (record, autoPan = false, panel) => {
       const adapter = context.contributions.popup.get(record.selection.domain);
-      if (record.adapter === adapter && record.popup) return;
+      if (record.adapter === adapter && record.popup) {
+        // A second explicit request may arrive before the first layout delivery.
+        if (autoPan && record.popup.placement) record.popup.placement.source = panel;
+        return;
+      }
       closePopup(record);
       record.adapter = adapter;
       if (!adapter || !popupOpen || !record.handle.anchor) return;
       const scope = record.scope.child({ label: "popup" });
       const container = document.createElement("div");
-      const layer = new Popup({ className: "tilia-info-popup-window", autoPan }).setLatLng(record.handle.anchor).setContent(container);
-      const popup = { scope, layer, attachment: null, dismiss() {
+      const layer = new Popup({ className: "tilia-info-popup-window", autoPan: autoPan && !panel }).setLatLng(record.handle.anchor).setContent(container);
+      const popup = { scope, layer, placement: panel ? { source: panel } : null, attachment: null, dismiss() {
         if (state === record && record.popup === popup) {
           popupOpen = false; closePopup(record);
         }
@@ -55,13 +99,24 @@ export default Object.freeze({
           if (record.popup === popup) closePopup(record);
           attempt(() => popup.attachment.dispose());
           attempt(() => layer.getElement()?.remove());
+        } else if (panel) {
+          // Leaflet's initial content resize stops any pan already in progress.
+          // Place once after that notification so an animated pan also finishes.
+          const observer = new ResizeObserver(() => {
+            observer.disconnect();
+            const { source } = popup.placement;
+            popup.placement = null;
+            if (state === record && record.popup === popup && scope.alive) attempt(() => placeLayersPopup(layer, source));
+          });
+          scope.defer(() => observer.disconnect(), { retry: "safe" });
+          observer.observe(container);
         }
       } catch (error) { closePopup(record); report(error); }
     };
-    const reconcile = (autoPan = false) => {
+    const reconcile = (autoPan = false, panel) => {
       if (!context.scope.alive) return;
       const selection = context.selection.getCurrent();
-      if (state && state.selection === selection && state.handle.isCurrent()) { mountPopup(state, autoPan); return; }
+      if (state && state.selection === selection && state.handle.isCurrent()) { mountPopup(state, autoPan, panel); return; }
       close();
       if (!selection) { popupOpen = false; return; }
       const handle = context.presentation.resolve(selection.entryId, selection.ref);
@@ -102,17 +157,17 @@ export default Object.freeze({
           record.highlights.push(attachment);
         }
         if (state !== record || !handle.isCurrent()) { close(record); return; }
-        mountPopup(record, autoPan);
+        mountPopup(record, autoPan, panel);
       } catch (error) { close(record); report(error); }
     };
     context.selection.subscribe((event) => {
       if (event.reason === "requested" || !event.current) popupOpen = false;
       reconcile();
     });
-    context.selection.subscribeRequests((requested) => {
+    subscribePresenter(context.selection, (requested, panel) => {
       if (context.selection.getCurrent() !== requested) return;
       popupOpen = true;
-      reconcile(true);
+      reconcile(true, panel);
     });
     context.rendering.subscribe(() => reconcile(), { emitCurrent: false });
     context.contributions.popup.subscribe(() => reconcile(), { emitCurrent: false });

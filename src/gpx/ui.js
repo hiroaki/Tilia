@@ -1,4 +1,4 @@
-import { domainMount } from "../ui/domain-mount.js";
+import { domainMount, requestFromLayers } from "../ui/domain-mount.js";
 import { mountLayerDisclosure } from "../ui/layer-disclosure.js";
 import { listen, node } from "../ui/scoped-dom.js";
 import { resolveGpxTarget } from "./document.js";
@@ -155,7 +155,11 @@ export function mountGpxRow(input) {
         const matches = selected?.entryId === entry.id && selected.domain === entry.domain
           && (target.kind === "document" || selected.ref.revision === view.revision)
           && selected.ref.kind === target.kind && Object.entries(target).every(([key, value]) => selected.ref[key] === value);
-        return matches ? selection.clear({ ifCurrent: selected }) : selection.request(gpx.selection.createCandidate(entry.id, target));
+        if (matches) return selection.clear({ ifCurrent: selected });
+        const candidate = gpx.selection.createCandidate(entry.id, target);
+        return target.kind === "waypoint" || target.kind === "route-point"
+          ? requestFromLayers(selection, candidate, button)
+          : selection.request(candidate);
       }, report);
       const extent = (view) => gpx.getExtent(entry.id, {
         target: target.kind === "document" ? target : { ...target, revision: view.revision },

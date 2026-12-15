@@ -1,4 +1,4 @@
-import { domainMount } from "../ui/domain-mount.js";
+import { domainMount, requestFromLayers } from "../ui/domain-mount.js";
 import { mountLayerDisclosure } from "../ui/layer-disclosure.js";
 import { listen, node } from "../ui/scoped-dom.js";
 import { buildFixedOffsetTimeMode, parseFixedOffsetMinutes, splitFixedOffsetTimeMode } from "../core/photo-time-utils.js";
@@ -167,7 +167,7 @@ export function mountPhotoRow(input) {
     const matches = selected?.entryId === entry.id && selected.domain === entry.domain && selected.ref.kind === "photo";
     return matches
       ? selection.clear({ ifCurrent: selected })
-      : selection.request(photo.selection.createCandidate(entry.id));
+      : requestFromLayers(selection, photo.selection.createCandidate(entry.id), button);
   }, report);
   listen(scope, fit, "click", () => {
     const view = model.current(); if (!view) return;
