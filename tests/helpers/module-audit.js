@@ -21,10 +21,13 @@ function parsedEdges(module, path) {
   expect(dynamic).toHaveLength(1);
   expect(module.slice(dynamic[0].ss, dynamic[0].se)).toBe("import(url.href)");
  } else expect(dynamic, `nonliteral imports: ${path}`).toEqual([]);
+ const workerEdges = [...module.matchAll(/new Worker\(new URL\("([^"]+)", import\.meta\.url\)/g)].map(([, specifier]) => ({
+  target: relative(root, resolve(dirname(resolve(root, path)), specifier)), lazy:true,
+ }));
  return imports.filter(item => item.n !== undefined).map(item => ({
   target:item.n === "leaflet" ? leafletModule : item.n.startsWith(".")?relative(root,resolve(dirname(resolve(root,path)),item.n)):item.n,
   lazy:item.d>=0,
- }));
+ })).concat(workerEdges);
 }
 async function edges(path){if(upstreamFiles.has(path))return [];await init();const text=source(path);const modules=path.endsWith(".html")?[...text.matchAll(/<script\b[^>]*type=["']module["'][^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]):[text];return modules.flatMap(module=>parsedEdges(module,path));}
 async function graph(roots,{lazy=true}={}){const seen=new Set(),queue=[...roots];while(queue.length){const path=queue.shift();if(seen.has(path))continue;seen.add(path);for(const edge of await edges(path)){if(!lazy&&edge.lazy)continue;if(edge.target.startsWith("src/")||edge.target.startsWith("plugins/")){expect(existsSync(resolve(root,edge.target)),`${path} -> ${edge.target}`).toBe(true);queue.push(edge.target);}}}return seen;}

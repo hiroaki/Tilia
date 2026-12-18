@@ -1,0 +1,443 @@
+/* Composite the overview as a layer so common corridors stay light under the focused route. */
+svg:has(.transit-network-shape) {
+  opacity: .45;
+}
+
+.transit-bus-shield {
+  fill: #005849;
+  stroke: white;
+  stroke-width: 1.35;
+}
+.transit-bus-body {
+  fill: white;
+}
+.transit-bus-window {
+  fill: #005849;
+}
+.transit-vehicle-selected .transit-bus-shield {
+  stroke: #ffd36a;
+  stroke-width: 2.3;
+}
+.transit-vehicle-selected .transit-bus-body {
+  fill: #ffd36a;
+}
+.static-transit-stop {
+  cursor: pointer;
+}
+.transit-stop-ordinal {
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: #132736;
+  font-size: 10px;
+  line-height: 1;
+  font-weight: bold;
+  pointer-events: none;
+}
+.transit-stop-ordinal::before { display: none; }
+.transit-vehicle-count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  border-radius: 40%;
+  background: #003d37;
+  color: white;
+  font: bold 9px/1.35 system-ui;
+  padding: 1px 3px;
+  pointer-events: none;
+}
+.transit-vehicle-chooser { display: grid; gap: .3em; }
+.transit-vehicle-info p { margin-block: .25em; }
+.transit-stop-ordinal.transit-ordinal-active {
+  z-index: 2;
+  color: #542600;
+  background: #ffd36a;
+  border-radius: 50%;
+  padding: 1px;
+}
+.leaflet-marker-icon.live-transit-vehicle.leaflet-interactive { pointer-events: none; }
+.transit-bus-icon {
+  position: absolute;
+  inset: 0;
+  width: 20px;
+  height: 22px;
+  transform: translate(var(--transit-bus-x, 0), var(--transit-bus-y, 0));
+  pointer-events: auto;
+}
+.transit-bus-anchor {
+  display: none;
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  stroke: #526779;
+  fill: #f5fafb;
+  stroke-width: 1.4;
+}
+.transit-bus-origin .transit-bus-anchor { display: block; }
+.transit-vehicle-count {
+  transform: translate(var(--transit-bus-x, 0), var(--transit-bus-y, 0));
+}
+.transit-vehicle-meta { display: block; color: #425465; }
+.transit-vehicle-info button { display: block; margin-block: .35em; }
+.transit-vehicle-clock {
+  display: none;
+  position: absolute;
+  top: -5px;
+  left: -6px;
+  width: 14px;
+  height: 14px;
+  transform: translate(var(--transit-bus-x, 0), var(--transit-bus-y, 0));
+  pointer-events: none;
+  fill: #fff;
+  stroke: #354b60;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.transit-vehicle-stale .transit-vehicle-clock { display: block; }
+.transit-vehicle-measured { display: block; }
+.transit-vehicle-clock path { fill: none; }
+.transit-bus-origin { pointer-events: none; }
+.transit-historical-stop { display: block; }
+.transit-vehicle-elapsed {
+  display: block;
+  font-size: 1.32rem;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.transit-vehicle-times {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: 0 .7rem;
+  margin: .28rem 0 0;
+  font-size: .85em;
+  font-variant-numeric: tabular-nums;
+}
+.transit-vehicle-times dd { margin: 0; }
+.transit-vehicle-zone { display: block; margin-block-end: .38rem; }
+.transit-search-stop svg { inline-size: 1em; block-size: 1em; margin-inline-end: .25em; vertical-align: -.14em; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.transit-sr-only { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Like Layers, own the available body height only while this plugin is mounted. */
+.tilia-side-panel-body:has(> .transit-panel) {
+  display: flex;
+  padding: 0;
+  overflow: clip;
+}
+.transit-panel {
+  --row: 32px;
+  --gutter: 12px;
+  --gap: 8px;
+  --body: 14px;
+  --label: 13px;
+  --small: 12px;
+  --line: #d7dfe3;
+  --muted: #475d69;
+  --accent: #19614f;
+  --hover: #edf3f6;
+  --sign: 68px;
+  color: #1d2a30;
+  background: white;
+  font: var(--body)/1.4 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  .transit-panel { --row: 40px; }
+}
+.transit-panel *, .transit-panel { box-sizing: border-box; }
+.transit-panel, .transit-tab-layout, .transit-live-host:not([hidden]), .transit-routes-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.transit-live-host { container-type: inline-size; }
+.transit-panel :is(button, select) {
+  font: inherit;
+  color: inherit;
+  min-height: var(--row);
+  cursor: pointer;
+}
+.transit-panel button {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.transit-panel button:enabled:hover { background: var(--hover); }
+.transit-panel :is(button, select):disabled { opacity: .55; cursor: default; }
+.transit-panel .tilia-control-button, .transit-panel select {
+  padding: 3px var(--gap);
+  border: 1px solid #9daeb6;
+  border-radius: 5px;
+  background: white;
+}
+.transit-panel :is(button, input, select, summary, a, ol, [tabindex]):focus-visible {
+  outline: 2px solid #155ec2;
+  outline-offset: -2px;
+}
+.transit-panel input[type=checkbox] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.transit-panel p, .transit-panel h3, .transit-panel ul, .transit-panel ol { margin: 0; }
+.transit-panel :is(ul, ol) { list-style: none; padding: 0; }
+.transit-panel summary {
+  cursor: pointer;
+  min-height: var(--row);
+  padding-block: calc((var(--row) - 20px) / 2);
+  line-height: 20px;
+  color: var(--muted);
+  font-size: var(--label);
+}
+.transit-panel summary:hover { color: #135693; }
+.transit-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  flex: none;
+  padding: 4px var(--gutter) 0;
+  border-bottom: 1px solid var(--line);
+}
+.transit-tabs button { border-bottom: 3px solid transparent; }
+.transit-tabs [aria-selected=true] { border-color: currentColor; font-weight: 700; }
+
+.transit-live-row {
+  display: grid;
+  flex: none;
+  grid-template: var(--row) 22px / minmax(0,1fr);
+  align-items: center;
+  padding: 4px var(--gutter);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--label);
+  white-space: nowrap;
+}
+.transit-live-switches, .transit-live-indicator, .transit-live-switches label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.transit-live-switches { gap: 9px; }
+.transit-live-switches label { min-height: var(--row); cursor: pointer; }
+.transit-live-switches label:has(:disabled) { color: #63747d; cursor: default; }
+.transit-live-indicator { justify-content: space-between; color: var(--muted); }
+.transit-live-status { font-weight: 600; }
+.transit-receiving { color: var(--accent); }
+.transit-feed-time { font-variant-numeric: tabular-nums; }
+.transit-live-status, .transit-feed-time { overflow: hidden; text-overflow: ellipsis; }
+.transit-multiple-feeds { overflow-x: auto; scrollbar-width: thin; font-variant-numeric: tabular-nums; }
+.transit-multiple-feeds .transit-live-status { flex: none; }
+@container (min-width: 356px) {
+  .transit-live-row:lang(ja) { grid-template: var(--row) / max-content minmax(0,1fr); column-gap: 6px; padding-inline: 8px; }
+  .transit-live-row:lang(ja) .transit-live-indicator:not(.transit-multiple-feeds) { justify-content: end; }
+}
+
+/* A single independent scroller per task. Inline stops belong to the legend. */
+.transit-data, .transit-routes-body, .transit-comparison, .transit-boarding-paths,
+.transit-routes-body > .transit-stop-rail, .transit-change[open], .transit-single-heading, .transit-search-title {
+  overflow: auto;
+  overscroll-behavior: none;
+  overflow-anchor: none;
+}
+.transit-routes-body:has(> :is(ul, ol)) { overflow: clip; }
+.transit-comparison, .transit-boarding-paths, .transit-routes-body > .transit-stop-rail {
+  flex: 1;
+  min-height: 0;
+}
+.transit-change { flex: none; border-bottom: 1px solid var(--line); }
+.transit-change[open] { max-height: 48%; }
+.transit-change > summary { padding-inline: var(--gutter); }
+ul + .transit-change { border-top: 1px solid var(--line); border-bottom: 0; }
+.transit-route-settings {
+  flex: none;
+  display: grid;
+  gap: var(--gap);
+  padding: var(--gap) var(--gutter) var(--gutter);
+}
+.transit-route-settings > div:empty { display: none; }
+.transit-route-settings details label, .transit-network-control {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  min-height: var(--row);
+  cursor: pointer;
+}
+.transit-network-control { font-weight: 600; }
+.transit-field { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-size: var(--label); }
+.transit-field select { width: 100%; min-width: 0; color: #1d2a30; font-size: var(--body); }
+.transit-explore-hint, .transit-note, .transit-route-settings p { color: var(--muted); font-size: var(--small); }
+.transit-routes-body > p { padding: 6px var(--gutter); flex: none; }
+.transit-routes-body > button { align-self: start; margin: 4px var(--gutter); }
+.transit-single-heading, .transit-search-title {
+  flex: none;
+  max-height: 32%;
+  padding: var(--gap) var(--gutter);
+  font-size: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.transit-search-title { display:flex; align-items:center; justify-content:space-between; gap: var(--gap); }
+.transit-search-title button { flex: none; font-size: var(--label); }
+.transit-route-sign {
+  display: grid;
+  grid-template-columns: var(--sign) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--gap);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.transit-route-number {
+  border-radius: 2px;
+  padding: 3px 4px;
+  color: white;
+  font-size: var(--body);
+  line-height: 18px;
+  font-weight: 700;
+  text-align: center;
+}
+.transit-route-copy { display: grid; min-width: 0; }
+.transit-route-destination { font-weight: 650; }
+.transit-route-copy small {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  font-size: var(--small);
+  line-height: 17px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.transit-direction { color: var(--accent); font-size: var(--label); font-weight: 600; }
+.transit-compare-item.has-stops { display: contents; }
+.transit-compare-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) var(--row) var(--row);
+  padding-right: 4px;
+  border-bottom: 1px solid var(--line);
+  background: white;
+}
+.transit-compare-row.is-focused { background: #e3eef8; box-shadow: inset 3px 0 #32648a; }
+.transit-compare-row.is-expanded { position: sticky; top: 0; z-index: 3; }
+.transit-boarding-paths button, .transit-compare-row .transit-route-focus {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 4px 6px var(--gutter);
+}
+.transit-boarding-paths button { padding-right: var(--gutter); border-bottom: 1px solid var(--line); }
+.transit-panel .transit-panel-action {
+  width: var(--row);
+  height: auto;
+  color: #355974;
+  align-self: stretch;
+}
+.transit-panel-action svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@container (max-width: 290px) {
+  .transit-routes-body, .transit-live-row { --gutter: 8px; --gap: 6px; }
+  .transit-compare-row .transit-route-sign { align-items: start; }
+}
+.transit-stop-rail li {
+  display: grid;
+  position: relative;
+  grid-template-columns: minmax(0,1fr) auto;
+  padding-right: 4px;
+}
+.transit-stop-rail li::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--gutter) + 10px);
+  inset-block: 0;
+  border-left: 2px solid #849bb1;
+  pointer-events: none;
+}
+.transit-stop-rail li:first-child::after { top: 50%; }
+.transit-stop-rail li:last-child::after { bottom: 50%; }
+.transit-stop-rail button:first-child {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 3px var(--gap) 3px var(--gutter);
+  text-align: start;
+}
+.transit-stop-rail button[aria-pressed=true] { background: #ffde8f; color: #542600; font-weight: 650; }
+.transit-ordinal {
+  display: grid;
+  place-items: center;
+  z-index: 1;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #46688e;
+  color: white;
+  font-size: var(--small);
+  font-weight: 700;
+}
+.transit-stop-rail [aria-current=true] .transit-ordinal { background: var(--accent); outline: 2px solid var(--accent); outline-offset: 1px; }
+.transit-stop-rail [aria-pressed=true] .transit-ordinal { background: #73370e; }
+.transit-next-label {
+  font-size: var(--small);
+  color: #005047;
+  background: #e4f6ef;
+  border: 1px solid currentColor;
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+
+.transit-data { min-height: 0; }
+.transit-data > [role=status]:not(:empty) {
+  padding: 6px var(--gutter);
+  font-size: var(--label);
+  background: #eef4f6;
+}
+.transit-data-body > section { padding: var(--gap) var(--gutter); border-bottom: 1px solid var(--line); }
+.transit-data-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px var(--gutter);
+  border-bottom: 1px solid var(--line);
+}
+.transit-data-actions h3 { font-size: var(--body); margin-right: auto; }
+.transit-data-actions .transit-remove { color: #a02d25; }
+.transit-data-choice {
+  display: grid;
+  grid-template-columns: 16px minmax(0,1fr) auto;
+  gap: var(--gap);
+  align-items: center;
+  min-height: var(--row);
+  cursor: pointer;
+}
+.transit-data-meta, .transit-data-kind, .transit-data-source { font-size: var(--small); color: var(--muted); }
+.transit-data-meta, .transit-data-body details { margin-left: 24px; }
+.transit-data-meta { display: flex; flex-wrap: wrap; column-gap: 10px; font-variant-numeric: tabular-nums; }
+.transit-data-source { display: grid; gap: 5px; margin: 6px 0 10px; line-height: 1.55; }
+.transit-data-source a { color: #15589a; text-decoration: underline; }
+.transit-data-addition .transit-data-add { background: var(--accent); color: white; border-color: var(--accent); }
+.transit-data-addition .transit-data-add:enabled:hover { background: #124b3d; }
+
+/* The host offsets right-side Leaflet controls by the full width of a mobile
+   panel. Keep the native attribution below it, with stable space for GTFS-RT. */
+@media (max-width: 640px) {
+  .leaflet-container:has(.transit-panel) .leaflet-bottom.leaflet-right:has(> .leaflet-control-attribution:only-child) {
+    right: 0;
+    max-width: 100%;
+  }
+  .leaflet-container:has(.transit-panel) .leaflet-control-attribution {
+    max-height: 60px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+  .tilia-side-panel:has(.transit-panel) { bottom: 64px; }
+}
