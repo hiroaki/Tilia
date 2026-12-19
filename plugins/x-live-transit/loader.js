@@ -459,7 +459,7 @@ export default {
         for (const [feed, session] of sessions) for (const [key, marker] of session.markers) {
           const el = marker.getElement(), map = el?.closest(".leaflet-container");
           if (!el || !map) continue;
-          if (!stopBounds.has(map)) stopBounds.set(map, [...map.querySelectorAll(".static-transit-stop, .transit-compared-stop")]
+          if (!stopBounds.has(map)) stopBounds.set(map, [...map.querySelectorAll(".static-transit-stop, .transit-compared-stop, .transit-area-stop")]
             .map(stop => stop.getBoundingClientRect()).filter(bounds => bounds.width && bounds.height));
           placeBus(feed, session, key, marker, el, stopBounds.get(map), zoom);
           if (vehiclePopup && sessions.get(vehicle?.feed)?.markers.get(vehicle.key) === marker) {
@@ -613,7 +613,7 @@ export default {
       check.type = "checkbox";
       check.onchange = () => { enabled = check.checked; syncLive(); };
       liveToggle = check;
-      label.append(check, tr("ライブ", "Live"));
+      label.append(check, tr("ライブ車両", "Live vehicles"));
       output = document.createElement("span");
       output.setAttribute("role", "status");
       output.className = "transit-live-status";

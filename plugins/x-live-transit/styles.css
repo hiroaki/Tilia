@@ -231,7 +231,7 @@ svg:has(.transit-network-shape) {
 .transit-live-status, .transit-feed-time { overflow: hidden; text-overflow: ellipsis; }
 .transit-multiple-feeds { overflow-x: auto; scrollbar-width: thin; font-variant-numeric: tabular-nums; }
 .transit-multiple-feeds .transit-live-status { flex: none; }
-@container (min-width: 356px) {
+@container (min-width: 400px) {
   .transit-live-row:lang(ja) { grid-template: var(--row) / max-content minmax(0,1fr); column-gap: 6px; padding-inline: 8px; }
   .transit-live-row:lang(ja) .transit-live-indicator:not(.transit-multiple-feeds) { justify-content: end; }
 }
@@ -506,4 +506,74 @@ ul + .transit-change { border-top: 1px solid var(--line); border-bottom: 0; }
     font-size: var(--small);
   }
   .transit-live-host:not(:has(.transit-change[open])) .transit-live-row:has(.transit-waiting) :is(.transit-live-switches, .transit-feed-time) { display:none; }
+}
+
+.transit-panel .transit-find {
+  color: #135693;
+  font-weight: 650;
+  padding: 0 5px;
+}
+.transit-route-settings > .transit-find {
+  border: 1px solid #9cb6cb;
+  border-radius: 5px;
+  background: #f3f8fd;
+}
+.transit-single-heading:has(.transit-find) { display: flex; align-items: center; gap: 5px; }
+.transit-single-heading .transit-route-sign { flex: 1; min-width: 0; }
+.transit-single-heading .transit-find { flex: none; font-size: var(--label); }
+.transit-inspection .transit-related {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: start;
+  color: #254051;
+}
+.transit-inspection button { white-space: nowrap; }
+.transit-panel .transit-place {
+  display: block;
+  background: #ecf3f8;
+  color: #254e6d;
+  font-size: var(--small);
+  text-align: start;
+  padding: 4px var(--gutter);
+  width: 100%;
+}
+.transit-location-tag { padding: 1px 4px; font-weight: 650; }
+.transit-origin-point { stroke: #7b3600; }
+.transit-live-host:has(.transit-picker) > :is(.transit-routes-body, .transit-live-row) { display: none; }
+.transit-picker { display:flex; flex:1; min-height:0; flex-direction:column; }
+.transit-picker > div:first-child {
+  display:flex; align-items:center; justify-content:space-between;
+  padding: 5px var(--gutter); gap: 8px;
+}
+.transit-picker input { flex:1; min-width:0; font:inherit; font-size:16px; min-height:36px; }
+.transit-picker > p { padding:0 var(--gutter) 4px; font-size:var(--small); color:var(--muted); }
+.transit-picker-list { overflow:auto; overscroll-behavior:contain; }
+.transit-picker-list button {
+  display:grid; text-align:left; width:100%; padding:6px var(--gutter);
+  border-top:1px solid var(--line);
+}
+.transit-picker-result small { color:var(--muted); }
+@media (max-width:640px) {
+  .transit-routes-body:has(.transit-search-title) .transit-change:not([open]) { width:56px; }
+  .transit-search-title { padding-right:56px; }
+  .transit-search-title .transit-find { padding:0; }
+  .transit-panel .transit-inspection { gap: 4px; row-gap:0; }
+  .transit-panel .transit-inspection button { font-size:12px; }
+  .transit-panel .transit-related { white-space:normal; line-height:1.25; max-height:44px; }
+  .transit-panel .transit-departures .is-expanded small { display:flex; }
+  .transit-panel .transit-departures .is-expanded small span:nth-child(n+3) { display:none; }
+}
+.transit-search-title small { color:var(--muted); font-weight:400; }
+.transit-inspection button[aria-label]:not(.transit-related) { min-width:26px; }
+@media (max-width:640px) {
+  .tilia-side-panel-layout-bottom:has(.transit-picker) {
+    bottom: max(64px, var(--transit-keyboard,0px));
+    height: min(360px, calc(100% - max(64px, var(--transit-keyboard,0px)) - 12px));
+  }
+  .transit-search-title small { display:none; }
+  .transit-panel .transit-related { max-height:48px; }
+  .transit-panel .transit-inspection { column-gap:2px; }
 }

@@ -1,0 +1,42 @@
+import { expect, it } from "vitest";
+import { boardingPoint, departureLabel } from "../plugins/x-live-transit/stop-discovery.js";
+
+it("distinguishes a shortened trip and keeps codes separate from local labels", () => {
+  const tr = j => j;
+  const feed = {}, route = {id:"r"};
+  const stops = ["A","B","C"].map(name => ({name,stopId:name}));
+  const full = {feed,route,stop:stops[0],next:stops[1],visitIndex:0,stops,headsign:"D"};
+  const short = {...full,stops:stops.slice(0,2)};
+  expect(departureLabel(full,[full,short],tr).details).toContain("経由 C");
+  expect(departureLabel(short,[full,short],tr).details).toContain("終点 B");
+  expect(boardingPoint(full,26,tr)).toBe("地点AA");
+  expect(boardingPoint({stop:{platformCode:"03"}},1,tr)).toBe("乗り場 03");
+});
+
+function labels(...paths) {
+  const choices = paths.map(path => {
+    const stops = path.split(" ").map(stopId => ({stopId,name:stopId.replace(/\d+$/, "")}));
+    return {route:{id:"r"},variant:{},stop:stops[0],next:stops[1],visitIndex:0,stops,headsign:"東"};
+  });
+  return choices.map(c => departureLabel(c,choices,j=>j).details);
+}
+
+it("keeps comparing a shared branch until the shorter trip ends", () => {
+  const [full,short,other] = labels("A B C D","A B C","A B X");
+  expect(full).toContain("経由 D");
+  expect(short).toContain("終点 C");
+  expect(other).toContain("経由 X");
+});
+
+it("looks past same-name stops with different IDs including the next stop", () => {
+  const [first,second,third] = labels("A B1 C1 追分 E","A B2 C2 五丁目 E","A B1 C1 追分 E");
+  expect(first).toContain("経由 追分");
+  expect(second).toContain("経由 五丁目");
+  expect(third).toEqual(first);
+});
+
+it("identifies distinct same-name points if no later name distinguishes them", () => {
+  const [first,second] = labels("A B C1 D","A B C2 D");
+  expect(first.join(" ")).toContain("C1");
+  expect(second.join(" ")).toContain("C2");
+});

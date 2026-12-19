@@ -45,7 +45,7 @@ test("fullscreen, no background acquisition, install, reload, failed bulk update
   await expect(page.locator("header, footer")).toHaveCount(0);
   expect(await page.locator("#map").boundingBox()).toMatchObject({ x: 0, y: 0, width: 1100, height: 750 });
   await expect(page.getByRole("button", { name: "データタブを開く" })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: "ライブ", exact: true })).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: "ライブ車両", exact: true })).toBeDisabled();
   await expect(page.getByRole("checkbox", { name: "選択経路のみ", exact: true })).toBeDisabled();
   expect([first, second, live]).toEqual([0, 0, 0]);
   await add(page, "都営バス");
@@ -56,14 +56,14 @@ test("fullscreen, no background acquisition, install, reload, failed bulk update
     await page.screenshot({path:process.env.TILIA_V3_CAPTURE+"/tilia-v3-data.png", animations:"disabled"});
   }
   await page.getByRole("tab", { name: "路線" }).click();
-  await expect(page.getByRole("checkbox", { name: "このエリアの路線を表示" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "このエリアの路線・停留所を表示" })).not.toBeChecked();
   await expect(page.locator(".transit-network-shape")).toHaveCount(0);
   await expect(page.getByText("このエリアに追加できる路線データ：1件")).toBeVisible();
   await page.getByText("このエリアに追加できる路線データ：1件").click();
   const pane = page.locator(".leaflet-map-pane");
   const before = await pane.getAttribute("style");
   await page.getByRole("checkbox", { name: "試験バス" }).check();
-  await page.getByRole("checkbox", { name: "このエリアの路線を表示" }).check();
+  await page.getByRole("checkbox", { name: "このエリアの路線・停留所を表示" }).check();
   await expect(page.locator(".transit-network-shape")).toHaveCount(1);
   await expect(pane).toHaveAttribute("style", before);
   const attribution = page.locator(".leaflet-control-attribution");
@@ -74,7 +74,7 @@ test("fullscreen, no background acquisition, install, reload, failed bulk update
   await expect(attribution).toContainText("都営バス GTFS");
   await page.getByRole("button",{name:"ライブ交通"}).click();
   await page.getByLabel("メインの路線データ").selectOption({ label: "試験バス" });
-  await expect(page.getByRole("checkbox", { name: "ライブ", exact: true })).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: "ライブ車両", exact: true })).toBeDisabled();
   await page.getByRole("tab", { name: "データ" }).click();
   await page.getByRole("checkbox", { name: "都営バス" }).check();
   await page.getByRole("button", { name: "選択したデータを更新" }).click();
@@ -108,7 +108,7 @@ test("numbered stops toggle and live filter, overlap chooser and lifecycle", asy
   await setup(page);
   await add(page);
   await page.getByRole("tab", { name: "路線" }).click();
-  await page.getByRole("checkbox", { name: "ライブ", exact: true }).check();
+  await page.getByRole("checkbox", { name: "ライブ車両", exact: true }).check();
   await expect(page.locator(".live-transit-vehicle")).toHaveCount(0);
   await page.getByLabel("系統").selectOption("都01");
   await expect(page.locator(".transit-stop-rail button .transit-ordinal")).toHaveText(["1", "2"]);
@@ -134,7 +134,7 @@ test("numbered stops toggle and live filter, overlap chooser and lifecycle", asy
   await expect(page.locator(".transit-next-cue")).toHaveCount(1);
   await expect(page.locator(".transit-next-stop")).toHaveCount(1);
   await page.getByText("系統・経路を変更").click();
-  await page.getByRole("checkbox", { name: "このエリアの路線を表示" }).check();
+  await page.getByRole("checkbox", { name: "このエリアの路線・停留所を表示" }).check();
   await expect(page.locator(".live-transit-vehicle")).toHaveCount(2);
   await expect(page.locator(".transit-live-status")).toHaveText("受信中");
   await page.getByRole("checkbox", { name: "選択経路のみ" }).uncheck();
@@ -180,7 +180,7 @@ test("shared paths compare then narrow, exact coincident marker stays above, pan
   await setup(page);
   await add(page);
   await page.getByRole("tab", {name:"路線"}).click();
-  await page.getByRole("checkbox", {name:"このエリアの路線を表示"}).check();
+  await page.getByRole("checkbox", {name:"このエリアの路線・停留所を表示"}).check();
   const first = page.locator(".transit-network-shape").first();
   const points = await first.evaluate(line => [10, line.getTotalLength()-15].map(value => {
     const local = line.getPointAtLength(value);
@@ -274,7 +274,7 @@ test("shared paths compare then narrow, exact coincident marker stays above, pan
   await legend.locator(".transit-compare-item").nth(1).getByRole("button",{name:"この経路だけ"}).click();
   await expect(legend).toHaveCount(0);
   await page.getByText("系統・経路を変更").click();
-  await expect(page.getByRole("checkbox", {name:"このエリアの路線を表示"})).toBeChecked();
+  await expect(page.getByRole("checkbox", {name:"このエリアの路線・停留所を表示"})).toBeChecked();
   await page.mouse.click(points[0].x, points[0].y);
   await expect(legend.locator(".transit-route-focus")).toHaveCount(2);
   const mapBefore = await page.locator(".leaflet-map-pane").getAttribute("style");
@@ -303,7 +303,7 @@ test("shared paths compare then narrow, exact coincident marker stays above, pan
   await page.mouse.move(350, 390, { steps: 5 });
   await page.mouse.up();
   expect(await list.evaluate(el => el.scrollTop)).toBe(110);
-  await page.getByRole("checkbox", { name: "ライブ", exact: true }).check();
+  await page.getByRole("checkbox", { name: "ライブ車両", exact: true }).check();
   await expect(page.locator(".live-transit-vehicle")).toHaveCount(1);
   await page.clock.fastForward(61000);
   await expect.poll(() => polls).toBe(2);
@@ -353,9 +353,9 @@ test("bus and stop are independently clickable and blank clicks clear focus only
   await setup(page);
   await add(page);
   await page.getByRole("tab", {name:"路線"}).click();
-  const area = page.getByRole("checkbox", {name:"このエリアの路線を表示"});
+  const area = page.getByRole("checkbox", {name:"このエリアの路線・停留所を表示"});
   await area.check();
-  const live = page.getByRole("checkbox", {name:"ライブ", exact:true});
+  const live = page.getByRole("checkbox", {name:"ライブ車両", exact:true});
   await live.check();
   await page.getByLabel("系統").selectOption("都01");
   const displaced = page.locator(".transit-bus-shifted");
@@ -414,8 +414,8 @@ test("vehicle clock ages without a poll, keeps exact narrowing, and clears on re
   await setup(page);
   await add(page);
   await page.getByRole("tab", { name: "路線" }).click();
-  await page.getByRole("checkbox", {name:"このエリアの路線を表示"}).check();
-  await page.getByRole("checkbox", { name: "ライブ", exact: true }).check();
+  await page.getByRole("checkbox", {name:"このエリアの路線・停留所を表示"}).check();
+  await page.getByRole("checkbox", { name: "ライブ車両", exact: true }).check();
   const marker = id => page.locator(".live-transit-vehicle").filter({has: page.locator(".transit-bus-icon")})
     .and(page.locator('[title*="車両 ' + id + ' ·"]'));
   const info = page.locator(".transit-vehicle-info");
@@ -502,7 +502,7 @@ test("coincident approaching bus keeps the genuine anchor and stale context neve
   await page.getByRole("tab",{name:"路線"}).click();
   await page.getByLabel("系統").selectOption("都01");
   await page.getByRole("button", {name:"Zoom in"}).click();
-  await page.getByRole("checkbox",{name:"ライブ",exact:true}).check();
+  await page.getByRole("checkbox",{name:"ライブ車両",exact:true}).check();
   const bus = page.locator(".live-transit-vehicle");
   const anchor = page.locator(".transit-bus-origin");
   await expect(bus).toHaveClass(/transit-bus-approach/);
@@ -626,7 +626,7 @@ test.describe("compact panel with coarse pointer and reduced motion", () => {
     const height = (await live.boundingBox()).height;
     const search = page.getByRole("button",{name:"西口から経路を探す"});
     expect((await search.boundingBox()).height).toBeGreaterThanOrEqual(40);
-    await page.getByRole("checkbox",{name:"ライブ",exact:true}).check();
+    await page.getByRole("checkbox",{name:"ライブ車両",exact:true}).check();
     await expect(page.locator(".transit-live-status")).toHaveText("受信中");
     expect((await header.boundingBox()).y).toBe(position);
     expect((await live.boundingBox()).height).toBe(height);
@@ -653,7 +653,7 @@ test("full-width signs, keyboard transitions, wheel and touch at the end of an i
   await setup(page);
   await add(page);
   await page.getByRole("tab",{name:"路線"}).click();
-  await page.getByLabel("このエリアの路線を表示").check();
+  await page.getByLabel("このエリアの路線・停留所を表示").check();
   const [x,y] = await page.locator(".transit-network-shape").evaluate(line => {
     const point = line.getPointAtLength(10).matrixTransform(line.getScreenCTM());
     return [point.x,point.y];
@@ -768,7 +768,7 @@ test("live strip reserves space for empty, stale, retry and terminal responses",
   await setup(page);
   await add(page);
   await page.getByRole("tab",{name:"路線"}).click();
-  const live = page.getByLabel("ライブ",{exact:true});
+  const live = page.getByLabel("ライブ車両",{exact:true});
   const output = page.locator(".transit-live-status");
   const field = page.locator(".transit-network-control");
   const top = (await field.boundingBox()).y;
@@ -781,7 +781,7 @@ test("live strip reserves space for empty, stale, retry and terminal responses",
   await verify("停止中");
   await live.check();
   await verify("対象なし");
-  await page.getByLabel("このエリアの路線を表示").check();
+  await page.getByLabel("このエリアの路線・停留所を表示").check();
   await verify("取得中…");
   release();
   await verify("車両なし");
@@ -849,8 +849,8 @@ test("static overlay and live feed retain separate credits through filtering and
   await page.getByRole("tab",{name:"路線"}).click();
   await page.getByText(/このエリアに追加できる路線データ/).click();
   await page.getByLabel("試験バス",{exact:true}).check();
-  await page.getByLabel("このエリアの路線を表示").check();
-  const live = page.getByLabel("ライブ",{exact:true});
+  await page.getByLabel("このエリアの路線・停留所を表示").check();
+  const live = page.getByLabel("ライブ車両",{exact:true});
   await live.check();
   const credits = page.locator(".leaflet-control-attribution");
   await expect(credits).toContainText("都営バス GTFS-RT");
@@ -890,7 +890,7 @@ for (const [width,height] of [[1280,800],[390,844],[320,568]]) {
       await setup(page);
       await add(page);
       await page.getByRole("tab",{name:"路線"}).click();
-      await page.getByLabel("このエリアの路線を表示").check();
+      await page.getByLabel("このエリアの路線・停留所を表示").check();
       const touch = width < 640;
       const press = locator => touch ? locator.tap() : locator.click();
       const hit = (x,y) => touch ? page.touchscreen.tap(x,y) : page.mouse.click(x,y);
@@ -970,8 +970,8 @@ test("stop comparison suspends filtered live sessions, resumes on focus and inva
   await add(page);
   const routes = page.getByRole("tab",{name:"路線"});
   await routes.click();
-  await page.getByLabel("このエリアの路線を表示").check();
-  await page.getByLabel("ライブ",{exact:true}).check();
+  await page.getByLabel("このエリアの路線・停留所を表示").check();
+  await page.getByLabel("ライブ車両",{exact:true}).check();
   const vehicles = page.locator(".live-transit-vehicle");
   await expect(vehicles).toHaveCount(2);
   await page.getByLabel("系統").selectOption("東16");
@@ -1010,4 +1010,134 @@ test("stop comparison suspends filtered live sessions, resumes on focus and inva
   await routes.click();
   await expect(page.locator(".transit-back, .transit-comparison")).toHaveCount(0);
   await expect(page.getByText(/探索をリセット/)).toBeVisible();
+});
+
+test("name discovery waits for composition, pages results, restores search and keeps comparison on cancel",async ({page}) => {
+  const ids = Array.from({length:21},(_,i)=>"P"+i);
+  const data = {
+    routes:"route_id,route_short_name\nR,Test",
+    trips:"route_id,trip_id,trip_headsign\nR,T,終着",
+    stops:"stop_id,stop_name,stop_lat,stop_lon,parent_station,location_type,platform_code\nA,駅名,35.68,139.76,,1,\n" +
+      ids.map((id,i)=>[id,"広場"+i,i===20?"":35.68+i/10000,i===20?"":139.76,"A",0,i===0?"03":""].join(",")).join("\n"),
+    stop_times:"trip_id,stop_id,stop_sequence,stop_headsign,pickup_type\n" +
+      ids.map((id,i)=>["T",id,i+1,i===0?"西回り":"",i===0?"2":""].join(",")).join("\n"),
+  };
+  const zip = zipSync(Object.fromEntries(Object.entries(data).map(([k,v])=>[k+".txt",strToU8(v)])));
+  await page.route("**/ToeiBus-GTFS.zip",r=>r.fulfill({body:Buffer.from(zip)}));
+  await setup(page);
+  await add(page);
+  await page.getByRole("tab",{name:"路線"}).click();
+  const find = page.getByRole("button",{name:"停留所名で探す"});
+  const input = page.getByRole("searchbox");
+  const results = page.locator(".transit-picker-result");
+  await find.click();
+  await input.dispatchEvent("compositionstart");
+  await input.fill("駅名");
+  await expect(results).toHaveCount(0);
+  await input.dispatchEvent("compositionend");
+  await expect(results).toHaveCount(20);
+  await expect(page.locator(".transit-area-stop")).toHaveCount(0);
+  await page.getByText("続きを表示").click();
+  await expect(results).toHaveCount(21);
+  await results.last().press("Enter");
+  await expect(page.getByRole("button",{name:"地図で確認"})).toBeDisabled();
+  await find.click();
+  await expect(input).toHaveValue("駅名");
+  await expect(results).toHaveCount(21);
+  await input.fill("不存在");
+  await expect(page.locator(".transit-picker")).toContainText("該当なし");
+  await input.fill("広場０");
+  await results.first().press("Enter");
+  await expect(page.locator(".transit-area-stop")).toHaveCount(1);
+  await expect(page.locator(".transit-network-control input")).not.toBeChecked();
+  await page.getByRole("button",{name:"ここからの経路"}).click();
+  const candidate = page.locator(".transit-route-focus").first();
+  await expect(candidate).toContainText("西回り");
+  await expect(candidate).toContainText("乗り場 03");
+  await expect(candidate).toContainText("要電話予約");
+  await candidate.click();
+  await expect(candidate).toContainText("便の行先 終着");
+  const selected = page.locator(".transit-route-focus[aria-pressed=true]");
+  await find.click();
+  await input.fill("広場7");
+  await input.press("Escape");
+  await expect(selected).toContainText("西回り");
+  await expect(find).toBeFocused();
+  await page.locator(".transit-back").click();
+  await expect(page.locator(".transit-comparison")).toHaveCount(0);
+  await expect(page.locator(".transit-inspection")).toContainText("広場0");
+});
+
+test("area stops start at 16, persist by selection and share results with search across feeds",async ({page}) => {
+  await page.route("**/ToeiBus-GTFS.zip",r=>r.fulfill({body:gtfs()}));
+  await page.route("**/secondary.zip",r=>r.fulfill({body:gtfs(true)}));
+  await setup(page,true);
+  await add(page,"都営バス");
+  await add(page,"試験バス");
+  await page.getByRole("tab",{name:"路線"}).click();
+  const area = page.locator(".transit-network-control input");
+  const zoom = z=>page.evaluate(z=>window.testApp.map.setView([35.68,139.76],z,{animate:false}) && null,z);
+  const dots=page.locator(".transit-area-stop");
+  await zoom(16);
+  await expect(dots).toHaveCount(0);
+  await area.check();
+  await expect(dots).toHaveCount(1);
+  await zoom(15);
+  await expect(dots).toHaveCount(0);
+  await zoom(16);
+  await dots.click();
+  await area.uncheck();
+  await expect(dots).toHaveCount(1);
+  const start=page.getByRole("button",{name:"ここからの経路"});
+  await start.click();
+  const rows=page.locator(".transit-route-focus");
+  await expect(rows).toHaveCount(2);
+  const fromMap=await rows.allTextContents();
+  await page.locator(".transit-back").click();
+  await page.getByRole("button",{name:"停留所名で探す"}).click();
+  await page.getByRole("searchbox").fill("東,入口");
+  await page.locator(".transit-picker-result").filter({hasText:"試験バス"}).click();
+  await expect(page.locator(".leaflet-control-attribution")).toContainText("試験バス GTFS");
+  await expect(area).not.toBeChecked();
+  await start.click();
+  expect((await rows.allTextContents()).map(t=>t.replace(/地点[A-Z]/g,"")).sort())
+    .toEqual(fromMap.map(t=>t.replace(/地点[A-Z]/g,"")).sort());
+  await page.mouse.click(150,120);
+  await expect(page.locator(".transit-search-title")).toHaveAccessibleName("東,入口に戻る");
+  await expect(page.locator(".transit-back")).toHaveAccessibleName("東,入口に戻る");
+  await expect(page.locator(".leaflet-control-attribution")).not.toContainText("試験バス GTFS");
+});
+
+for (const width of [1280,320]) test.describe("boarding branches at "+width, () => {
+  test.use({viewport:{width,height:width===320?568:800},hasTouch:width===320,reducedMotion:"reduce"});
+  test("distinguishes the short turn and same-name forks before expanding any row", async ({page}) => {
+    const paths = [["A","B","C","D"],["A","B","C"],["A","B","X","Y"],["A","B","Z","W"]];
+    const names = {A:"広尾",B:"日赤",C:"手前",D:"終着",X:"新宿三丁目",Z:"新宿三丁目",Y:"新宿追分",W:"新宿五丁目"};
+    const tables = {
+      routes:"route_id,route_short_name\nR,品97",
+      trips:"route_id,trip_id,trip_headsign,shape_id\n"+paths.map((_,i)=>`R,T${i},新宿,S${i}`).join("\n"),
+      stops:"stop_id,stop_name,stop_lat,stop_lon\n"+Object.entries(names).map(([id,name],i)=>
+        [id,name,35.68+i/100,139.76].join(",")).join("\n"),
+      stop_times:"trip_id,stop_id,stop_sequence\n"+paths.flatMap((path,i)=>
+        path.map((id,j)=>[`T${i}`,id,j+1].join(","))).join("\n"),
+    };
+    const zip = zipSync(Object.fromEntries(Object.entries(tables).map(([k,v])=>[k+".txt",strToU8(v)])));
+    await page.route("**/ToeiBus-GTFS.zip",r=>r.fulfill({body:Buffer.from(zip)}));
+    await setup(page);
+    await add(page);
+    await page.getByRole("tab",{name:"路線"}).click();
+    await page.getByRole("button",{name:"停留所名で探す"}).click();
+    await page.getByRole("searchbox").fill("広尾");
+    await page.locator(".transit-picker-result").click();
+    await page.getByRole("button",{name:"ここからの経路"}).click();
+    const rows = page.locator(".transit-route-focus");
+    await expect(rows).toHaveCount(4);
+    for (const label of ["経由 終着","終点 手前","経由 新宿追分","経由 新宿五丁目"]) {
+      const detail = rows.getByText(label,{exact:true});
+      await expect(detail).toBeVisible();
+      await detail.scrollIntoViewIfNeeded();
+      await expect(detail).toBeInViewport({ratio:0.95});
+    }
+    await expect(page.locator(".transit-stops-inline")).toHaveCount(0);
+  });
 });
