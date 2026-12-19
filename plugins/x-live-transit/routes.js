@@ -1,3 +1,4 @@
+import { coverage, intersects, pathKey as keyOf } from "./spatial.js";
 import { CircleMarker, LayerGroup, Polyline } from "leaflet";
 
 import { creditText } from "./credits.js";
@@ -122,24 +123,6 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     onChange();
   }
 
-  const spatial = new WeakMap();
-  function extent(points) {
-    const bounds = [90, 180, -90, -180];
-    for (const [lat, lon] of points) {
-      bounds[0] = Math.min(bounds[0], lat); bounds[1] = Math.min(bounds[1], lon);
-      bounds[2] = Math.max(bounds[2], lat); bounds[3] = Math.max(bounds[3], lon);
-    }
-    return points.length ? bounds : null;
-  }
-  function coverage(dataset) {
-    if (!spatial.has(dataset)) {
-      const stops = dataset.coverage ?? dataset.routes.flatMap(route =>
-        route.variants.flatMap(trip => trip.stops.map(stop => stop.point).filter(Boolean)));
-      spatial.set(dataset, { stops, bounds: extent(stops),
-        shapes: new Map([...dataset.shapes].map(([id, points]) => [id, extent(points)])) });
-    }
-    return spatial.get(dataset);
-  }
   function viewport() {
     const bounds = context.map.getViewport().bounds;
     return bounds && [bounds.southWest.lat, bounds.southWest.lng, bounds.northEast.lat, bounds.northEast.lng];
@@ -152,11 +135,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     const { bounds, stops } = coverage(dataset);
     return intersects(bounds, b) && stops.some(point => inside(point, b));
   }
-  function intersects(a, b) {
-    return a && b && a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
-  }
   const palette = ["#244ca0", "#8b2763", "#006955", "#9a4014", "#5545a0", "#865518"];
-  const keyOf = ({feed, routeIndex, variantIndex}) => JSON.stringify([feed.staticUrl, routeIndex, variantIndex]);
   function focus() { return selected && dataFeed ? { feed: dataFeed, routeIndex: selected - 1, variantIndex: variant } : null; }
   function selection() { return comparison.length ? comparison : focus() ? [focus()] : []; }
   const compareColors = new Map();
@@ -246,18 +225,14 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       const dataset = installed.get(feed)?.data;
       if (!dataset) continue;
       const spatial = coverage(dataset);
-      const byShape = new Map();
-      dataset.routes.forEach((route, routeIndex) => route.variants.forEach(({ shapeId }, variantIndex) => {
+      for (const [shapeId, owners] of spatial.ownersByShape) {
+        if (!intersects(spatial.shapes.get(shapeId), bounds)) continue;
         const points = dataset.shapes.get(shapeId);
-        if (!points || points.length < 2 || !intersects(spatial.shapes.get(shapeId), bounds)) return;
-        if (!byShape.has(shapeId)) byShape.set(shapeId, { points, owners: new Map() });
-        const id = keyOf({ feed, routeIndex, variantIndex });
-        byShape.get(shapeId).owners.set(id, { feed, routeIndex, variantIndex });
-      }));
-      for (const { points, owners } of byShape.values()) {
         const key = JSON.stringify(points);
         if (!unique.has(key)) unique.set(key, { points, owners: new Map() });
-        for (const [id, choice] of owners) {
+        for (const owner of owners) {
+          const choice = {feed, ...owner};
+          const id = keyOf(choice);
           if (!unique.get(key).owners.has(id)) unique.get(key).owners.set(id, choice);
         }
       }
