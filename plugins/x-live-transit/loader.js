@@ -56,9 +56,20 @@ export default {
     const cuePane = context.map.createPane({ name: "transit-cue", band: "geometry" });
     const updateCredits = mapCredits(context);
     let staticCredits = new Set();
+    const compact = matchMedia("(max-width: 640px)");
+    function openPanel() {
+      return panel.open({id, title, mount, layout:compact.matches ? "bottom" : "side"});
+    }
+    compact.addEventListener("change", () => {
+      if (panel.isOpen(id)) {
+        const restore = mountRoutes?.rememberPanel();
+        handle = openPanel();
+        restore?.();
+      }
+    }, {signal:context.scope.signal});
     const mountRoutes = feeds.length ? createRouteBrowser(context, feeds, ja, () => {
       if (panel.isOpen(id)) selectTab?.(0);
-      else { activeTab = 0; handle = panel.open({ id, title, mount }); }
+      else { activeTab = 0; handle = openPanel(); }
     }, () => syncLive(), sources => { staticCredits = sources; syncCredits(); }) : null;
     const livePane = context.map.createPane({ name: "transit-live", band: "markers" });
     const group = new LayerGroup();
@@ -248,7 +259,7 @@ export default {
         if (match && mountRoutes?.canNarrowVehicle(vehicle.feed, record)) {
           const narrow = document.createElement("button");
           narrow.type = "button";
-          narrow.textContent = tr("この路線で絞り込み", "Keep only this path");
+          narrow.textContent = tr("この経路を表示", "Show this path");
           narrow.onclick = () => mountRoutes?.narrowVehicle(vehicle.feed, record);
           vehicleDetail.append(narrow);
           if (keepFocus) narrow.focus({preventScroll: true});
@@ -304,10 +315,13 @@ export default {
       feedTime.hidden = multiple;
       const session = sessions.values().next().value;
       const summary = !available ? tr("配信なし", "No live feed") :
-        !enabled ? tr("停止中", "Off") : !session ? tr("対象なし", "No targets") :
+        !enabled ? tr("停止中", "Off") :
+        mountRoutes?.waiting() ? tr("経路を選ぶと車両を表示","Select a path to show vehicles") :
+        !session ? tr("対象なし", "No targets") :
         multiple ? [...sessions].map(([feed, data]) =>
           feed.label + " " + data.status + " " + formatTime(data)).join("  ·  ") : session.status;
       if (output.textContent !== summary) output.textContent = summary;
+      indicator.classList.toggle("transit-waiting", enabled && !!mountRoutes?.waiting());
       output.title = summary;
       feedTime.textContent = enabled ? formatTime(session) : "—";
       feedTime.title = tr("配信時刻：", "Feed time: ") + feedTime.textContent;
@@ -577,21 +591,21 @@ export default {
       const bounds = any?.getElement()?.closest(".leaflet-container")?.getBoundingClientRect();
       if (bounds && containerPoint &&
           chooseAt({ clientX: bounds.left + containerPoint.x, clientY: bounds.top + containerPoint.y }, latlng)) return;
-      closeChooser();
+      if (chooser) return closeChooser();
+      if (mountRoutes?.nearbyStop(containerPoint)) return;
       closeVehicle();
       mountRoutes?.clearSelection();
     });
     context.map.listen("moveend", () => { closeChooser(); scheduleBadges(); });
     function mount({ container, scope }) {
       const tabs = mountTabs(container, [tr("路線", "Routes"), tr("データ", "Data")], activeTab,
-        index => { activeTab = index; });
+        index => { activeTab = index; if (!index) mountRoutes?.restorePosition(); });
       const [routes, controls] = tabs.panels;
       routes.classList.add("transit-live-host");
       const openData = () => { tabs.select(1); container.querySelector('[role="tab"][aria-selected="true"]').focus(); };
       selectTab = tabs.select;
       scope.defer(() => { if (selectTab === tabs.select) selectTab = undefined; });
-      if (mountRoutes) mountRoutes.mount(routes, controls, scope, openData);
-      else routes.append(document.createTextNode(tr("路線データは設定されていません。", "No static route data configured.")));
+
       const row = document.createElement("div");
       row.className = "transit-live-row";
       const label = document.createElement("label");
@@ -620,6 +634,8 @@ export default {
       indicator.append(output, feedTime);
       row.append(switches, indicator);
       routes.prepend(row);
+      if (mountRoutes) mountRoutes.mount(routes, controls, scope, openData);
+      else routes.append(document.createTextNode(tr("路線データは設定されていません。", "No static route data configured.")));
       status();
       const mounted = output;
       scope.defer(() => { if (output === mounted) { output = undefined; liveToggle = undefined; feedTime = filterLabel = undefined; } });
@@ -640,7 +656,7 @@ export default {
         kind: "action", priority: "normal", label: title, iconText: "🚍",
         activate() {
           if (panel.isOpen(id)) return panel.close(id);
-          handle = panel.open({ id, title, mount });
+          handle = openPanel();
         },
       },
     });

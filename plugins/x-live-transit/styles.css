@@ -432,6 +432,7 @@ ul + .transit-change { border-top: 1px solid var(--line); border-bottom: 0; }
 @media (max-width: 640px) {
   .leaflet-container:has(.transit-panel) .leaflet-bottom.leaflet-right:has(> .leaflet-control-attribution:only-child) {
     right: 0;
+    bottom: 0;
     max-width: 100%;
   }
   .leaflet-container:has(.transit-panel) .leaflet-control-attribution {
@@ -440,4 +441,69 @@ ul + .transit-change { border-top: 1px solid var(--line); border-bottom: 0; }
     overflow-wrap: anywhere;
   }
   .tilia-side-panel:has(.transit-panel) { bottom: 64px; }
+}
+
+.transit-search-title, .transit-inspection:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 0 var(--gutter);
+  font-size: var(--label);
+  background: #f3f7fa;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.transit-search-title { justify-content: start; }
+.transit-inspection { flex-wrap: wrap; row-gap: 0; }
+.transit-inspection strong, .transit-search-title > span {
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.transit-inspection select { max-width: 100%; flex: 1 1 100%; }
+.transit-inspection button, .transit-panel .transit-back { color: #135693; font-weight: 650; }
+.transit-arrivals { flex: none; max-height: 30%; overflow: auto; padding-inline: var(--gutter); font-size: var(--small); }
+.transit-board-label { color: #244ca0; font-weight: bold; white-space: nowrap; }
+.transit-board-point { stroke-dasharray: 5 2; }
+.transit-panel .transit-route-number { word-break: keep-all; overflow-wrap: anywhere; }
+.transit-settings-short { display: none; }
+
+@media (max-width: 640px) {
+  .tilia-side-panel-layout-bottom:has(.transit-panel) .tilia-side-panel-header { padding: 3px 10px; }
+  .transit-panel { --gutter: 7px; --gap: 5px; --sign: 57px; --label: 12px; }
+  .transit-tabs { padding-top: 0; }
+  .transit-panel .transit-tabs button, .transit-panel .transit-change summary,
+  .transit-panel .transit-arrivals summary { min-height: 30px; }
+  .transit-live-row { padding-block: 0; grid-template-rows: 32px 18px; }
+  .transit-panel .transit-live-switches label { min-height: 32px; }
+  .transit-routes-body:has(> .transit-search-title, > .transit-inspection:not([hidden])),
+  .transit-routes-body.has-comparison { position: relative; }
+  .transit-panel .transit-search-title button, .transit-inspection button { min-height: 32px; }
+  .transit-single-heading { padding-block: 3px; font-size: var(--body); }
+  .transit-single-heading small, .transit-compare-row.is-expanded:not(:has(.transit-direction)) small { display:none; }
+  .transit-comparison .transit-route-focus { padding-block: 3px; min-height: 40px; }
+  .transit-live-host:has(.transit-change:not([open])):has(.has-comparison, .transit-search-title, .transit-inspection:not([hidden])):not(:has(.transit-waiting)) .transit-live-row {
+    display: none;
+  }
+  .transit-routes-body:has(.transit-change[open]) > :is(.transit-single-heading, .transit-inspection, .transit-search-title, .transit-arrivals) { display: none; }
+  .transit-change[open] { max-height: 75%; }
+  .transit-panel .transit-change summary, .transit-panel .transit-arrivals summary { padding-block: 4px; }
+  .transit-panel .transit-search-title { max-height: none; }
+  .transit-routes-body:has(.transit-search-title) .transit-change:not([open]) {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 70px;
+    z-index: 4;
+  }
+  .transit-routes-body:has(.transit-search-title) .transit-change:not([open]) .transit-settings-full { display: none; }
+  .transit-routes-body:has(.transit-search-title) .transit-change:not([open]) .transit-settings-short { display: inline; }
+  .transit-search-title { padding-right: 74px; }
+  .transit-inspection select { min-height: 30px; }
+  .transit-live-host:has(.transit-waiting):not(:has(.transit-change[open])) .transit-live-row {
+    display: block;
+    font-size: var(--small);
+  }
+  .transit-live-host:not(:has(.transit-change[open])) .transit-live-row:has(.transit-waiting) :is(.transit-live-switches, .transit-feed-time) { display:none; }
 }

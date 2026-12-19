@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { fixture } from "./helpers/transit-gtfs.js";
-import { boardingChoices, relatedStops, searchCapabilities, searchStops, visitedStops }
+import { boardingChoices, relatedStops, searchCapabilities, searchStops, visitedStops, tripPath }
   from "../plugins/x-live-transit/stop-search.js";
 
 const feed = {staticUrl:"a"}, other = {staticUrl:"b"};
@@ -77,4 +77,14 @@ it("ranks exact, prefix and partial matches across feeds and keeps distant names
   const datasets = [[other,data],[feed,data]];
   expect(searchStops("a",datasets,[3,0]).map(c => c.feed.staticUrl + c.stop.stopId))
     .toEqual(["a3","b3","a2","b2","a0","b0","a1","b1"]);
+});
+
+
+it("resolves vehicle trips to their own static branches in current and prior v2 data", () => {
+  const data = fixture();
+  for (const dataset of [data, {...data,patterns:undefined,tripPatterns:undefined}]) {
+    expect(tripPath(dataset,"A").stops.map(stop => stop.stopId)).toEqual(["x","y","x"]);
+    expect(tripPath(dataset,"E").stops.map(stop => stop.stopId)).toEqual(["x","z"]);
+    expect(tripPath(dataset,"missing")).toBeUndefined();
+  }
 });

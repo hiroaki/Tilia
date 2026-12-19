@@ -6,7 +6,7 @@ const views = new WeakMap();
 
 // Pre-extension v2 stores only prohibited sequences. Never infer that the
 // remaining visits had unrestricted pickup or a known local headsign.
-function legacyPatterns(data, variants) {
+function legacyPatterns(data, variants, byTrip) {
   if (!data.tripVisits || !data.stopDirectory || !data.trips) {
     return [...variants.values()].map(({variant}) => ({
       signature: variant.signature, stops: variant.stops,
@@ -18,7 +18,10 @@ function legacyPatterns(data, variants) {
     const restricted = data.noPickup?.get(id);
     if (!visitKeys.has(visits)) visitKeys.set(visits, visits.join(","));
     const key = JSON.stringify([signature, visitKeys.get(visits), [...(restricted ?? [])].sort()]);
-    if (patterns.has(key)) continue;
+    if (patterns.has(key)) {
+      byTrip.set(id, patterns.get(key));
+      continue;
+    }
     const stops = [];
     for (let i = 0; i < visits.length; i += 2) {
       const sequence = visits[i];
@@ -26,6 +29,7 @@ function legacyPatterns(data, variants) {
         pickupType: restricted?.has(sequence) ? "1" : undefined});
     }
     patterns.set(key, {signature, stops: stops.sort((a, b) => a.sequence - b.sequence)});
+    byTrip.set(id, patterns.get(key));
   }
   return patterns.values();
 }
@@ -39,14 +43,18 @@ function view(data) {
   const directory = new Map(data.stopDirectory?.map(stop => [stop.stopId, stop]));
   const patterns = [], locations = new Map();
   const limited = !data.patterns;
-  for (const pattern of data.patterns ?? legacyPatterns(data, variants)) {
+  const byTrip = limited ? new Map() : data.tripPatterns;
+  const byPattern = new WeakMap();
+  for (const pattern of data.patterns ?? legacyPatterns(data, variants, byTrip)) {
     const choice = variants.get(pattern.signature);
     if (!choice) continue;
     const stops = pattern.stops ?? pattern.pickup.map((pickupType, i) => ({
       ...data.stopDirectory[pattern.visits[2*i + 1]], sequence: pattern.visits[2*i],
       pickupType, stopHeadsign: data.signs[pattern.headsign[i]],
     }));
-    patterns.push({...choice, stops, limited, patternIndex: patterns.length});
+    const path = {...choice, stops, limited, patternIndex: patterns.length};
+    patterns.push(path);
+    byPattern.set(pattern, path);
     for (const stop of stops) {
       if (!stop.stopId || locations.has(stop.stopId) || (stop.locationType && stop.locationType !== "0")) continue;
       const parent = directory.get(stop.parent);
@@ -55,9 +63,15 @@ function view(data) {
         name: normalize(stop.name), parentName: parent && normalize(parent.name)});
     }
   }
-  const result = {patterns, locations, limited, representativeOnly: !data.tripVisits || !data.stopDirectory || !data.trips};
+  const result = {patterns, locations, limited, byTrip, byPattern, representativeOnly: !data.tripVisits || !data.stopDirectory || !data.trips};
   views.set(data, result);
   return result;
+}
+
+// Resolve a live trip to its static pattern without retaining the vehicle.
+export function tripPath(data, tripId) {
+  const {byTrip, byPattern} = view(data);
+  return byPattern.get(byTrip.get(tripId));
 }
 
 export function searchCapabilities(data) {

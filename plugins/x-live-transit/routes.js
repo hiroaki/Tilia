@@ -1,30 +1,55 @@
+import { readPosition, applyPosition } from "./panel-position.js";
 import { coverage, intersects, pathKey as keyOf } from "./spatial.js";
 import { CircleMarker, LayerGroup, Polyline } from "leaflet";
 
 import { creditText } from "./credits.js";
 import { routeCache } from "./cache.js";
 import { panelAction, routeSign, stopSearchTitle } from "./panel-ui.js";
-import { findBoardingPaths } from "./stop-search.js";
+import * as explore from "./exploration.js";
+import { boardingChoices, relatedStops, searchCapabilities, tripPath } from "./stop-search.js";
 
 export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, onCredit) {
   const overview = new LayerGroup();
   const networkPane = context.map.createPane({ name: "transit-network", band: "geometry" });
   const routePane = context.map.createPane({ name: "transit-focus", band: "geometry" });
   context.map.attachLayer(overview);
-  let showNetwork = false, comparison = [], filterLive = true, compareExpanded = false;
-  let refreshArea = () => {};
-  let search, boarding;
+  let showNetwork = false, filterLive = true;
+  let refreshArea = () => {}, capture = () => {}, restorePosition = () => {};
+  let state = explore.initialExploration();
+  const paths = new Map(), locations = new Map();
+  const choiceKey = choice => choice.key ?? keyOf(choice);
+  const locationKey = (feed, stop) => JSON.stringify([feed.staticUrl, stop.stopId]);
+  function registerStop(feed, stop) {
+    const key = locationKey(feed, stop);
+    if (!locations.has(key)) locations.set(key, {feed, stop});
+    return key;
+  }
+  function registerPath(choice) {
+    const key = choiceKey(choice);
+    paths.set(key, choice);
+    return key;
+  }
+  let resetNotice = false;
+  function reset() {
+    resetNotice ||= !!(state.current.origin || state.current.point || state.history.length);
+    state = explore.initialExploration();
+    paths.clear();
+    locations.clear();
+    compareColors.clear();
+  }
   const hits = new WeakMap();
   let networkCredits = new Set(), selectionCredits = new Set();
   function creditSources() { onCredit(new Set([...networkCredits, ...selectionCredits])); }
   const group = new LayerGroup();
   context.map.attachLayer(group);
   const job = new AbortController();
-  let data, selected = 0, variant = 0, pending = false;
+  let pending = false;
   let refresh = () => {};
 
   context.scope.signal.addEventListener("abort", () => {
     job.abort();
+    reset();
+    stopMarkers.clear();
     overview.clearLayers();
     group.clearLayers();
   }, { once: true });
@@ -32,7 +57,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   let message = "";
   const tr = (j, e) => ja ? j : e;
   const installed = new Map(), overlays = new Set(), checked = new Set();
-  let main, dataFeed;
+  let main;
   const pendingFeeds = new Set();
   const cacheUrl = feed => feed.staticUrl;
   const cached = Promise.all(feeds.map(async feed => {
@@ -43,8 +68,6 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   })).then(() => {
     if (job.signal.aborted) return;
     main = feeds.find(feed => installed.has(feed));
-    dataFeed = main;
-    data = installed.get(main)?.data;
     refresh();
     onChange();
   });
@@ -81,14 +104,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       if (job.signal.aborted) return;
       installed.set(feed, record);
       main ??= feed;
-      dataFeed ??= feed;
-      if (feed === dataFeed) {
-        selected = 0;
-        variant = 0;
-        data = fresh;
-      }
-      comparison = [];
-      search = boarding = undefined;
+      reset();
       drawOverview();
       draw();
       onChange();
@@ -106,14 +122,11 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   }
 
   function selectMain(feed) {
-    if (feed === main && dataFeed === main) return;
+    if (feed === main) return;
     main = feed;
-    dataFeed = feed;
     overlays.delete(feed);
-    data = installed.get(feed)?.data;
-    selected = variant = 0;
-    comparison = [];
-    search = boarding = undefined;
+    const data = installed.get(main)?.data;
+    reset();
     draw();
     const bounds = data && coverage(data).bounds;
     if (bounds) context.map.fitBounds([[bounds[0], bounds[1]], [bounds[2], bounds[3]]],
@@ -136,8 +149,9 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     return intersects(bounds, b) && stops.some(point => inside(point, b));
   }
   const palette = ["#244ca0", "#8b2763", "#006955", "#9a4014", "#5545a0", "#865518"];
-  function focus() { return selected && dataFeed ? { feed: dataFeed, routeIndex: selected - 1, variantIndex: variant } : null; }
-  function selection() { return comparison.length ? comparison : focus() ? [focus()] : []; }
+  function focus() { return paths.get(state.current.focus); }
+  function selection() { return state.current.paths.map(key => paths.get(key)); }
+  function waiting() { return filterLive && state.current.origin?.kind === "stop" && !focus(); }
   const compareColors = new Map();
   function colorOf(choice) {
     if (!choice) return palette[0];
@@ -149,6 +163,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     return showNetwork ? [...new Set([main, ...overlays])] : [main];
   }
   function liveFeeds() {
+    if (waiting()) return [];
     const active = focus();
     const feeds = filterLive && active ? [active.feed] :
       showNetwork ? visibleFeeds() : [];
@@ -156,10 +171,11 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   }
   function hasLive() {
     const active = focus();
-    const feeds = active && filterLive ? [active.feed] : visibleFeeds();
+    const feeds = active && filterLive ? [active.feed, ...visibleFeeds()] : visibleFeeds();
     return feeds.some(feed => feed?.url && installed.get(feed)?.data);
   }
   function matches(feed, record) {
+    if (waiting()) return false;
     const active = focus();
     if (!active || !filterLive) return showNetwork && visibleFeeds().includes(feed);
     if (active.feed !== feed) return false;
@@ -168,35 +184,22 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   }
   context.map.listen("moveend", () => { drawOverview(); refreshArea(); });
 
-  function pick({ feed, routeIndex, variantIndex }) {
-    dataFeed = feed;
-    data = installed.get(feed)?.data;
-    selected = routeIndex + 1;
-    variant = variantIndex;
-    search = boarding = undefined;
+  function update(nextState) {
+    resetNotice = false;
+    if (state === nextState) return;
+    state = nextState;
     draw();
     refresh();
     onChange();
   }
-
-  function narrow(choice = focus()) {
-    if (!choice) return;
-    comparison = [];
-    compareExpanded = false;
-    pick(choice);
+  function startRoute(choice, kind = "route") {
+    capture();
+    const id = registerPath(choice);
+    update(explore.startComparison(state, {kind, id}, [id], id));
   }
   function clearSelection() {
-    if (!focus() && !comparison.length && !search) return;
-    comparison = [];
-    compareExpanded = false;
-    dataFeed = main;
-    data = installed.get(main)?.data;
-    selected = variant = 0;
-    manualStop = null;
-    search = boarding = undefined;
-    draw();
-    refresh();
-    onChange();
+    capture();
+    update(explore.clear(state));
   }
   function variantCopy(route, trip) {
     // GTFS-JP permits the provider to include via wording in the display headsign.
@@ -253,8 +256,8 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
             for (const [index, choice] of hits.get(hit) ?? []) if (!found.has(index)) found.set(index, choice);
           }
         }
-        if (comparison.length < 2 || search) compareExpanded = false;
-        comparison = [...found.values()].sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
+        capture();
+        const comparison = [...found.values()].sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
         const occupied = new Set();
         for (const item of comparison) {
           const key = keyOf(item);
@@ -265,8 +268,13 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
           }
           occupied.add(index);
         }
+        const keys = comparison.map(registerPath);
         const prior = focus();
-        pick(comparison.find(item => prior && keyOf(item) === keyOf(prior)) ?? comparison[0]);
+        const active = prior && owners.has(keyOf(prior)) ? keyOf(prior) : owners.keys().next().value;
+        const next = explore.startComparison(state, {kind:"line", id:JSON.stringify(keys)}, keys, active);
+        if (next === state && active !== state.current.focus) {
+          update(explore.focusChoice(state,active,false,...targetFor(paths.get(active))));
+        } else update(next);
         revealRoutes();
       });
     }
@@ -274,142 +282,176 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     creditSources();
   }
 
-  let manualStop = null;
   const stopMarkers = new Map();
-  function selectStop(index, fromMap, center = false) {
-    manualStop = !center && manualStop === index ? null : index;
-    paintStopLabels();
-    for (const [i, { marker }] of stopMarkers) {
-      marker.setStyle(i === manualStop
-        ? { color: "#7b3600", fillColor: "#ffd36a", weight: 3 }
-        : { color: colorOf(focus()), fillColor: "#fff", weight: 2.5 });
+  function tripFor(choice) {
+    if (!choice) return;
+    const trip = installed.get(choice.feed).data.routes[choice.routeIndex].variants[choice.variantIndex];
+    return choice.stops ? {...trip, stops:choice.stops} : trip;
+  }
+  function focusedTrip() { return tripFor(focus()); }
+  function uniqueVisit(choice, point) {
+    if (!choice || !point) return null;
+    const indices = [];
+    tripFor(choice).stops.forEach((stop, index) => {
+      if (locationKey(choice.feed, stop) === point) indices.push(index);
+    });
+    return indices.length === 1 ? indices[0] : null;
+  }
+  function targetFor(choice) {
+    if (choice.stop) return [registerStop(choice.feed, choice.stop), choice.visitIndex];
+    const {point, visit, focus} = state.current;
+    return [point, focus === choiceKey(choice) ? visit : uniqueVisit(choice, point)];
+  }
+
+  // Keep manual map movement unless the requested point is obscured.
+  function showPoint(key, force = false) {
+    const point = locations.get(key)?.stop.point;
+    if (!point) return;
+    const el = stopMarkers.get(key)?.marker.getElement();
+    const map = el?.closest(".leaflet-container");
+    const box = el?.getBoundingClientRect();
+    const frame = map?.getBoundingClientRect();
+    const panel = map?.querySelector(".tilia-side-panel:not(.tilia-side-panel-hidden)");
+    const bottom = panel?.dataset.tiliaPanelLayout === "bottom" && panel.getBoundingClientRect();
+    if (!force && box?.width && frame && box.top >= frame.top && box.bottom <= frame.bottom &&
+        box.left >= frame.left && box.right <= frame.right) {
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      if (hit && map.contains(hit) && !hit.closest(".tilia-side-panel")) return;
     }
-    if (manualStop !== null) stopMarkers.get(manualStop)?.marker.bringToFront();
-    if (fromMap) {
-      revealRoutes();
-      if (search || (comparison.length > 1 && !compareExpanded)) {
-        search = undefined;
-        compareExpanded = comparison.length > 1;
-        refresh();
-        onChange();
-      }
+    let center = {lat:point[0], lng:point[1]};
+    if (bottom) {
+      const {zoom} = context.map.getViewport();
+      const pixel = context.map.project(center, zoom);
+      center = context.map.unproject({x:pixel.x, y:pixel.y + (frame.bottom - bottom.top) / 2}, zoom);
     }
+    context.map.panTo(center, {animate:false});
+  }
+
+  function confirmPoint(point, visit, fromMap = false) {
+    capture();
+    const previous = state.current;
+    state = explore.selectStop(state, point, visit);
+    if (fromMap) revealRoutes();
+    if (previous.expanded !== state.current.expanded) refresh();
+    paintMarkers([previous.point, state.current.point]);
     highlight(fromMap ? "manual" : false);
-    const chosen = stopMarkers.get(index);
-    if (center && chosen) {
-      const [lat, lng] = chosen.stop.point;
-      context.map.panTo({ lat, lng }, { animate: false });
-    } else if (!fromMap && chosen && manualStop !== null) {
-      const markerElement = chosen.marker.getElement();
-      const bounds = markerElement?.getBoundingClientRect();
-      if (!bounds) return;
-      const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-      const map = markerElement.closest(".leaflet-container");
-      // If the stop is offscreen or the same map's Tilia panel covers it, center without changing zoom.
-      if (!hit || !map?.contains(hit) || hit.closest(".tilia-side-panel")) {
-        context.map.panTo({ lat: chosen.stop.point[0], lng: chosen.stop.point[1] }, { animate: false });
+    if (!fromMap && state.current.point) showPoint(point);
+  }
+
+  function searchFrom(point, visit, center) {
+    capture();
+    const {feed, stop} = locations.get(point);
+    if (center) {
+      state = explore.selectStop(state, point, visit, false);
+      highlight(false);
+      capture();
+    }
+    if (state.current.origin?.kind !== "stop" || state.current.origin.id !== point || state.current.single) {
+      const datasets = [...installed].map(([source, record]) => [source, record.data]);
+      const related = relatedStops(stop, feed, datasets);
+      const {departures, arrivals} = boardingChoices(related, datasets);
+      const limited = related.some(item => searchCapabilities(installed.get(item.feed).data).limited);
+      const origin = {kind:"stop", id:point, limited, arrivals:arrivals.map(registerPath)};
+      update(explore.startComparison(state, origin, departures.map(registerPath)));
+    } else {
+      paintMarkers();
+      highlight("manual");
+    }
+    if (center) showPoint(point, true);
+  }
+
+  function paintMarkers(keys = stopMarkers.keys()) {
+    const {point, visit} = state.current;
+    const boarding = focus();
+    const boardKey = boarding?.stop && locationKey(boarding.feed, boarding.stop);
+    for (const key of keys) {
+      if (!stopMarkers.has(key)) continue;
+      const {marker, color, visits} = stopMarkers.get(key);
+      const chosen = point === key;
+      const board = boardKey === key;
+      marker.setStyle({color:chosen ? "#7b3600" : color, fillColor:chosen ? "#ffd36a" : "#fff",
+        weight:chosen || board ? 3 : 2});
+      marker.getElement()?.classList.toggle("transit-board-point", board);
+      const tooltip = marker.getTooltip();
+      if (tooltip) {
+        const index = chosen && visit !== null ? visit : visits[0];
+        if (tooltip.getContent() !== String(index + 1)) marker.setTooltipContent(String(index + 1));
+        tooltip.getElement()?.classList.toggle("transit-ordinal-active", chosen);
       }
     }
+    if (point) stopMarkers.get(point)?.marker.bringToFront();
   }
-
-  function paintStopLabels() {
-    const visible = new Map();
-    for (const [index, {stop}] of stopMarkers) {
-      const key = stop.point.join(",");
-      if (!visible.has(key) || index === manualStop) visible.set(key, index);
+  function nearbyStop(pixel) {
+    if (!pixel || !matchMedia("(pointer: coarse)").matches) return false;
+    const element = stopMarkers.values().next().value?.marker.getElement();
+    const frame = element?.closest(".leaflet-container")?.getBoundingClientRect();
+    if (!frame) return false;
+    let closest, best = 20;
+    for (const [key, {marker, visits}] of stopMarkers) {
+      const box = marker.getElement()?.getBoundingClientRect();
+      if (!box?.width) continue;
+      const dx = box.left + box.width / 2 - frame.left - pixel.x;
+      const dy = box.top + box.height / 2 - frame.top - pixel.y;
+      const distance = Math.hypot(dx,dy);
+      if (distance <= best) {
+        best = distance;
+        closest = {key, visits};
+      }
     }
-    for (const [index, {marker, stop}] of stopMarkers) {
-      const tooltip = marker.getTooltip();
-      tooltip?.setOpacity(visible.get(stop.point.join(",")) === index ? 1 : 0);
-      tooltip?.getElement()?.classList.toggle("transit-ordinal-active", index === manualStop);
-    }
+    if (!closest) return false;
+    confirmPoint(closest.key, closest.visits.length === 1 ? closest.visits[0] : null, true);
+    return true;
   }
-
-  function focusedTrip() {
-    const trip = data?.routes[selected - 1]?.variants[variant];
-    return trip && boarding ? {...trip, stops:boarding.stops} : trip;
-  }
-  function searchFrom(stop, index) {
-    selectStop(index, false, true);
-    search = { origin:stop, items:findBoardingPaths(stop, dataFeed,
-      [...installed].map(([feed,record]) => [feed,record.data])) };
-    refresh();
-    onChange();
-  }
-  function board(choice) {
-    comparison = [];
-    compareExpanded = false;
-    dataFeed = choice.feed;
-    data = installed.get(dataFeed)?.data;
-    selected = choice.routeIndex + 1;
-    variant = choice.variantIndex;
-    search = undefined;
-    boarding = choice;
-    manualStop = null;
-    draw();
-    refresh();
-    selectStop(choice.visitIndex, false);
-    highlight("manual");
-    onChange();
-  }
-  let drawnFocus = "";
   function draw() {
-    const active = focus();
-    const key = active ? keyOf(active) : "";
-    if (key !== drawnFocus) manualStop = null;
-    drawnFocus = key;
     for (const {marker} of stopMarkers.values()) {
-      const tooltip = marker.getTooltip();
-      tooltip?.getElement()?.classList.remove("transit-ordinal-active");
-      tooltip?.setOpacity(0);
+      marker.getTooltip()?.getElement()?.classList.remove("transit-ordinal-active");
+      marker.getTooltip()?.setOpacity(0);
     }
     stopMarkers.clear();
     group.clearLayers();
-    const sources = new Set();
-    const trip = focusedTrip();
-    if (!trip) { selectionCredits = sources; creditSources(); return; }
-    for (const choice of comparison) {
-      if (keyOf(choice) === key) continue;
-      const dataset = installed.get(choice.feed)?.data;
-      const other = dataset?.routes[choice.routeIndex]?.variants[choice.variantIndex];
-      if (!other) continue;
-      const shape = dataset.shapes.get(other.shapeId);
-      if (shape?.length >= 2 || other.stops.some(stop => stop.point)) sources.add(choice.feed);
-      const color = colorOf(choice);
-      if (shape?.length >= 2) group.addLayer(new Polyline(shape, {
-        pane: routePane.name, color, weight: 5, opacity: .8, interactive: false,
-        dashArray: "7 5", dashOffset: String(comparison.indexOf(choice) * 3), className: "transit-compared-shape",
-      }));
-      for (const stop of other.stops) if (stop.point) group.addLayer(new CircleMarker(stop.point, {
-        pane: routePane.name, radius: 5, color, fillColor: "#fff", fillOpacity: .85,
-        interactive: false, className: "transit-compared-stop",
-      }));
-    }
-    const line = data.shapes.get(trip.shapeId);
-    if (line?.length >= 2 || trip.stops.some(stop => stop.point)) sources.add(dataFeed);
-    const color = colorOf(active);
-    if (line?.length >= 2) group.addLayer(new Polyline(line, { pane: routePane.name, color, weight: 5, interactive: false, className: "static-transit-shape" }));
-    trip.stops.forEach((stop, index) => {
+    const sources = new Set(), drawn = new Set();
+    const active = focus();
+    function include(feed, stop, choice, index) {
       if (!stop.point) return;
+      const key = registerStop(feed, stop);
+      sources.add(feed);
+      if (!stopMarkers.has(key)) stopMarkers.set(key, {stop, visits:[], color:"#526572"});
+      const entry = stopMarkers.get(key);
+      if (choice) entry.color = colorOf(choice);
+      if (choice && choice === active) entry.visits.push(index);
+    }
+    function drawPath(choice) {
+      const trip = tripFor(choice);
+      const line = installed.get(choice.feed).data.shapes.get(trip.shapeId);
+      const selected = choice === active;
+      if (line?.length >= 2 && (selected || !drawn.has(line))) {
+        drawn.add(line);
+        sources.add(choice.feed);
+        group.addLayer(new Polyline(line, {pane:routePane.name, color:colorOf(choice), weight:5, interactive:false,
+          ...(selected ? {className:"static-transit-shape"} :
+            {opacity:.8, dashArray:"7 5", className:"transit-compared-shape"})}));
+      }
+      trip.stops.forEach((stop, index) => include(choice.feed, stop, choice, index));
+    }
+    for (const choice of selection()) if (choice !== active) drawPath(choice);
+    if (active) drawPath(active);
+    const chosen = locations.get(state.current.point);
+    if (chosen) include(chosen.feed, chosen.stop);
+    for (const [key, entry] of stopMarkers) {
+      const {stop, visits} = entry;
       const marker = new CircleMarker(stop.point, {
-        pane: routePane.name, radius: 8, color: index === manualStop ? "#7b3600" : color, weight: 2.5, fillColor: index === manualStop ? "#ffd36a" : "#fff",
-        fillOpacity: 1, bubblingMouseEvents: false, className: "static-transit-stop",
+        pane:routePane.name, radius:visits.length ? 8 : 5, fillOpacity:1,
+        bubblingPointerEvents:false, bubblingMouseEvents:false,
+        className:visits.length ? "static-transit-stop" : "transit-compared-stop",
       });
-      marker.on("click", () => {
-        // For an exactly shared stop position, repeated clicks cycle its ordered occurrences.
-        const same = [...stopMarkers].filter(([, item]) => item.stop.point[0] === stop.point[0] &&
-          item.stop.point[1] === stop.point[1]).map(([i]) => i);
-        const current = same.indexOf(manualStop);
-        selectStop(current >= 0 && same.length > 1 ? same[(current + 1) % same.length] : index, true);
+      entry.marker = marker;
+      marker.on("click", () => confirmPoint(key, visits.length === 1 ? visits[0] : null, true));
+      if (visits.length) marker.bindTooltip(String(visits[0]+1), {
+        permanent:true, opacity:1, direction:"center", className:"transit-stop-ordinal", interactive:false,
       });
-      marker.bindTooltip(String(index + 1), {
-        permanent: true, direction: "center", className: "transit-stop-ordinal", interactive: false,
-      });
-      stopMarkers.set(index, { marker, stop });
       group.addLayer(marker);
-    });
-    paintStopLabels();
-    if (manualStop !== null) stopMarkers.get(manualStop)?.marker.bringToFront();
+    }
+    paintMarkers();
     selectionCredits = sources;
     creditSources();
   }
@@ -477,23 +519,103 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     highlight(explicit ? "live" : false);
   }
 
+  let panelSection;
   function mount(container, controls, scope, openData) {
     const section = document.createElement("section");
     container.append(section);
-    let scrollKey = "", scrollTop = 0, compareScroll = 0;
+    let previousFocus, inspection;
+    panelSection = section;
+    function save() {
+      const position = readPosition(section);
+      if (position) state = explore.rememberPosition(state, position);
+    }
+    function reposition() {
+      if (!container.hidden && !applyPosition(section, state.current.position)) paint("manual");
+    }
+    function action(text, run) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = text;
+      button.onclick = run;
+      return button;
+    }
+    function begin(point, visit, center) {
+      searchFrom(point, visit, center);
+      section.querySelector(".transit-search-title")?.focus({preventScroll:true});
+    }
+    function paintInspection() {
+      if (!inspection) return;
+      const {point, visit} = state.current;
+      const location = locations.get(point);
+      if (inspection.dataset.point === (point ?? "")) return;
+      inspection.dataset.point = point ?? "";
+      inspection.replaceChildren();
+      inspection.hidden = !location;
+      if (!location) return;
+      const {stop} = location;
+      const name = document.createElement("strong");
+      name.textContent = tr("確認中 ", "Checking ") + stop.name;
+      name.title = name.textContent;
+      const map = action(tr("地図で確認","Show on map"), () => showPoint(point,true));
+      map.disabled = !stop.point;
+      const search = action(tr("ここからの経路","Paths from here"), () => begin(point, state.current.visit, true));
+      inspection.append(name, map, search);
+      const visits = stopMarkers.get(point)?.visits ?? [];
+      const others = selection().filter(choice => choice !== focus() && choice.feed === location.feed &&
+        tripFor(choice).stops.some(s => s.stopId === stop.stopId));
+      if (!visits.length && others.length && focus()) {
+        const field = document.createElement("select");
+        const label = tr("この地点を通る比較中の経路","Compared paths through this stop");
+        field.setAttribute("aria-label",label);
+        field.add(new Option(label,""));
+        for (const choice of others) {
+          const route = installed.get(choice.feed).data.routes[choice.routeIndex];
+          field.add(new Option(route.label+" · "+variantLabel(route,tripFor(choice)),choiceKey(choice)));
+        }
+        field.onchange = () => {
+          const item = [...section.querySelectorAll(".transit-compare-item")].find(el => el.dataset.path === field.value);
+          item?.querySelector(".transit-compare-stops").click();
+        };
+        inspection.append(field);
+      }
+      if (visits.length > 1) {
+        const field = document.createElement("select");
+        field.setAttribute("aria-label", tr("訪問を選択","Choose visit"));
+        field.add(new Option(tr("訪問を選択","Choose visit"),""));
+        visits.forEach((index,i) => {
+          const next = focusedTrip().stops[index+1];
+          field.add(new Option(tr((i+1)+"回目", "Visit "+(i+1)) + " · " +
+            (next ? tr("次は","Next: ")+next.name : tr("終点","Terminus")),String(index)));
+        });
+        field.value = visit === null ? "" : String(visit);
+        field.onchange = () => {
+          if (field.value !== "") confirmPoint(point,Number(field.value),true);
+        };
+        inspection.append(field);
+      }
+    }
     function render() {
       section.className = "transit-routes-body";
-      const old = section.querySelector(":scope > ol");
       const settingsOpen = section.querySelector(".transit-change")?.open;
-      const oldLegend = section.querySelector(".transit-comparison");
-      if (oldLegend && !container.hidden) compareScroll = oldLegend.scrollTop;
-      if (old && !container.hidden) scrollTop = old.scrollTop;
       const active = focus();
-      const current = active ? keyOf(active) : "";
-      const samePath = scrollKey === current;
-      if (!samePath) { scrollKey = current; scrollTop = 0; }
-      if (!comparison.length) compareScroll = 0;
+      const current = state.current.focus;
+      const {origin, expanded:compareExpanded, single} = state.current;
+      const search = origin?.kind === "stop";
+      const comparison = selection();
+      const comparing = !single && (search || comparison.length > 1);
+      const dataFeed = active?.feed ?? main;
+      const data = installed.get(dataFeed)?.data;
+      const selected = active ? active.routeIndex + 1 : 0;
+      const variant = active?.variantIndex ?? 0;
+      const samePath = previousFocus === current;
+      previousFocus = current;
       section.replaceChildren();
+      if (resetNotice) {
+        const notice = document.createElement("p");
+        notice.setAttribute("role","status");
+        notice.textContent = tr("データ変更のため探索をリセットしました。","Exploration reset after a dataset change.");
+        section.append(notice);
+      }
       refreshArea = () => {};
       renderData();
       loadButton.disabled = pending;
@@ -503,10 +625,16 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       const change = document.createElement("details");
       change.className = "transit-change";
       const summary = document.createElement("summary");
-      summary.textContent = comparison.length > 1 || search ?
+      const full = document.createElement("span");
+      full.className = "transit-settings-full";
+      full.textContent = comparing ?
         tr("地図・データ設定", "Map and data settings") : tr("系統・経路を変更", "Change route or path");
+      const short = document.createElement("span");
+      short.className = "transit-settings-short";
+      short.textContent = tr("設定","Settings");
+      summary.append(full, short);
       change.append(summary, settings);
-      change.open = samePath && !!settingsOpen && !search && (!oldLegend || comparison.length > 1);
+      change.open = samePath && !!settingsOpen;
       const mainLabel = document.createElement("label");
       mainLabel.className = "transit-field";
       mainLabel.textContent = tr("メインの路線データ ", "Main route data ");
@@ -536,6 +664,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       network.type = "checkbox";
       network.checked = showNetwork;
       network.onchange = () => {
+        save();
         showNetwork = network.checked;
         drawOverview();
         onChange();
@@ -578,6 +707,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       };
       refreshArea();
       if (!active && !search) section.append(settings);
+      section.classList.toggle("has-comparison", comparing);
       if (!active && showNetwork && !search) {
         const help = document.createElement("p");
         help.className = "transit-explore-hint";
@@ -590,66 +720,65 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         focus.textContent = tr("選択中のデータ：", "Focused dataset: ") + dataFeed.label;
         settings.append(focus);
       }
-      if (search) {
+      const previous = state.history.at(-1);
+      if (previous || search) {
         const header = document.createElement("h3");
         header.tabIndex = -1;
         header.className = "transit-search-title";
-        header.append(stopSearchTitle(tr("停留所：", "Stop: "), search.origin.name));
-        const clear = document.createElement("button");
-        clear.type = "button";
-        clear.textContent = tr("解除", "Clear");
-        clear.onclick = () => {
-          search = undefined;
-          render();
-          onChange();
-          paint("manual");
-          section.querySelector('[aria-pressed="true"] + .transit-stop-search')?.focus({preventScroll:true});
-        };
-        clear.className = "tilia-control-button";
-        header.append(clear);
-        section.append(header);
-        if (!search.items.length) {
-          section.append(change);
-          section.append(document.createTextNode(tr("取得済みデータに乗車できる経路が見つかりません。", "No boarding paths in the acquired data.")));
-          return;
+        if (previous) {
+          const prior = paths.get(previous.focus);
+          const target = locations.get(previous.origin?.id)?.stop.name ??
+            (prior && installed.get(prior.feed).data.routes[prior.routeIndex].label) ??
+            locations.get(previous.point)?.stop.name;
+          const back = action(tr("戻る","Back"), () => {
+            update(explore.restore(state));
+            const selected = section.querySelector('[aria-pressed="true"] + .transit-stop-search');
+            const fallback = section.querySelector(".transit-route-focus[aria-pressed=true], .transit-search-title, .transit-stop-rail");
+            (selected ?? fallback)?.focus({preventScroll:true});
+          });
+          back.className = "transit-back";
+          back.title = target ? tr(target + "に戻る","Back to " + target) : tr("前の探索に戻る","Back to previous search");
+          back.setAttribute("aria-label",back.title);
+          header.append(back);
         }
-        const list = document.createElement("ul");
-        list.className = "transit-boarding-paths";
-        const multipleFeeds = new Set(search.items.map(item => item.feed)).size > 1;
-        const signs = search.items.map(choice => {
-          const actual = installed.get(choice.feed).data.routes[choice.routeIndex];
-          const selectedVariant = {...choice.variant, stops:choice.stops};
-          const siblings = search.items.filter(item => item !== choice && item.feed === choice.feed &&
-            item.routeIndex === choice.routeIndex && item.stops !== choice.stops);
-          const label = variantCopy({...actual, variants:[selectedVariant, ...siblings.map(item =>
-            ({...item.variant, stops:item.stops}))]}, selectedVariant);
-          const key = JSON.stringify([choice.feed.staticUrl, actual.label, label.head, label.details]);
-          return {choice, actual, label, key};
-        });
-        for (const {choice, actual, label, key} of signs) {
-          if (signs.some(other => other.choice !== choice && other.key === key)) {
-            const nextStop = choice.stops[choice.visitIndex + 1];
-            const position = choice.visitIndex + 1;
-            label.direction = tr(position + "番 · " + (nextStop ? "次は" + nextStop.name : "終点"),
-              "Stop " + position + " · " + (nextStop ? "Next: " + nextStop.name : "Terminus"));
-          }
-          const item = document.createElement("li");
-          const button = document.createElement("button");
-          button.type = "button";
-          button.append(routeSign(actual.label, label, colorOf(choice), multipleFeeds ? choice.feed.label : ""));
-          button.onclick = () => {
-            board(choice);
-            section.querySelector('.transit-stop-rail [aria-pressed="true"]')?.focus({preventScroll:true});
-          };
-          item.append(button);
-          list.append(item);
+        if (search) {
+          const name = locations.get(origin.id).stop.name;
+          header.append(stopSearchTitle(tr("停留所：","Stop: "),tr(name+"から","From "+name)));
+        } else if (previous) {
+          const label = document.createElement("span");
+          label.textContent = header.firstChild.title;
+          header.append(label);
         }
-        section.append(list, change);
-        return;
+        section.prepend(header);
       }
-      if (comparison.length > 1) {
+      inspection = document.createElement("div");
+      inspection.className = "transit-inspection";
+      section.append(inspection);
+      paintInspection();
+      if (search && !single && (origin.arrivals.length || origin.limited || !comparison.length)) {
+        const note = document.createElement("details");
+        note.className = "transit-arrivals";
+        const summary = document.createElement("summary");
+        summary.textContent = [
+          !comparison.length && tr("乗車候補なし","No boarding paths"),
+          origin.limited && tr("旧データ・条件要確認","Old data · check conditions"),
+          !!origin.arrivals.length && tr("ここで終点 "+origin.arrivals.length+"件","Terminating: "+origin.arrivals.length),
+        ].filter(Boolean).join(" · ");
+        note.append(summary);
+        if (origin.limited) note.append(tr("情報が不足しています。データタブから更新できます。","Incomplete data. Update in Data."));
+        for (const id of origin.arrivals) {
+          const arrival = paths.get(id);
+          const line = document.createElement("div");
+          line.textContent = [arrival.feed.label,arrival.route.label,arrival.stop.name,
+            tr("経路の"+(arrival.visitIndex+1)+"番目","Stop "+(arrival.visitIndex+1))].join(" · ");
+          note.append(line);
+        }
+        section.append(note);
+      }
+      if (comparing) {
         const legend = document.createElement("ul");
         legend.className = "transit-comparison";
+        if (search) legend.classList.add("transit-departures");
         legend.setAttribute("aria-label", tr("比較中の経路", "Compared paths"));
         legend.addEventListener("focusin", event => {
           const pinned = legend.querySelector(".is-expanded");
@@ -660,15 +789,18 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         const switchRow = (choice, action, expand) => {
           const previous = new Map([...legend.children].map(item =>
             [item.dataset.path, item.firstElementChild.getBoundingClientRect().top]));
-          const priorTop = previous.get(keyOf(choice));
-          const resetStops = expand && (!compareExpanded || keyOf(choice) !== current);
-          compareExpanded = expand;
-          pick(choice);
+          save();
+          const key = choiceKey(choice);
+          const priorTop = previous.get(key);
+          const saved = key === current && expand && !compareExpanded && state.current.detail;
+          const target = key === current && action === ".transit-compare-stops" ?
+            [state.current.point, state.current.visit] : targetFor(choice);
+          update(explore.focusChoice(state,key,expand,...target));
           const items = [...section.querySelectorAll(".transit-compare-item")];
-          const row = items.find(item => item.dataset.path === keyOf(choice))?.firstElementChild;
+          const row = items.find(item => item.dataset.path === key)?.firstElementChild;
           const scroller = row?.closest(".transit-comparison");
           if (!scroller) return;
-          if (resetStops) scroller.scrollTop = 0;
+          if (expand && !saved) scroller.scrollTop = 0;
           const before = row.getBoundingClientRect(), frame = scroller.getBoundingClientRect();
           if (Number.isFinite(priorTop)) {
             // Leave room for the first stops even when opening the last visible route.
@@ -679,6 +811,10 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
           const after = row.getBoundingClientRect();
           if (after.top < frame.top || after.bottom > frame.bottom) row.scrollIntoView({block:"nearest"});
           row.querySelector(action)?.focus({preventScroll:true});
+          if (expand && state.current.visit !== null) paint("manual");
+          else if (saved) applyPosition(section,saved);
+          if (choice.stop && expand) showPoint(state.current.point);
+          save();
           if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
           for (const item of items) {
             const element = item.firstElementChild;
@@ -696,14 +832,14 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         const multipleFeeds = new Set(comparison.map(c => c.feed)).size > 1;
         for (const choice of comparison) {
           const route = installed.get(choice.feed).data.routes[choice.routeIndex];
-          const trip = route.variants[choice.variantIndex];
-          const selected = keyOf(choice) === current;
+          const trip = tripFor(choice);
+          const selected = choiceKey(choice) === current;
           const expanded = selected && compareExpanded;
           const item = document.createElement("li");
           item.className = "transit-compare-item";
           item.setAttribute("role", "listitem");
           item.classList.toggle("has-stops", expanded);
-          item.dataset.path = keyOf(choice);
+          item.dataset.path = choiceKey(choice);
           const row = document.createElement("div");
           row.className = "transit-compare-row";
           row.classList.toggle("is-focused", selected);
@@ -712,17 +848,22 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
           button.type = "button";
           button.className = "transit-route-focus";
           button.setAttribute("aria-pressed", String(selected));
-          const label = variantCopy(route, trip);
+          const label = choice.stop ? {
+            head:choice.headsign || tr("行先不明","Unknown destination"),
+            details:[tr("次は","Next: ")+choice.next.name, choice.checkPickup && tr("乗車条件要確認","Check pickup")].filter(Boolean),
+          } : variantCopy(route, trip);
           const provider = multipleFeeds ? choice.feed.label : "";
           button.append(routeSign(route.label, label, colorOf(choice), provider));
-          button.onclick = () => switchRow(choice, ".transit-route-focus", compareExpanded);
+          button.onclick = () => switchRow(choice, ".transit-route-focus", search || compareExpanded);
           const stops = panelAction(expanded ? "close" : "stops",
             expanded ? tr("停留所を閉じる", "Close stops") : tr("停留所を見る", "Show stops"),
             () => switchRow(choice, ".transit-compare-stops", !expanded));
           stops.classList.add("transit-compare-stops");
           stops.setAttribute("aria-expanded", String(expanded));
-          const narrowButton = panelAction("narrow", tr("この経路に絞る", "Keep only this path"), () => {
-            narrow(choice);
+          const narrowButton = panelAction("narrow", tr("この経路だけ", "Keep only this path"), () => {
+            save();
+            update(explore.narrow(state,choiceKey(choice),...targetFor(choice)));
+            if (choice.stop) showPoint(state.current.point);
             section.querySelector(".transit-stop-rail")?.focus({preventScroll:true});
           });
           row.append(button, stops, narrowButton);
@@ -731,8 +872,8 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
           legend.append(item);
         }
         section.append(legend, change);
-        legend.scrollTop = compareScroll;
-        paint(oldLegend ? false : "manual");
+        paint(false);
+        reposition();
         return;
       }
       function select(label, items, index, changed) {
@@ -745,7 +886,6 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         field.onchange = () => {
           const next = field.selectedIndex;
           changed(next);
-          render();
           const disclosure = section.querySelector(".transit-change");
           if (disclosure) disclosure.querySelector("summary").focus();
           else section.querySelector(".transit-field:last-child select")?.focus();
@@ -755,21 +895,17 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         settings.append(wrapper);
       }
       select(tr("系統", "Route"), [tr("なし", "None"), ...data.routes.map(r => r.label)], selected, i => {
-        selected = i;
-        comparison = [];
-        search = boarding = undefined;
-        variant = 0;
-        draw();
-        onChange();
+        if (i) startRoute({feed:dataFeed,routeIndex:i-1,variantIndex:0});
+        else clearSelection();
       });
       const route = data.routes[selected - 1];
       if (!route) return;
       const trip = focusedTrip();
       select(tr("行先・経路", "Destination / path"), route.variants.map(t => variantLabel(route, t)), variant,
-      i => { comparison = []; search = boarding = undefined; variant = i; draw(); onChange(); });
+      i => startRoute({feed:dataFeed,routeIndex:selected-1,variantIndex:i}));
       if (!(data.shapes.get(trip.shapeId)?.length >= 2)) {
         const note = document.createElement("p");
-        note.textContent = tr("経路形状なし。代表便の停留所のみ表示します。", "No shape available. Showing scheduled stops only.");
+        note.textContent = tr("経路形状なし。停留所のみ表示します。", "No shape available. Showing scheduled stops only.");
         note.className = "transit-note";
         section.append(note);
       }
@@ -777,9 +913,10 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       heading.className = "transit-single-heading";
       heading.append(routeSign(route.label, variantCopy(route, trip), colorOf(active),
         dataFeed !== main ? dataFeed.label : ""));
-      section.prepend(heading, change);
+      section.append(heading, change);
       appendStops(section, trip);
-      paint(old ? false : "manual");
+      paint(false);
+      reposition();
     }
 
     function appendStops(target, trip, inline = false) {
@@ -802,10 +939,16 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         name.textContent = stop.name;
         button.append(ordinal, name);
         button.setAttribute("aria-label", stop.name);
-        button.onclick = () => selectStop(index, false);
+        const point = registerStop(focus().feed,stop);
+        button.onclick = () => confirmPoint(point,index);
+        if (focus().visitIndex === index) {
+          const badge = document.createElement("span");
+          badge.className = "transit-board-label";
+          badge.textContent = tr("乗車","Board");
+          button.append(badge);
+        }
         const explore = panelAction("search", tr(stop.name + "から経路を探す", "Find paths from " + stop.name), () => {
-          searchFrom(stop, index);
-          section.querySelector(".transit-search-title")?.focus({preventScroll:true});
+          begin(point,index,true);
         });
         explore.classList.add("transit-stop-search");
         item.append(button, explore);
@@ -814,9 +957,13 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         list.append(item);
       });
       target.append(list);
-      if (!inline) list.scrollTop = scrollTop;
+
     }
     function paint(scroll) {
+      paintInspection();
+      const manualStop = state.current.visit;
+      const visits = inspection?.querySelector("select");
+      if (visits) visits.value = manualStop === null ? "" : String(manualStop);
       const list = section.querySelector("ol");
       const scrollBox = list?.closest(".transit-comparison") ?? list;
       const before = scrollBox?.scrollTop;
@@ -949,13 +1096,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         message = failures.join(" ") || tr("削除しました。", "Removed.");
         pending = false;
         if (!installed.has(main)) main = feeds.find(feed => installed.has(feed));
-        if (!installed.has(dataFeed)) {
-          dataFeed = main;
-          data = installed.get(main)?.data;
-          selected = variant = 0;
-        }
-        comparison = [];
-        search = boarding = undefined;
+        if (failures.length < targets.length) reset();
         draw();
         drawOverview();
         onChange();
@@ -1020,9 +1161,15 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       }
       target.append(sourceText);
     }
+    capture = save;
+    restorePosition = reposition;
+    section.addEventListener("scroll", event => {
+      if (!scope.signal.aborted && event.target.matches(".transit-comparison, .transit-stop-rail")) save();
+    }, true);
+    scope.signal.addEventListener("abort", save, {once:true});
     refresh = render;
     highlight = paint;
-    scope.defer(() => { if (refresh === render) { refresh = () => {}; highlight = () => {}; refreshArea = () => {}; } });
+    scope.defer(() => { if (refresh === render) { panelSection = null; capture = restorePosition = () => {}; refresh = () => {}; highlight = () => {}; refreshArea = () => {}; } });
     render();
   };
   function describeVehicle(feed, record) {
@@ -1031,15 +1178,36 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   }
   return { mount, observeVehicle, liveFeeds, hasLive, matches, describeVehicle, vehicleVisit, clearSelection,
     canNarrowVehicle(feed, record) {
-      const match = tripMatch(feed, record), chosen = selection();
-      return !!match && (chosen.length !== 1 || chosen[0].feed !== feed ||
-        chosen[0].routeIndex !== match.routeIndex || chosen[0].variantIndex !== match.variantIndex);
+      const match = tripMatch(feed, record), active = focus();
+      if (!match) return false;
+      if (!active || state.current.paths.length !== 1 || active.feed !== feed ||
+          active.routeIndex !== match.routeIndex || active.variantIndex !== match.variantIndex) return true;
+      const visits = match.dataset.tripVisits?.get(record.tripId);
+      const stops = focusedTrip().stops;
+      return !!visits && (visits.length !== stops.length * 2 || stops.some((stop, index) =>
+        visits[2*index] !== stop.sequence || match.dataset.stopDirectory[visits[2*index+1]].stopId !== stop.stopId));
     },
     narrowVehicle(feed, record) {
       const match = tripMatch(feed, record);
-      if (match) narrow({feed, routeIndex: match.routeIndex, variantIndex: match.variantIndex});
+      if (match) {
+        const path = tripPath(match.dataset,record.tripId);
+        const choice = {feed, routeIndex:match.routeIndex, variantIndex:match.variantIndex};
+        if (path) {
+          choice.key = JSON.stringify([feed.staticUrl, path.variant.signature, path.patternIndex]);
+          choice.stops = path.stops;
+        }
+        startRoute(choice, "vehicle");
+        revealRoutes();
+      }
     },
-    hasSelection: () => !search && !!selection().length,
+    hasSelection: () => !!state.current.origin, waiting, nearbyStop,
+    restorePosition: () => restorePosition(),
+    rememberPanel() {
+      capture();
+      const selector = "button, select, summary, input, ol";
+      const index = [...panelSection.querySelectorAll(selector)].indexOf(document.activeElement);
+      return () => panelSection?.querySelectorAll(selector)[index]?.focus({preventScroll:true});
+    },
     setFilter(value) { filterLive = value; onChange(); },
     credits: () => [...new Set([...installed.keys()].map(feed => feed.source?.credit).filter(Boolean))] };
 }
