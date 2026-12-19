@@ -1,6 +1,7 @@
+import { mapHits, pathOwners } from "./map-hits.js";
 import { boardingPoint, departureLabel, relationText, stopPicker } from "./stop-discovery.js";
 import { readPosition, applyPosition } from "./panel-position.js";
-import { coverage, intersects, pathKey as keyOf } from "./spatial.js";
+import { coverage, intersects, nearbyPaths, pathKey as keyOf } from "./spatial.js";
 import { CircleMarker, LayerGroup, Polyline } from "leaflet";
 
 import { creditText } from "./credits.js";
@@ -9,7 +10,7 @@ import { panelAction, routeSign, stopSearchTitle } from "./panel-ui.js";
 import * as explore from "./exploration.js";
 import { boardingChoices, relatedStops, searchCapabilities, visitedStops, tripPath } from "./stop-search.js";
 
-export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, onCredit) {
+export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, onCredit, mapInput) {
   const overview = new LayerGroup();
   const networkPane = context.map.createPane({ name: "transit-network", band: "geometry" });
   const areaPane = context.map.createPane({name:"transit-area-stops", band:"geometry"});
@@ -41,6 +42,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   function reset() {
     resetNotice ||= !!(state.current.origin || state.current.point || state.history.length);
     state = explore.initialExploration();
+    clearOffer();
     dismissPicker();
     nameMemory = {};
     paths.clear();
@@ -48,6 +50,11 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     compareColors.clear();
   }
   const hits = new WeakMap();
+  let offer = () => {}, clearOffer = () => {};
+  function dismissMapMenu() {
+    clearOffer();
+    return dismissPicker("map");
+  }
   let networkCredits = new Set(), selectionCredits = new Set(), areaCredits = new Set();
   function creditSources() { onCredit(new Set([...networkCredits, ...selectionCredits, ...areaCredits])); }
   const group = new LayerGroup();
@@ -192,9 +199,11 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     const match = tripMatch(feed, record);
     return !!match && active.routeIndex === match.routeIndex && active.variantIndex === match.variantIndex;
   }
+  context.map.listen("movestart", dismissMapMenu);
   context.map.listen("moveend", () => { drawOverview(); refreshArea(); });
 
   function update(nextState) {
+    clearOffer();
     dismissPicker();
     resetNotice = false;
     if (state === nextState) return;
@@ -222,7 +231,11 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       other.stops[0]?.name === origin);
     const distinguishing = duplicates.length && trip.stops.find((stop, i) =>
       i > 0 && duplicates.every(other => other.stops[i]?.name !== stop.name));
-    if (distinguishing) details.push(tr("停車：", "Stops at: ") + distinguishing.name);
+    const terminal = trip.stops.at(-1)?.name;
+    if (terminal && duplicates.some(other => other.stops.at(-1)?.name !== terminal)) {
+      details.push(tr("終点：", "To: ") + terminal);
+    } else if (distinguishing) details.push(tr("停車：", "Stops at: ") + distinguishing.name);
+    else if (duplicates.length) details.push(tr("停車数：","Stops: ") + trip.stops.length + " · " + (trip.shapeId || trip.tripId));
     return {head, details};
   }
   function variantLabel(route, trip) {
@@ -260,42 +273,15 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         bubblingMouseEvents: false, className: "transit-network-shape",
       });
       overview.addLayer(line);
-      const element = line.getElement();
-      if (element) hits.set(element, owners);
-      line.on("click", ({ originalEvent }) => {
-        const found = new Map(owners);
-        if (Number.isFinite(originalEvent?.clientX) && Number.isFinite(originalEvent?.clientY)) {
-          for (const hit of document.elementsFromPoint(originalEvent.clientX, originalEvent.clientY)) {
-            for (const [index, choice] of hits.get(hit) ?? []) if (!found.has(index)) found.set(index, choice);
-          }
-        }
-        capture();
-        const comparison = [...found.values()].sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
-        const occupied = new Set();
-        for (const item of comparison) {
-          const key = keyOf(item);
-          let index = palette.indexOf(colorOf(item));
-          if (occupied.has(index) && occupied.size < palette.length) {
-            index = palette.findIndex((_, n) => !occupied.has(n));
-            compareColors.set(key, index);
-          }
-          occupied.add(index);
-        }
-        const keys = comparison.map(registerPath);
-        const prior = focus();
-        const active = prior && owners.has(keyOf(prior)) ? keyOf(prior) : owners.keys().next().value;
-        const next = explore.startComparison(state, {kind:"line", id:JSON.stringify(keys)}, keys, active);
-        if (next === state && active !== state.current.focus) {
-          update(explore.focusChoice(state,active,false,...targetFor(paths.get(active))));
-        } else update(next);
-        revealRoutes();
-      });
+      bindLine(line,points,owners);
     }
     networkCredits = sources;
     creditSources();
   }
 
   const stopMarkers = new Map();
+  // Retain path membership across pans without mounting offscreen white dots.
+  const pathStops = new Map(), tags = new Map();
   function tripFor(choice) {
     if (!choice) return;
     const trip = installed.get(choice.feed).data.routes[choice.routeIndex].variants[choice.variantIndex];
@@ -341,6 +327,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   }
 
   function confirmPoint(point, visit, fromMap = false, toggle = true) {
+    clearOffer();
     dismissPicker();
     capture();
     const previous = state.current;
@@ -401,27 +388,99 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     }
     if (point) stopMarkers.get(point)?.marker.bringToFront();
   }
-  function nearbyStop(pixel) {
-    if (!pixel || !matchMedia("(pointer: coarse)").matches) return false;
-    const element = stopMarkers.values().next().value?.marker.getElement();
-    const frame = element?.closest(".leaflet-container")?.getBoundingClientRect();
-    if (!frame) return false;
-    let closest, best = 20;
-    for (const [key, {marker, visits}] of stopMarkers) {
-      const box = marker.getElement()?.getBoundingClientRect();
-      if (!box?.width) continue;
-      const dx = box.left + box.width / 2 - frame.left - pixel.x;
-      const dy = box.top + box.height / 2 - frame.top - pixel.y;
-      const distance = Math.hypot(dx,dy);
-      if (distance <= best) {
-        best = distance;
-        closest = {key, visits};
+  function bindLine(layer,points,owners) {
+    const line = {points,owners};
+    hits.set(layer.getElement(),line);
+    layer.on("click",event => mapInput(event,{line}));
+  }
+
+  function compareLine(line, strokes, latlng) {
+    const direct = [...line.owners.values()];
+    if (!showNetwork) {
+      // An explicitly selected line must not activate the rest of the network.
+      const key = focus() && line.owners.has(keyOf(focus())) ? state.current.focus :
+        state.current.paths.find(id => line.owners.has(keyOf(paths.get(id))));
+      if (key) {
+        capture();
+        update(explore.focusChoice(state,key,true,...targetFor(paths.get(key))));
+        revealRoutes();
+        highlight("manual");
+      }
+      return;
+    }
+    const all = new Map(datasets());
+    const visible = new Map([...all].filter(([feed]) => visibleFeeds().includes(feed)));
+    const click = [latlng.lat,latlng.lng];
+    const result = nearbyPaths(click,line.points,direct,visible,pathOwners(strokes),20,all);
+    const comparison = [...result.direct,...result.nearby];
+    const keys = comparison.map(registerPath);
+    const prior = focus();
+    const active = prior && line.owners.has(keyOf(prior)) ? keyOf(prior) : keys[0];
+    const occupied = new Set();
+    for (const item of comparison) {
+      let index = palette.indexOf(colorOf(item));
+      if (occupied.has(index) && occupied.size < palette.length) {
+        index = palette.findIndex((_, n) => !occupied.has(n));
+        compareColors.set(keyOf(item), index);
+      }
+      occupied.add(index);
+    }
+    const overlap = result.overlap.map(registerPath);
+    const feeds = [...visible.keys()].map(feed=>feed.staticUrl);
+    const origin = {kind:"line",id:JSON.stringify([keys,result.direct.length,overlap,feeds]),
+      click, center:result.center, feeds, direct:result.direct.length, overlap};
+    capture();
+    const next = explore.startComparison(state,origin,keys,active);
+    if (next === state) {
+      const changed = active !== state.current.focus;
+      update({...state,current:{...state.current,origin,focus:active,
+        point:null,visit:null,detail:changed ? null : state.current.detail}});
+    } else update(next);
+    revealRoutes();
+  }
+
+  function resolveInput(event,latlng,direct,vehicles) {
+    const {points,strokes} = mapHits(event,direct,stopMarkers,hits);
+    if (!direct && !points.length) strokes.length = 0;
+    if (!points.length && !strokes.length && vehicles.length !== 1) return false;
+    dismissMapMenu();
+    if (points.length > 1 && points.some(p => !p.entry.directions.length)) {
+      const locationsHere = points.map(({key}) => locations.get(key));
+      const {departures} = boardingChoices(locationsHere,datasets());
+      for (const {feed,stop,headsign,next} of departures) {
+        const entry = stopMarkers.get(locationKey(feed,stop));
+        const direction = headsign || next.name;
+        if (!entry.path && !entry.directions.includes(direction)) entry.directions.push(direction);
       }
     }
-    if (!closest) return false;
-    confirmPoint(closest.key, closest.visits.length === 1 ? closest.visits[0] : null, true);
+    const options = points.map(({key,entry}) => {
+      const {feed,stop} = locations.get(key);
+      const position = stop.platformCode && tr("乗り場 ","Platform ")+stop.platformCode;
+      const directions = [...new Set(entry.directions)].filter(Boolean);
+      return {label:[stop.name,feed.label,position,stop.stopId,...directions.slice(0,2)].filter(Boolean).join(" · "),
+        run:() => confirmPoint(key,entry.visits.length === 1 ? entry.visits[0] : null,true)};
+    });
+    const line = strokes[0];
+    const path = line && {label:showNetwork ? tr("同じ位置の経路を比較","Compare paths here") :
+      tr("表示中の経路を確認","Check displayed path"),run:() => compareLine(line,strokes,latlng)};
+    if (path) options.push(path);
+    options.push(...vehicles);
+    // Ambiguous stops need a decision before any exploration state changes.
+    if ((!direct?.line && !direct?.vehicle && points.length > 1) || (vehicles.length > 1 && !direct?.line && !direct?.point)) {
+      revealRoutes();
+      offer(options,true);
+      return true;
+    }
+    const primary = direct?.vehicle ? vehicles[0] : direct?.line ? path : options[0];
+    primary.run();
+    const others = options.filter(item=>item !== primary);
+    if (others.length) {
+      revealRoutes();
+      offer(others,false);
+    }
     return true;
   }
+
   function addMarker(key,entry) {
     const {stop,visits,path} = entry;
     const marker = new CircleMarker(stop.point, {
@@ -430,7 +489,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       className:visits.length ? "static-transit-stop" : path ? "transit-compared-stop" : "transit-area-stop",
     });
     entry.marker = marker;
-    marker.on("click", () => confirmPoint(key,visits.length === 1 ? visits[0] : null,true));
+    marker.on("click", event => mapInput(event,{point:key}));
     if (visits.length) marker.bindTooltip(String(visits[0]+1), {
       permanent:true, opacity:1, direction:"center", className:"transit-stop-ordinal", interactive:false,
     });
@@ -438,6 +497,21 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   }
   function syncArea() {
     const wanted = new Set();
+    const bounds = viewport();
+    const {point,origin} = state.current;
+    for (const [key,entry] of pathStops) {
+      if (!entry.visits.length && key !== point && key !== origin?.id && bounds && !inside(entry.stop.point,bounds)) continue;
+      wanted.add(key);
+      if (!stopMarkers.has(key)) {
+        stopMarkers.set(key,entry);
+        addMarker(key,entry);
+        if (tags.has(key) && !entry.visits.length) {
+          const tag = document.createElement("span");
+          tag.textContent = tags.get(key);
+          entry.marker.bindTooltip(tag,{permanent:true, direction:"top", className:"transit-location-tag"});
+        }
+      }
+    }
     areaCredits = new Set();
     function include(feed,stop) {
       if (!stop.point) return;
@@ -445,12 +519,11 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       wanted.add(key);
       areaCredits.add(feed);
       if (!stopMarkers.has(key)) {
-        const entry = {stop,visits:[],color:"#426995"};
+        const entry = {stop,visits:[],directions:[],color:"#426995"};
         stopMarkers.set(key,entry);
         addMarker(key,entry);
       }
     }
-    const bounds = viewport();
     if (showNetwork && bounds && context.map.getViewport().zoom >= 16) {
       for (const feed of visibleFeeds()) {
         const dataset = installed.get(feed)?.data;
@@ -458,17 +531,27 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         for (const stop of visitedStops(dataset)) if (stop.point && inside(stop.point,bounds)) include(feed,stop);
       }
     }
-    const {point,origin} = state.current;
     for (const key of [point,origin?.kind === "stop" && origin.id]) {
       const location = locations.get(key);
       if (location) include(location.feed,location.stop);
     }
     for (const [key,entry] of stopMarkers) {
-      if (entry.path || wanted.has(key)) continue;
+      if (wanted.has(key)) continue;
       group.removeLayer(entry.marker);
+      entry.marker = null;
       stopMarkers.delete(key);
     }
     paintMarkers(wanted);
+    // Hide colliding numbers only. The points and the entire list remain interactive.
+    const labels = [];
+    for (const {marker,visits,stop} of stopMarkers.values()) {
+      if (!visits.length) continue;
+      const [lat,lng] = stop.point;
+      const pixel = context.map.project({lat,lng},context.map.getViewport().zoom);
+      const crowded = labels.some(p => Math.abs(pixel.x-p.x)<16 && Math.abs(pixel.y-p.y)<13);
+      marker.getTooltip().getElement()?.classList.toggle("is-crowded", crowded);
+      if (!crowded) labels.push(pixel);
+    }
     creditSources();
   }
 
@@ -478,46 +561,51 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       marker.getTooltip()?.setOpacity(0);
     }
     stopMarkers.clear();
+    pathStops.clear();
+    tags.clear();
     group.clearLayers();
-    const sources = new Set(), drawn = new Set();
+    const sources = new Set(), lines = new Map();
     const active = focus();
-    function include(feed, stop, choice, index) {
+    function include(feed, stop, choice, index, direction) {
       if (!stop.point) return;
       const key = registerStop(feed, stop);
       sources.add(feed);
-      if (!stopMarkers.has(key)) stopMarkers.set(key, {stop, path:true, visits:[], color:"#526572"});
-      const entry = stopMarkers.get(key);
-      if (choice) entry.color = colorOf(choice);
+      if (!pathStops.has(key)) pathStops.set(key, {stop, path:true, visits:[], directions:[], color:"#526572"});
+      const entry = pathStops.get(key);
+      entry.directions.push(direction);
+      entry.color = colorOf(choice);
       if (choice && choice === active) entry.visits.push(index);
     }
     function drawPath(choice) {
       const trip = tripFor(choice);
       const line = installed.get(choice.feed).data.shapes.get(trip.shapeId);
-      const selected = choice === active;
-      if (line?.length >= 2 && (selected || !drawn.has(line))) {
-        drawn.add(line);
+      if (line?.length >= 2) {
+        const key = JSON.stringify(line);
+        if (!lines.has(key)) lines.set(key,{points:line,owners:new Map()});
+        const entry = lines.get(key);
+        entry.owners.set(keyOf(choice),{feed:choice.feed,routeIndex:choice.routeIndex,variantIndex:choice.variantIndex});
+        entry.choice = choice;
         sources.add(choice.feed);
-        group.addLayer(new Polyline(line, {pane:routePane.name, color:colorOf(choice), weight:5, interactive:false,
-          ...(selected ? {className:"static-transit-shape"} :
-            {opacity:.8, dashArray:"7 5", className:"transit-compared-shape"})}));
       }
-      trip.stops.forEach((stop, index) => include(choice.feed, stop, choice, index));
+      trip.stops.forEach((stop,index) => include(choice.feed,stop,choice,index,stop.stopHeadsign || trip.headsign));
     }
     for (const choice of selection()) if (choice !== active) drawPath(choice);
     if (active) drawPath(active);
-    for (const [key, entry] of stopMarkers) addMarker(key,entry);
-    syncArea();
-    paintMarkers();
+    for (const {points,owners,choice} of [...lines.values()].sort((a,b) => (a.choice===active)-(b.choice===active))) {
+      const layer = new Polyline(points, {pane:routePane.name,color:colorOf(choice),weight:5,
+        bubblingPointerEvents:false,bubblingMouseEvents:false,
+        ...(choice===active ? {className:"static-transit-shape"} :
+          {opacity:.8,dashArray:"7 5",className:"transit-compared-shape"})});
+      group.addLayer(layer);
+      bindLine(layer,points,owners);
+    }
     const origin = state.current.origin;
     if (origin?.kind === "stop") {
       relatedAt(origin.id).forEach((item,i) => {
-        const entry = stopMarkers.get(locationKey(item.feed,item.stop));
-        if (!entry || entry.visits.length) return;
-        const tag = document.createElement("span");
-        tag.textContent = boardingPoint(item,i,tr);
-        entry.marker.bindTooltip(tag,{permanent:true, direction:"top", className:"transit-location-tag"});
+        tags.set(locationKey(item.feed,item.stop),boardingPoint(item,i,tr));
       });
     }
+    syncArea();
     selectionCredits = sources;
     creditSources();
   }
@@ -597,15 +685,52 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       container.closest(".tilia-side-panel")?.style.setProperty("--transit-keyboard",covered+"px");
     };
     window.visualViewport?.addEventListener("resize",resizePicker,{signal:scope.signal});
-    function dismiss() {
-      if (!picker) return false;
+    function dismiss(kind) {
+      if (!picker || (kind && kind !== picker.kind)) return false;
       picker.root.remove();
       container.closest(".tilia-side-panel")?.style.removeProperty("--transit-keyboard");
       picker = null;
       return true;
     }
     dismissPicker = dismiss;
+    let alternative;
+    clearOffer = () => { alternative?.remove(); alternative = null; };
+    offer = (options, immediate) => {
+      clearOffer();
+      function open() {
+        save();
+        dismiss();
+        const root = document.createElement("section");
+        root.className = "transit-picker";
+        const bar = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = tr("同じ位置の候補","Options here");
+        const cancel = () => { dismiss(); alternative?.focus({preventScroll:true}); };
+        bar.append(title,action(tr("キャンセル","Cancel"),cancel));
+        const list = document.createElement("div");
+        list.className = "transit-picker-list";
+        for (const item of options) list.append(action(item.label, () => {
+          dismiss();
+          clearOffer();
+          item.run();
+        }));
+        root.append(bar,list);
+        root.onkeydown = event => {
+          if (event.key === "Escape") { event.stopPropagation(); cancel(); }
+        };
+        picker = {root,kind:"map"};
+        section.after(root);
+        list.firstChild.focus({preventScroll:true});
+      }
+      if (immediate) open();
+      else {
+        alternative = action(tr("同じ位置の候補","Other options here")+" ("+options.length+")",open);
+        alternative.className = "transit-alternative";
+        section.before(alternative);
+      }
+    };
     function openPicker(trigger, related) {
+      clearOffer();
       save();
       dismiss();
       const {lat,lng} = context.map.getViewport().center;
@@ -780,6 +905,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       network.checked = showNetwork;
       network.onchange = () => {
         save();
+        dismissMapMenu();
         showNetwork = network.checked;
         drawOverview();
         onChange();
@@ -872,7 +998,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         }
         if (comparing && !search) {
           const title = document.createElement("span");
-          title.textContent = tr("経路を比較","Compare paths");
+          title.textContent = tr("経路を比較 ","Compare paths ")+comparison.length;
           header.append(title);
         }
         if (search) {
@@ -909,6 +1035,15 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
           note.append(line);
         }
         section.append(note);
+      }
+      if (origin?.overlap?.length && !single) {
+        const overlap = action(tr("画面上で重なる別経路 ","Other paths overlapping on screen ") + origin.overlap.length, () => {
+          save();
+          update(explore.startComparison(state,{kind:"screen",id:JSON.stringify(origin.overlap)},
+            origin.overlap,origin.overlap[0]));
+        });
+        overlap.className = "transit-screen-only";
+        section.append(overlap);
       }
       if (comparing) {
         const legend = document.createElement("ul");
@@ -974,10 +1109,14 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
             const key = locationKey(item.feed,item.stop);
             const samePlace = item.stop.point && related.some(other => other !== item &&
               other.stop.point?.join() === item.stop.point.join());
-            points.set(key,{item,label:boardingPoint(item,i,tr),samePlace});
+            const duplicate = item.stop.platformCode && related.some(other => other !== item &&
+              other.stop.platformCode === item.stop.platformCode);
+            const label = boardingPoint(item,i,tr) + (duplicate ? " · "+item.stop.stopId : "");
+            points.set(key,{item,label,samePlace});
           });
         }
         let lastPoint;
+        const nearbyIndex = origin.kind === "line" ? origin.direct : -1;
         for (const choice of comparison) {
           const route = installed.get(choice.feed).data.routes[choice.routeIndex];
           const trip = tripFor(choice);
@@ -988,6 +1127,13 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
           item.setAttribute("role", "listitem");
           item.classList.toggle("has-stops", expanded);
           item.dataset.path = choiceKey(choice);
+          if (nearbyIndex > 0 && nearbyIndex < comparison.length && [0,nearbyIndex].includes(legend.childElementCount) && !search) {
+            const label = document.createElement("div");
+            label.className = "transit-line-band";
+            label.textContent = !legend.childElementCount ? tr("押した経路","Selected paths") :
+              tr("この付近を通る経路 · 乗車は停留所から確認","Passes nearby · check boarding at a stop");
+            item.append(label);
+          }
           if (choice.stop) {
             const key = locationKey(choice.feed,choice.stop);
             const {item:location,label,samePlace} = points.get(key);
@@ -1343,7 +1489,12 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     scope.signal.addEventListener("abort", save, {once:true});
     refresh = render;
     highlight = paint;
-    scope.defer(() => { if (refresh === render) { dismissPicker = () => {}; panelSection = null; capture = restorePosition = () => {}; refresh = () => {}; highlight = () => {}; refreshArea = () => {}; } });
+    scope.defer(() => {
+      dismiss();
+      if (refresh !== render) return;
+      panelSection = null;
+      offer = clearOffer = dismissPicker = capture = restorePosition = refresh = highlight = refreshArea = () => {};
+    });
     render();
   };
   function describeVehicle(feed, record) {
@@ -1374,7 +1525,8 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         revealRoutes();
       }
     },
-    hasSelection: () => !!state.current.origin, waiting, nearbyStop,
+    hasSelection: () => !!state.current.origin, waiting, resolveInput, dismissMapMenu,
+    mapBounds: () => stopMarkers.values().next().value?.marker.getElement()?.closest(".leaflet-container")?.getBoundingClientRect(),
     restorePosition: () => restorePosition(),
     rememberPanel() {
       capture();

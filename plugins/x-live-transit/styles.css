@@ -564,7 +564,7 @@ ul + .transit-change { border-top: 1px solid var(--line); border-bottom: 0; }
   .transit-panel .transit-inspection button { font-size:12px; }
   .transit-panel .transit-related { white-space:normal; line-height:1.25; max-height:44px; }
   .transit-panel .transit-departures .is-expanded small { display:flex; }
-  .transit-panel .transit-departures .is-expanded small span:nth-child(n+3) { display:none; }
+  .transit-panel .transit-departures .is-expanded small span { overflow-wrap:anywhere; }
 }
 .transit-search-title small { color:var(--muted); font-weight:400; }
 .transit-inspection button[aria-label]:not(.transit-related) { min-width:26px; }
@@ -577,3 +577,20 @@ ul + .transit-change { border-top: 1px solid var(--line); border-bottom: 0; }
   .transit-panel .transit-related { max-height:48px; }
   .transit-panel .transit-inspection { column-gap:2px; }
 }
+
+.transit-live-host > .transit-alternative, .transit-panel .transit-screen-only {
+  color:#135693;
+  font-size:var(--label);
+  background:#f0f6fa;
+  min-height:30px;
+  flex:none;
+}
+.transit-live-host:has(.transit-picker) > .transit-alternative { display:none; }
+.transit-line-band {
+  padding:5px var(--gutter);
+  color:#254e6d;
+  background:#ecf3f8;
+  font-size:var(--small);
+  font-weight:600;
+}
+.transit-stop-ordinal.is-crowded:not(.transit-ordinal-active) { visibility:hidden; }

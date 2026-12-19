@@ -70,7 +70,7 @@ export default {
     const mountRoutes = feeds.length ? createRouteBrowser(context, feeds, ja, () => {
       if (panel.isOpen(id)) selectTab?.(0);
       else { activeTab = 0; handle = openPanel(); }
-    }, () => syncLive(), sources => { staticCredits = sources; syncCredits(); }) : null;
+    }, () => syncLive(), sources => { staticCredits = sources; syncCredits(); }, mapInput) : null;
     const livePane = context.map.createPane({ name: "transit-live", band: "markers" });
     const group = new LayerGroup();
     const markers = new Map();
@@ -354,6 +354,24 @@ export default {
     }
 
     function closeChooser() { if (chooser) group.removeLayer(chooser); chooser = undefined; }
+    function mapInput({originalEvent,latlng},direct) {
+      const {clientX,clientY} = originalEvent;
+      const nearby = candidatesAt(clientX,clientY,6);
+      if (direct?.vehicle) {
+        const index = nearby.findIndex(hit => hit.marker === direct.vehicle.marker);
+        if (index >= 0) nearby.splice(index,1);
+        nearby.unshift(direct.vehicle);
+      }
+      const vehicles = nearby.map(({feed,key,marker}) => ({
+        label:[feed.label,tr("車両 ","Vehicle ")+key,mountRoutes.describeVehicle(feed,sessions.get(feed)?.vehicles.get(key))].filter(Boolean).join(" · "),
+        run() {
+          if (sessions.get(feed)?.markers.get(key) === marker) clickVehicle(feed,key);
+        },
+      }));
+      closeChooser();
+      if (mountRoutes.resolveInput(originalEvent,latlng,direct,vehicles)) return true;
+      return nearby.length > 1 && chooseAt(originalEvent,latlng,direct?.vehicle);
+    }
     function chooseAt(event, latlng, clicked) {
       const { clientX, clientY } = event ?? {};
       const hits = Number.isFinite(clientX) ? candidatesAt(clientX, clientY, 6) : [];
@@ -515,8 +533,8 @@ export default {
         if (existing) existing.setLatLng(coords);
         else {
           const marker = new Marker(coords, { pane: livePane.name, icon: busIcon, keyboard: false,
-            bubblingMouseEvents: false });
-          marker.on("click", ({ originalEvent, latlng }) => chooseAt(originalEvent, latlng, { feed, key, marker }));
+            bubblingPointerEvents:false, bubblingMouseEvents:false });
+          marker.on("click", event => mapInput(event,{vehicle:{feed,key,marker}}));
           group.addLayer(marker);
           session.markers.set(key, marker);
           markVehicle(marker, vehicle?.feed === feed && vehicle.key === key);
@@ -587,12 +605,17 @@ export default {
     }
 
     context.map.listen("click", ({ containerPoint, latlng }) => {
-      const any = [...sessions.values()].find(s => s.markers.size)?.markers.values().next().value;
-      const bounds = any?.getElement()?.closest(".leaflet-container")?.getBoundingClientRect();
-      if (bounds && containerPoint &&
-          chooseAt({ clientX: bounds.left + containerPoint.x, clientY: bounds.top + containerPoint.y }, latlng)) return;
       if (chooser) return closeChooser();
-      if (mountRoutes?.nearbyStop(containerPoint)) return;
+      if (mountRoutes?.dismissMapMenu()) return;
+      const bounds = mountRoutes?.mapBounds();
+      if (bounds && containerPoint && mapInput({latlng,originalEvent:{
+        clientX:bounds.left+containerPoint.x,clientY:bounds.top+containerPoint.y,
+      }})) return;
+      if (!bounds && containerPoint) {
+        const marker = [...sessions.values()].find(s => s.markers.size)?.markers.values().next().value;
+        const frame = marker?.getElement()?.closest(".leaflet-container")?.getBoundingClientRect();
+        if (frame && chooseAt({clientX:frame.left+containerPoint.x,clientY:frame.top+containerPoint.y},latlng)) return;
+      }
       closeVehicle();
       mountRoutes?.clearSelection();
     });

@@ -93,7 +93,7 @@ function ordered(choices, datasets) {
 
 // datasets is the visible feed -> dataset map. Screen-only hits remain
 // selectable separately and never expand the geographic search.
-export function nearbyPaths(click, points, direct, datasets, screen = [], radius = 20) {
+export function nearbyPaths(click, points, direct, datasets, screen = [], radius = 20, catalog = datasets) {
   const center = nearestPoint(click, points);
   const hits = new Map(direct.map(c => [pathKey(c), c]));
   const nearby = new Map(), overlap = new Map();
@@ -118,6 +118,6 @@ export function nearbyPaths(click, points, direct, datasets, screen = [], radius
     const key = pathKey(choice);
     if (!hits.has(key) && !nearby.has(key)) overlap.set(key, choice);
   }
-  return {click, center, direct: ordered(hits, datasets), nearby: ordered(nearby, datasets),
-    overlap: ordered(overlap, datasets)};
+  return {click, center, direct: ordered(hits, catalog), nearby: ordered(nearby, datasets),
+    overlap: ordered(overlap, catalog)};
 }
