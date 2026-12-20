@@ -1,7 +1,9 @@
 // One generation of static data. All references here are keys, never map
 // layers, vehicle snapshots, DOM nodes or GTFS records.
 function empty() {
-  return {origin:null, paths:[], focus:null, point:null, visit:null, expanded:false,
+  // Append-only display indices, shared by snapshots of the same comparison
+  // (including narrow and restore). A new exploration starts its own set.
+  return {pointIndices:new Map(), origin:null, paths:[], focus:null, point:null, visit:null, expanded:false,
     single:false, position:null, detail:null};
 }
 

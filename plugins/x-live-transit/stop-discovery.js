@@ -67,7 +67,7 @@ export function departureLabel(choice, choices, tr) {
 
 // Temporary panel view. Search text and scroll belong to the dataset generation,
 // not to the comparison history. The underlying panel stays mounted on Cancel.
-export function stopPicker({tr, memory, datasets, center, visible, related, choose, cancel}) {
+export function stopPicker({tr, pointLabel, memory, datasets, center, visible, related, choose, cancel}) {
   const root = document.createElement("section");
   root.className = "transit-picker";
   const bar = document.createElement("div");
@@ -96,13 +96,13 @@ export function stopPicker({tr, memory, datasets, center, visible, related, choo
     status.textContent = !related && !input.value.trim() ? tr("取得済みの全データから検索","Search all downloaded datasets") :
       !results.length ? tr("取得済みデータに該当なし。別の名前をお試しください。","No local matches. Try another name.") :
       tr(count+" / "+results.length+"件",count+" of "+results.length);
-    results.slice(0,count).forEach((item,i) => {
+    results.slice(0,count).forEach(item => {
       const {stop,feed} = item;
       const button = document.createElement("button");
       button.type = "button";
       button.className = "transit-picker-result";
       const name = document.createElement("strong");
-      const code = related || stop.platformCode ? boardingPoint(item,i,tr) : "";
+      const code = related || stop.platformCode ? pointLabel(item) : "";
       name.textContent = [stop.name,code].filter(Boolean).join(" · ");
       const meta = document.createElement("small");
       meta.textContent = [feed.label, !visible(feed) && tr("エリア外のデータ","Outside active datasets"),

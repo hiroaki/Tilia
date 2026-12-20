@@ -22,6 +22,13 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   const paths = new Map(), locations = new Map();
   const choiceKey = choice => choice.key ?? keyOf(choice);
   const locationKey = (feed, stop) => JSON.stringify([feed.staticUrl, stop.stopId]);
+  function pointLabel(item) {
+    const {feed,stop} = item;
+    const key = locationKey(feed,stop);
+    const {pointIndices} = state.current;
+    if (!stop.platformCode && !pointIndices.has(key)) pointIndices.set(key,pointIndices.size);
+    return boardingPoint(item,pointIndices.get(key),tr);
+  }
   function registerStop(feed, stop) {
     const key = locationKey(feed, stop);
     if (!locations.has(key)) locations.set(key, {feed, stop});
@@ -302,6 +309,17 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     return [point, focus === choiceKey(choice) ? visit : uniqueVisit(choice, point)];
   }
 
+  function narrowTarget(choice) {
+    const {point,visit,focus} = state.current;
+    // Narrowing the focused path does not select its boarding visit again.
+    // Keep an ambiguous repeated stop unassigned until a visit is chosen.
+    if (choice.stop && focus === choiceKey(choice) && point &&
+        choice.stops.some(stop => locationKey(choice.feed,stop) === point)) {
+      return [point,visit];
+    }
+    return targetFor(choice);
+  }
+
   // Keep manual map movement unless the requested point is obscured.
   function showPoint(key, force = false) {
     const point = locations.get(key)?.stop.point;
@@ -380,6 +398,9 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       marker.getElement()?.classList.toggle("transit-board-point", board);
       marker.getElement()?.classList.toggle("transit-origin-point", state.current.origin?.id === key);
       const tooltip = marker.getTooltip();
+      if (tooltip && !visits.length) {
+        tooltip.getElement()?.classList.toggle("transit-location-active",chosen);
+      }
       if (tooltip && visits.length) {
         const index = chosen && visit !== null ? visit : visits[0];
         if (tooltip.getContent() !== String(index + 1)) marker.setTooltipContent(String(index + 1));
@@ -601,8 +622,8 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     }
     const origin = state.current.origin;
     if (origin?.kind === "stop") {
-      relatedAt(origin.id).forEach((item,i) => {
-        tags.set(locationKey(item.feed,item.stop),boardingPoint(item,i,tr));
+      relatedAt(origin.id).forEach(item => {
+        tags.set(locationKey(item.feed,item.stop),pointLabel(item));
       });
     }
     syncArea();
@@ -735,7 +756,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       dismiss();
       const {lat,lng} = context.map.getViewport().center;
       picker = stopPicker({
-        tr, memory:related ? {} : nameMemory, related, datasets:datasets(), center:[lat,lng],
+        tr, pointLabel, memory:related ? {} : nameMemory, related, datasets:datasets(), center:[lat,lng],
         visible:feed => visibleFeeds().includes(feed),
         cancel() { dismiss(); trigger.focus({preventScroll:true}); },
         choose(feed,stop) {
@@ -1105,13 +1126,13 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         const points = new Map();
         if (search) {
           const related = relatedAt(origin.id);
-          related.forEach((item,i) => {
+          related.forEach(item => {
             const key = locationKey(item.feed,item.stop);
             const samePlace = item.stop.point && related.some(other => other !== item &&
               other.stop.point?.join() === item.stop.point.join());
             const duplicate = item.stop.platformCode && related.some(other => other !== item &&
               other.stop.platformCode === item.stop.platformCode);
-            const label = boardingPoint(item,i,tr) + (duplicate ? " · "+item.stop.stopId : "");
+            const label = pointLabel(item) + (duplicate ? " · "+item.stop.stopId : "");
             points.set(key,{item,label,samePlace});
           });
         }
@@ -1179,7 +1200,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
           stops.setAttribute("aria-expanded", String(expanded));
           const narrowButton = panelAction("narrow", tr("この経路だけ", "Keep only this path"), () => {
             save();
-            update(explore.narrow(state,choiceKey(choice),...targetFor(choice)));
+            update(explore.narrow(state,choiceKey(choice),...narrowTarget(choice)));
             if (choice.stop) showPoint(state.current.point);
             section.querySelector(".transit-stop-rail")?.focus({preventScroll:true});
           });

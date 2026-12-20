@@ -541,6 +541,7 @@ ul + .transit-change { border-top: 1px solid var(--line); border-bottom: 0; }
   width: 100%;
 }
 .transit-location-tag { padding: 1px 4px; font-weight: 650; }
+.transit-location-tag.transit-location-active { z-index: 1; }
 .transit-origin-point { stroke: #7b3600; }
 .transit-live-host:has(.transit-picker) > :is(.transit-routes-body, .transit-live-row) { display: none; }
 .transit-picker { display:flex; flex:1; min-height:0; flex-direction:column; }
