@@ -6,6 +6,11 @@ export function mountTabs(container, labels, current, change) {
   tabs.setAttribute("aria-label", labels.join(" / "));
   container.classList.add("transit-panel");
   root.className = "transit-tab-layout";
+  const bar = document.createElement("div");
+  bar.className = "transit-bar";
+  const actions = document.createElement("div");
+  actions.className = "transit-actions";
+  bar.append(tabs,actions);
   const panels = labels.map(() => document.createElement("section"));
   const prefix = "transit-" + crypto.getRandomValues(new Uint32Array(2)).join("-");
   const buttons = labels.map((label, index) => {
@@ -35,10 +40,11 @@ export function mountTabs(container, labels, current, change) {
       button.tabIndex = i === index ? 0 : -1;
       panels[i].hidden = i !== index;
     });
+    actions.hidden = index !== 0;
     change(index);
   }
-  root.append(tabs, ...panels);
+  root.append(bar, ...panels);
   select(current);
   container.append(root);
-  return { panels, select };
+  return { panels, select, actions };
 }

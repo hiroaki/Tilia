@@ -657,7 +657,7 @@ export default {
       indicator.append(output, feedTime);
       row.append(switches, indicator);
       routes.prepend(row);
-      if (mountRoutes) mountRoutes.mount(routes, controls, scope, openData);
+      if (mountRoutes) mountRoutes.mount(routes, controls, scope, openData, tabs.actions);
       else routes.append(document.createTextNode(tr("路線データは設定されていません。", "No static route data configured.")));
       status();
       const mounted = output;

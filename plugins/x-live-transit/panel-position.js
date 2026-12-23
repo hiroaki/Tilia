@@ -3,7 +3,17 @@ function scroller(section) {
   return section.querySelector(":scope > .transit-comparison, :scope > .transit-stop-rail");
 }
 function topEdge(box) {
-  const pinned = box.querySelector(".is-expanded");
+  const pinned = box.querySelector(".is-expanded:not(.is-unpinned)");
+  const top = box.getBoundingClientRect().top;
+  if (!pinned) return top;
+  const y = layoutTop(pinned);
+  return y <= top + 1 ? Math.max(top,y + pinned.offsetHeight) : top;
+}
+
+// When scrolling a visit into view, allow for its own heading at the destination.
+export function visitTop(box, visit) {
+  const item = visit.closest(".transit-compare-item");
+  const pinned = item?.querySelector(".is-expanded:not(.is-unpinned)");
   return box.getBoundingClientRect().top + (pinned?.offsetHeight ?? 0);
 }
 function rowKey(row) {

@@ -40,3 +40,15 @@ it("identifies distinct same-name points if no later name distinguishes them", (
   expect(first.join(" ")).toContain("C1");
   expect(second.join(" ")).toContain("C2");
 });
+
+it("prefers known starts and numbers only the remaining geometry alternatives", () => {
+  const stop = {name:"中央",stopId:"X"}, next = {name:"終着",stopId:"Y"};
+  const choices = ["北","南","北"].map((name,i)=>({
+    route:{id:"r"},variant:{shapeId:"internal"+i},stop,next,visitIndex:1,
+    stops:[{name,stopId:name},stop,next],headsign:"終着",
+  }));
+  const details = choices.map(c=>departureLabel(c,choices,j=>j).details);
+  expect(details).toEqual([
+    ["次は終着","始発 北","経路違い 1"],["次は終着","始発 南"],["次は終着","始発 北","経路違い 2"],
+  ]);
+});
