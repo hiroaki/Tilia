@@ -139,10 +139,16 @@ export function boardingChoices(locations, datasets) {
       const {stops, variant, patternIndex} = pattern;
       stops.forEach((stop, visitIndex) => {
         if (!ids.has(stop.stopId) || !visited.has(stop.stopId)) return;
-        const next = stops[visitIndex + 1];
-        if (next && stop.pickupType === "1") return;
+        const terminal = visitIndex === stops.length - 1;
+        if (!terminal && stop.pickupType === "1") return;
         const key = JSON.stringify([feed.staticUrl, variant.signature, patternIndex, visitIndex]);
-        (next ? departures : arrivals).push({feed, ...pattern, key, visitIndex, stop, next,
+        const choice = {feed, ...pattern, key, visitIndex, stop};
+        if (terminal) {
+          // The final visit says nothing about pickup or drop-off permission.
+          arrivals.push(choice);
+          return;
+        }
+        departures.push({...choice, next:stops[visitIndex + 1],
           headsign: stop.stopHeadsign || variant.headsign || null,
           checkPickup: pattern.limited || !!stop.pickupType && stop.pickupType !== "0"});
       });
@@ -151,8 +157,18 @@ export function boardingChoices(locations, datasets) {
   return {departures, arrivals};
 }
 
-// Until the panel separates arrivals, preserve its historical scope and
-// collapse condition/headsign variants sharing the same physical visit.
+export const locationKey = (feed, stop) => JSON.stringify([feed.staticUrl, stop.stopId]);
+
+// Keep both lists in the same physical order, including stops without a platform code.
+export function registerStopPaths(related, datasets, registerPath) {
+  const {departures, arrivals} = boardingChoices(related,datasets);
+  const rank = new Map(related.map(({feed,stop},i) => [locationKey(feed,stop),i]));
+  const order = (a,b) => rank.get(locationKey(a.feed,a.stop)) - rank.get(locationKey(b.feed,b.stop)) ||
+    a.routeIndex - b.routeIndex || a.variantIndex - b.variantIndex || a.visitIndex - b.visitIndex;
+  return {departures:departures.sort(order).map(registerPath), arrivals:arrivals.sort(order).map(registerPath)};
+}
+
+// Compatibility only: collapse variants sharing the same physical visit.
 export function findBoardingPaths(origin, sourceFeed, datasets) {
   const locations = relatedStops(origin, sourceFeed, datasets).filter(item => item.group <= 3);
   const {departures, arrivals} = boardingChoices(locations, datasets);

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { boardingPoint, departureLabel } from "../plugins/x-live-transit/stop-discovery.js";
+import { boardingPoint, departureLabel, terminalLabel } from "../plugins/x-live-transit/stop-discovery.js";
 
 it("distinguishes a shortened trip and keeps codes separate from local labels", () => {
   const tr = j => j;
@@ -50,5 +50,31 @@ it("prefers known starts and numbers only the remaining geometry alternatives", 
   const details = choices.map(c=>departureLabel(c,choices,j=>j).details);
   expect(details).toEqual([
     ["次は終着","始発 北","経路違い 1"],["次は終着","始発 南"],["次は終着","始発 北","経路違い 2"],
+  ]);
+});
+
+it("uses actual starts, branches, short workings and stable terminal pattern distinctions", () => {
+  const feed = {}, route = {id:"r"};
+  const choices = ["A B Z","A C Z","A Z","D C Z","A C Z","Z"].map((path,i) => {
+    const stops = path.split(" ").map(name=>({name,stopId:name}));
+    return {feed,route,stops,stop:stops.at(-1),key:String(i),visitIndex:stops.length-1};
+  });
+  const labels = choices.map(c=>terminalLabel(c,choices,j=>j));
+  expect(labels[0]).toEqual({head:"A 発",details:["経由 B"]});
+  expect(labels[1].details).toEqual(["経由 C","運行パターン 1"]);
+  expect(labels[2].details).toEqual(["2停留所"]);
+  expect(labels[3]).toEqual({head:"D 発",details:[]});
+  expect(labels[4].details).toEqual(["経由 C","運行パターン 2"]);
+  expect(labels[5]).toEqual({head:"1停留所のみ",details:[]});
+  expect(JSON.stringify(labels)).not.toMatch(/乗車|次は|降車/);
+});
+
+it("compares same-name starts by physical ID within the same provider only", () => {
+  const route = {id:"r"}, feed = {}, stop = {stopId:"Z",name:"終着"};
+  const choices = ["A1","A2","A1"].map((stopId,i) => ({
+    feed:i === 2 ? {} : feed, route, stop, stops:[{name:"中央",stopId},stop], visitIndex:1,
+  }));
+  expect(choices.map(c=>terminalLabel(c,choices,j=>j).details)).toEqual([
+    ["中央 · A1"],["中央 · A2"],[],
   ]);
 });

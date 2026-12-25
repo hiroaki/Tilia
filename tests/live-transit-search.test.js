@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { fixture } from "./helpers/transit-gtfs.js";
-import { boardingChoices, relatedStops, searchCapabilities, searchStops, visitedStops, tripPath }
+import { boardingVisit, initialExploration, startComparison, switchRole } from "../plugins/x-live-transit/exploration.js";
+import { boardingChoices, locationKey, registerStopPaths, relatedStops, searchCapabilities, searchStops, visitedStops, tripPath }
   from "../plugins/x-live-transit/stop-search.js";
 
 const feed = {staticUrl:"a"}, other = {staticUrl:"b"};
@@ -87,4 +88,51 @@ it("resolves vehicle trips to their own static branches in current and prior v2 
     expect(tripPath(dataset,"E").stops.map(stop => stop.stopId)).toEqual(["x","z"]);
     expect(tripPath(dataset,"missing")).toBeUndefined();
   }
+});
+
+it("registers both sides in physical order across feeds and preserves loop visits and patterns", () => {
+  const data = fixture();
+  const datasets = [[other,data],[feed,data]];
+  const [x,y] = data.stopDirectory;
+  const related = [{feed,stop:y},{feed,stop:x},{feed:other,stop:x}];
+  const registry = new Map();
+  const lists = registerStopPaths(related,datasets,c => {
+    registry.set(c.key,c);
+    return c.key;
+  });
+  expect(registry.size).toBe(lists.departures.length+lists.arrivals.length);
+  const arrivals = lists.arrivals.map(k => registry.get(k));
+  expect(arrivals.map(c => [c.feed.staticUrl,c.stop.stopId])).toEqual([
+    ["a","y"], ...Array(4).fill(["a","x"]), ...Array(4).fill(["b","x"]),
+  ]);
+  expect(arrivals[0].visitIndex).toBe(0);
+  expect(arrivals.every(c => c.visitIndex === c.stops.length-1 &&
+    !("next" in c) && !("checkPickup" in c))).toBe(true);
+  expect(lists.departures.map(k => registry.get(k).feed.staticUrl)).toEqual([
+    ...Array(5).fill("a"),...Array(5).fill("b"),
+  ]);
+  const departure = registry.get(lists.departures[0]);
+  const end = arrivals.find(c => c.feed === feed && c.stops === departure.stops);
+  expect(end.stop.pickupType).toBe("1");
+  expect(end.stops.map(s => s.stopId)).toEqual(["x","y","x"]);
+  expect(end.key).not.toBe(departure.key);
+  expect(end.visitIndex).toBe(2);
+  const initial = startComparison(initialExploration(),{kind:"stop",id:locationKey(feed,x),...lists});
+  expect(boardingVisit(initial.current,departure)).toBe(0);
+  expect(boardingVisit(initial.current,end)).toBeNull();
+  const terminal = switchRole(initial,"terminal");
+  expect(terminal.current.paths).toEqual(lists.arrivals);
+  expect(boardingVisit(terminal.current,end)).toBeNull();
+  expect(boardingVisit(terminal.current,arrivals[0])).toBeNull();
+  expect(boardingVisit(terminal.current,departure)).toBeNull();
+});
+
+it("never promotes an intermediate pickup restriction to terminal, even without next coordinates", () => {
+  const data = {routes:[{variants:[{signature:"only",stops:[
+    {stopId:"start",name:"Start"},{stopId:"middle",name:"Restricted",pickupType:"1"},
+    {stopId:"last",name:"Last",point:null,pickupType:"1"},
+  ]}]}]};
+  const results = visitedStops(data).map(stop =>
+    registerStopPaths([{feed,stop}],[[feed,data]],c=>c.key));
+  expect(results.map(r=>[r.departures.length,r.arrivals.length])).toEqual([[1,0],[0,0],[0,1]]);
 });

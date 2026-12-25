@@ -15,6 +15,35 @@ export function boardingPoint(item, index, tr) {
   return tr("地点","Point ") + letters;
 }
 
+// Terminal candidates retain the actual order of the trip. Distinguish
+// branches from the start, then same-name locations, then remaining patterns.
+export function terminalLabel(choice, choices, tr) {
+  const {stops, feed, route, stop} = choice;
+  const first = stops[0];
+  const head = stops.length === 1 ? tr("1停留所のみ","Single stop") :
+    tr(first.name+" 発","From "+first.name);
+  const details = [];
+  let peers = choices.filter(c => c.feed === feed && c.route.id === route.id &&
+    c.stop.stopId === stop.stopId && c.stops[0].name === first.name);
+  for (let i = 1; peers.length > 1 && i < stops.length; i++) {
+    const via = c => i < c.stops.length-1 ? c.stops[i].name : null;
+    const name = via(choice);
+    const same = peers.filter(c => via(c) === name);
+    if (same.length < peers.length) {
+      details.push(name === null ? tr(stops.length+"停留所",stops.length+" stops") : tr("経由 ","Via ")+name);
+    }
+    peers = same;
+  }
+  for (let i = 0; peers.length > 1 && i < stops.length; i++) {
+    const here = stops[i];
+    const same = peers.filter(c => c.stops[i]?.stopId === here.stopId);
+    if (same.length < peers.length) details.push(here.name+" · "+here.stopId);
+    peers = same;
+  }
+  if (peers.length > 1) details.push(tr("運行パターン ","Pattern ")+(peers.indexOf(choice)+1));
+  return {head, details};
+}
+
 export function departureLabel(choice, choices, tr) {
   const {route, variant, stops, stop, visitIndex, headsign, next} = choice;
   const details = [tr("次は","Next: ") + next.name];

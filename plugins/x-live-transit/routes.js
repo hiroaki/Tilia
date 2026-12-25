@@ -1,5 +1,5 @@
 import { mapHits, pathOwners } from "./map-hits.js";
-import { boardingPoint, departureLabel, distanceText, stopPicker } from "./stop-discovery.js";
+import { boardingPoint, departureLabel, terminalLabel, distanceText, stopPicker } from "./stop-discovery.js";
 import { visitTop, readPosition, applyPosition, restoreControl } from "./panel-position.js";
 import { candidateExtent, hasCoordinates, coverage, intersects, nearbyPaths, pathKey as keyOf } from "./spatial.js";
 import { CircleMarker, LayerGroup, Polyline, Tooltip } from "leaflet";
@@ -8,7 +8,7 @@ import { creditText } from "./credits.js";
 import { routeCache } from "./cache.js";
 import { stopPlate, pathHeading, networkGuide, panelIcon, panelAction, stopSearchTitle } from "./panel-ui.js";
 import * as explore from "./exploration.js";
-import { boardingChoices, relatedStops, searchCapabilities, visitedStops, tripPath } from "./stop-search.js";
+import { boardingChoices, locationKey, registerStopPaths, relatedStops, searchCapabilities, visitedStops, tripPath } from "./stop-search.js";
 
 export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, onCredit, mapInput) {
   const overview = new LayerGroup();
@@ -21,7 +21,6 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   let state = explore.initialExploration();
   const paths = new Map(), locations = new Map();
   const choiceKey = choice => choice.key ?? keyOf(choice);
-  const locationKey = (feed, stop) => JSON.stringify([feed.staticUrl, stop.stopId]);
   function pointLabel(item) {
     const {feed,stop} = item;
     const key = locationKey(feed,stop);
@@ -424,17 +423,15 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       highlight(false);
       capture();
     }
-    if (state.current.origin?.kind !== "stop" || state.current.origin.id !== point || state.current.single) {
+    if (!explore.isOpenDeparture(state.current,point)) {
       const related = relatedAt(point);
-      const {departures, arrivals} = boardingChoices(related, datasets());
-      const rank = new Map(related.map(({feed,stop},i) => [registerStop(feed,stop), i]));
-      departures.sort((a,b) => rank.get(locationKey(a.feed,a.stop)) - rank.get(locationKey(b.feed,b.stop)) ||
-        a.routeIndex - b.routeIndex || a.variantIndex - b.variantIndex || a.visitIndex - b.visitIndex);
+      for (const {feed,stop} of related) registerStop(feed,stop);
+      const choices = registerStopPaths(related,datasets(),registerPath);
       const capabilities = related.map(item => searchCapabilities(installed.get(item.feed).data));
       const limited = capabilities.some(item => item.limited);
       const representative = capabilities.some(item => item.representativeOnly);
-      const origin = {kind:"stop", id:point, limited, representative, arrivals:arrivals.map(registerPath)};
-      update(explore.startComparison(state, origin, departures.map(registerPath)));
+      const origin = {kind:"stop", id:point, limited, representative, ...choices};
+      update(explore.startComparison(state, origin));
     } else {
       paintMarkers();
       highlight("manual");
@@ -450,7 +447,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   function paintMarkers(keys = stopMarkers.keys()) {
     const {point, visit} = state.current;
     const boarding = focus();
-    const boardKey = boarding?.stop && locationKey(boarding.feed, boarding.stop);
+    const boardKey = explore.boardingVisit(state.current,boarding) !== null && locationKey(boarding.feed, boarding.stop);
     for (const key of keys) {
       if (!stopMarkers.has(key)) continue;
       const {marker, color, visits, tag} = stopMarkers.get(key);
@@ -1187,7 +1184,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
           const target = locations.get(previous.origin?.id)?.stop.name ??
             (prior && installed.get(prior.feed).data.routes[prior.routeIndex].label) ??
             locations.get(previous.point)?.stop.name;
-          const returning = single && previous.paths.length > 1 && origin === previous.origin;
+          const returning = single && previous.paths.length > 1 && origin === previous.origin && state.current.role === previous.role;
           const back = action(returning ? tr("比較に戻る","Back to comparison") : tr("戻る","Back"), () => {
             update(explore.restore(state));
             if (restoreControl(section,state.current.position?.control)) return;
@@ -1271,15 +1268,17 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         section.append(overlap);
       }
       // A narrowed path needs the same distinguishing copy as in comparison.
-      const peers = single && previous ? previous.paths.map(key => paths.get(key)) : comparison;
+      const full = search ? explore.stopPaths(origin,state.current.role) : previous?.paths;
+      const peers = single && full ? full.map(key => paths.get(key)) : comparison;
       const multipleFeeds = new Set(peers.map(c => c.feed)).size > 1;
       const multipleAgencies = new Set(peers.map(c =>
         installed.get(c.feed).data.routes[c.routeIndex].agencyId)).size > 1;
       function headingFor(choice, onFocus) {
         const route = installed.get(choice.feed).data.routes[choice.routeIndex];
         const trip = tripFor(choice);
-        const label = choice.stop && choice.next ? departureLabel(choice,peers,tr) : variantCopy(route,trip);
-        if (choice.stop && trip.headsign && trip.headsign !== choice.headsign) {
+        const label = !choice.stop ? variantCopy(route,trip) : state.current.role === "terminal" ?
+          terminalLabel(choice,peers,tr) : departureLabel(choice,peers,tr);
+        if (state.current.role === "departure" && trip.headsign && trip.headsign !== choice.headsign) {
           label.details.push(tr("便の行先 ","Trip: ")+trip.headsign);
         }
         const provider = [(multipleFeeds || choice.feed !== main) && choice.feed.label,
@@ -1516,6 +1515,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       if (inline) list.classList.add("transit-stops-inline");
       list.tabIndex = 0;
       list.setAttribute("aria-label", tr("停留所一覧", "Stops"));
+      const boardingIndex = explore.boardingVisit(state.current,focus());
       trip.stops.forEach((stop, index) => {
         const item = document.createElement("li");
         const button = document.createElement("button");
@@ -1537,7 +1537,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         seen.set(stop.stopId,times);
         const role = last ? tr("終点","Terminus") : index === 0 ? tr("始発","Start") : "";
         const repeat = counts.get(stop.stopId)>1 ? tr(times+"回目","Visit "+times) : "";
-        const board = focus().stop && focus().visitIndex === index;
+        const board = boardingIndex === index;
         const plate = board || stop.platformCode || ambiguous.has(stop.name) ? pointLabel({feed:focus().feed,stop}) : "";
         if (board || (plate && ambiguous.has(stop.name))) name.append(stopPlate(plate));
         if (repeat) {
@@ -1555,12 +1555,12 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         }
         const searchName = [tr(stop.name + "から経路を探す", "Find paths from " + stop.name),
           plate,tr((index+1)+"番目","Stop "+(index+1)),repeat].filter(Boolean).join(" · ");
-        const explore = panelAction("search",searchName,() => begin(point,index,true));
-        explore.classList.add("transit-stop-search");
-        explore.append(tr("探す","Find"));
+        const searchButton = panelAction("search",searchName,() => begin(point,index,true));
+        searchButton.classList.add("transit-stop-search");
+        searchButton.append(tr("探す","Find"));
         button.dataset.transitFocus = JSON.stringify([state.current.focus,index,"check"]);
-        explore.dataset.transitFocus = JSON.stringify([state.current.focus,index,"search"]);
-        item.append(button, explore);
+        searchButton.dataset.transitFocus = JSON.stringify([state.current.focus,index,"search"]);
+        item.append(button, searchButton);
         item.dataset.stopIndex = index;
         item.dataset.sequence = stop.sequence;
         list.append(item);
