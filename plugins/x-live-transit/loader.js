@@ -75,8 +75,8 @@ export default {
     const group = new LayerGroup();
     const markers = new Map();
     context.map.attachLayer(group);
-    let enabled = false, vehicle, handle, output, liveToggle, selectTab, chooser, feedTime;
-    let filterLabel, filter = true, vehiclePopup, vehicleText, cueLine, cueStop, ageTimer, popupReason;
+    let enabled = false, vehicle, handle, selectTab, chooser, status = () => {};
+    let filter = true, vehiclePopup, vehicleText, cueLine, cueStop, ageTimer, popupReason;
     let scheduledFrame;
     const sessions = new Map();
 
@@ -116,8 +116,14 @@ export default {
       clearTimeout(ageTimer);
       const now = Date.now();
       let deadline = Infinity, activeReason;
+      for (const session of sessions.values()) {
+        session.delayed = 0;
+        session.latest = null;
+      }
       for (const [feed, session] of sessions) for (const [key, marker] of session.markers) {
         const age = freshness(session, session.vehicles.get(key), now);
+        if (age.stale) session.delayed++;
+        if (age.measured && age.measured > session.latest) session.latest = age.measured;
         if (vehicle?.feed === feed && vehicle.key === key) activeReason = age.reason;
         const el = marker.getElement();
         if (el) {
@@ -134,7 +140,7 @@ export default {
         if (age.reason === "future") deadline = Math.min(deadline, age.measured * 1000);
       }
       if (updatePopup || activeReason !== popupReason) showVehicle();
-      if (!updatePopup) scheduleBadges();
+      if (!updatePopup) { scheduleBadges(); status(); }
       if (Number.isFinite(deadline)) ageTimer = setTimeout(() => refreshAges(false), Math.max(1, deadline - Date.now()));
     }
 
@@ -296,35 +302,6 @@ export default {
 
     function syncCredits() {
       updateCredits(staticCredits, [...sessions].filter(([,session]) => session.markers.size > 0).map(([feed]) => feed));
-    }
-    function status() {
-      const available = mountRoutes?.hasLive();
-      if (filterLabel) filterLabel.querySelector("input").disabled = !mountRoutes?.hasSelection() || !available || !enabled;
-      if (liveToggle) {
-        liveToggle.disabled = !available;
-        liveToggle.checked = enabled && !!available;
-      }
-      if (!output) return;
-      output.classList.toggle("transit-receiving", [...sessions.values()].some(session => session.receiving));
-      const formatTime = session => session?.timestamp ? measurementTime.format(session.timestamp * 1000) : "—";
-      const multiple = enabled && sessions.size > 1;
-      const indicator = output.parentElement;
-      indicator.classList.toggle("transit-multiple-feeds", multiple);
-      if (multiple) indicator.tabIndex = 0;
-      else indicator.removeAttribute("tabindex");
-      feedTime.hidden = multiple;
-      const session = sessions.values().next().value;
-      const summary = !available ? tr("配信なし", "No live feed") :
-        !enabled ? tr("停止中", "Off") :
-        mountRoutes?.waiting() ? tr("経路を選ぶと車両を表示","Select a path to show vehicles") :
-        !session ? tr("対象なし", "No targets") :
-        multiple ? [...sessions].map(([feed, data]) =>
-          feed.label + " " + data.status + " " + formatTime(data)).join("  ·  ") : session.status;
-      if (output.textContent !== summary) output.textContent = summary;
-      indicator.classList.toggle("transit-waiting", enabled && !!mountRoutes?.waiting());
-      output.title = summary;
-      feedTime.textContent = enabled ? formatTime(session) : "—";
-      feedTime.title = tr("配信時刻：", "Feed time: ") + feedTime.textContent;
     }
     function clickVehicle(feed, key) {
       if (feed === vehicle?.feed && key === vehicle?.key) return closeVehicle();
@@ -548,6 +525,7 @@ export default {
       sessions.set(feed, session);
       session.stop = startPolling(feed.url, feed.intervalMs ?? intervalMs, snapshot => {
         if (sessions.get(feed) !== session) return;
+        session.received = Date.now();
         session.timestamp = snapshot.timestamp;
         session.failed = false;
         session.positions = snapshot.positions;
@@ -560,12 +538,12 @@ export default {
         scheduleBadges();
         clearTimeout(session.expiry);
         const remaining = snapshot.timestamp * 1000 + 90_000 - Date.now();
-          const count = snapshot.positions.size;
+        const count = snapshot.positions.size;
         const stale = () => {
           session.receiving = false;
           session.status = tr("古い配信", "Stale feed");
-          status();
           refreshAges();
+          status();
         };
         if (remaining > 0) {
           session.receiving = true;
@@ -578,8 +556,8 @@ export default {
         session.failed = true;
         session.receiving = false;
         session.status = terminal ? tr("取得停止", "Stopped") : tr("取得失敗 再試行", "Retrying");
-        status();
         refreshAges();
+        status();
       });
     }
 
@@ -599,8 +577,8 @@ export default {
       for (const [feed, session] of sessions) reconcile(feed, session);
       syncCredits();
       closeChooser();
-      status();
       refreshAges();
+      status();
       scheduleBadges();
     }
 
@@ -636,33 +614,107 @@ export default {
       const check = document.createElement("input");
       check.type = "checkbox";
       check.onchange = () => { enabled = check.checked; syncLive(); };
-      liveToggle = check;
-      label.append(check, tr("ライブ車両", "Live vehicles"));
-      output = document.createElement("span");
-      output.setAttribute("role", "status");
-      output.className = "transit-live-status";
-      feedTime = document.createElement("span");
-      feedTime.className = "transit-feed-time";
-      filterLabel = document.createElement("label");
-      filterLabel.className = "transit-filter";
+      check.dataset.transitFocus = "vehicles";
+      check.setAttribute("aria-label",tr("ライブ車両","Live vehicles"));
+      label.append(check,tr("車両","Live"));
+      const filterLabel = document.createElement("label");
       const only = document.createElement("input");
       only.type = "checkbox";
+      only.dataset.transitFocus = "filter";
+      only.setAttribute("aria-label",tr("選択経路のみ","Selected paths only"));
       only.checked = filter;
       only.onchange = () => { filter = only.checked; mountRoutes?.setFilter(filter); };
-      filterLabel.append(only, tr("選択経路のみ", "Selected paths only"));
-      const switches = document.createElement("div");
-      switches.className = "transit-live-switches";
-      switches.append(label, filterLabel);
-      const indicator = document.createElement("div");
+      filterLabel.append(only,tr("注目のみ","Focused only"));
+
+      const indicator = document.createElement("button");
+      indicator.type = "button";
       indicator.className = "transit-live-indicator";
-      indicator.append(output, feedTime);
-      row.append(switches, indicator);
-      routes.prepend(row);
+      indicator.dataset.transitFocus = "feed-status";
+      indicator.setAttribute("aria-haspopup","dialog");
+      const output = document.createElement("span");
+      output.setAttribute("role","status");
+      output.className = "transit-live-status";
+      const numbers = document.createElement("span");
+      numbers.className = "transit-feed-time";
+      indicator.append(output,numbers);
+
+      const dialog = document.createElement("dialog");
+      dialog.className = "transit-feed-details";
+      const heading = document.createElement("strong");
+      heading.textContent = tr("配信状況","Live feed status");
+      dialog.setAttribute("aria-label",heading.textContent);
+      const content = document.createElement("p");
+      const close = document.createElement("button");
+      close.type = "button";
+      close.textContent = tr("閉じる","Close");
+      close.onclick = () => dialog.close();
+      dialog.onkeydown = event => { if (event.key === "Escape") event.stopPropagation(); };
+      dialog.append(heading,content,close);
+      indicator.onclick = () => { status(); dialog.showModal(); };
+      row.append(label,filterLabel,indicator,dialog);
+      // Reserve the strip before the route browser measures its reading anchor.
+      routes.append(row);
       if (mountRoutes) mountRoutes.mount(routes, controls, scope, openData, tabs.actions, compact);
-      else routes.append(document.createTextNode(tr("路線データは設定されていません。", "No static route data configured.")));
-      status();
-      const mounted = output;
-      scope.defer(() => { if (output === mounted) { output = undefined; liveToggle = undefined; feedTime = filterLabel = undefined; } });
+      else routes.prepend(document.createTextNode(tr("路線データは設定されていません。", "No static route data configured.")));
+
+      const write = (element,value) => {
+        if (element.textContent !== value) element.textContent = value;
+      };
+      const time = seconds => seconds ? measurementTime.format(seconds*1000) : "—";
+      const update = () => {
+        const available = mountRoutes?.hasLive();
+        only.disabled = !mountRoutes?.hasSelection() || !available || !enabled;
+        check.disabled = !available;
+        check.checked = enabled && !!available;
+        const feeds = [...sessions.values()];
+        const first = feeds[0];
+        const failed = feeds.filter(s => s.failed).length;
+        const stale = feeds.find(s => !s.failed && s.timestamp && !s.receiving);
+        const delayed = feeds.some(s => s.delayed);
+        const waiting = enabled && available && mountRoutes?.waiting();
+        function summaryText() {
+          if (!available) return tr("配信なし","No live feed");
+          if (!enabled) return tr("停止中","Off");
+          if (waiting) return tr("注目待ち","Pick a path");
+          if (!first) return tr("対象なし","No targets");
+          if (failed && failed < feeds.length) return tr("一部失敗","Partial failure");
+          if (failed && feeds.length > 1) return tr("取得失敗","Feed error");
+          const inactive = stale ?? feeds.find(s => !s.receiving);
+          if (inactive) return inactive.status;
+          if (delayed) return tr("受信中・測位遅延","Position delay");
+          return feeds.find(s => s.positions.size)?.status ?? first.status;
+        }
+        const summary = summaryText();
+        const displayed = feeds.reduce((n,s)=>n+s.markers.size,0);
+        const received = feeds.reduce((n,s)=>n+s.positions.size,0);
+        const totals = displayed+"/"+received+tr("台","");
+        const clock = feeds.length === 1 ? time(first.timestamp) : feeds.length+tr("配信"," feeds");
+        write(output,summary);
+        write(numbers,first ? totals+" · "+clock : "");
+        indicator.classList.toggle("is-warning",!!(failed || stale || delayed));
+        const counts = tr("表示 / 受信 ","Shown / received ")+totals;
+        const name = [heading.textContent,summary,first && counts,first && clock].filter(Boolean).join(" · ");
+        if (indicator.title !== name) {
+          indicator.setAttribute("aria-label",name);
+          indicator.title = name;
+        }
+        const detail = waiting ? tr("経路を選ぶと車両を表示","Select a path to show vehicles") :
+          enabled && available && !first ? tr("エリア表示をオンにするか、経路を選んで「注目のみ」をオンにしてください。",
+            "Show the area or select a path and turn on Focused only.") : summary;
+        const lines = [detail];
+        for (const [feed,s] of sessions) {
+          lines.push("",feed.label+" · "+s.status,
+            tr("表示 / 受信 ","Shown / received ")+s.markers.size+"/"+s.positions.size+tr("台",""),
+            tr("配信時刻 ","Feed time ")+time(s.timestamp)+" JST",
+            tr("最終受信 ","Last received ")+time(s.received/1000)+" JST");
+          if (s.markers.size) lines.push(tr("表示車両の最新測位 ","Latest shown position ")+time(s.latest)+" JST",
+            tr("測位遅延 ","Delayed positions ")+s.delayed+tr("台",""));
+        }
+        write(content,lines.join("\n"));
+      };
+      status = update;
+      update();
+      scope.defer(() => { if (status === update) status = () => {}; });
     }
 
     context.scope.signal.addEventListener("abort", () => {

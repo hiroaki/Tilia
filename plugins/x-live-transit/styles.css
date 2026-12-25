@@ -24,7 +24,9 @@ svg:has(.transit-network-shape) {
 .static-transit-stop {
   cursor: pointer;
 }
+.transit-check-ring { pointer-events:none; }
 .transit-stop-ordinal {
+  display:grid; place-items:center; min-width:14px; height:14px; border-radius:50%;
   padding: 0;
   border: none;
   background: none;
@@ -53,8 +55,6 @@ svg:has(.transit-network-shape) {
   z-index: 2;
   color: #542600;
   background: #ffd36a;
-  border-radius: 50%;
-  padding: 1px;
 }
 .leaflet-marker-icon.live-transit-vehicle.leaflet-interactive { pointer-events: none; }
 .transit-bus-icon {
@@ -206,34 +206,39 @@ svg:has(.transit-network-shape) {
 .transit-tabs [aria-selected=true] { border-color: currentColor; font-weight: 700; }
 
 .transit-live-row {
-  display: grid;
-  flex: none;
-  grid-template: var(--row) 22px / minmax(0,1fr);
-  align-items: center;
-  padding: 4px var(--gutter);
-  border-bottom: 1px solid var(--line);
-  font-size: var(--label);
-  white-space: nowrap;
+  order:1; flex:none; display:grid; align-items:center;
+  grid-template-columns:auto auto minmax(0,1fr);
+  padding-inline:9px; gap:10px; font-size:13px;
+  background:#f4f8f8; border-top:1px solid var(--line);
 }
-.transit-live-switches, .transit-live-indicator, .transit-live-switches label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
+.transit-live-row label {
+  display:flex; gap:5px; align-items:center; min-height:42px; cursor:pointer;
 }
-.transit-live-switches { gap: 9px; }
-.transit-live-switches label { min-height: var(--row); cursor: pointer; }
-.transit-live-switches label:has(:disabled) { color: #63747d; cursor: default; }
-.transit-live-indicator { justify-content: space-between; color: var(--muted); }
-.transit-live-status { font-weight: 600; }
-.transit-receiving { color: var(--accent); }
-.transit-feed-time { font-variant-numeric: tabular-nums; }
-.transit-live-status, .transit-feed-time { overflow: hidden; text-overflow: ellipsis; }
-.transit-multiple-feeds { overflow-x: auto; scrollbar-width: thin; font-variant-numeric: tabular-nums; }
-.transit-multiple-feeds .transit-live-status { flex: none; }
-@container (min-width: 400px) {
-  .transit-live-row:lang(ja) { grid-template: var(--row) / max-content minmax(0,1fr); column-gap: 6px; padding-inline: 8px; }
-  .transit-live-row:lang(ja) .transit-live-indicator:not(.transit-multiple-feeds) { justify-content: end; }
+.transit-live-row label:has(:disabled) { color:var(--muted); cursor:default; }
+.transit-panel .transit-live-indicator {
+  display:grid; grid-template-columns:1fr auto; column-gap:5px; align-content:center;
+  min-height:42px; font-size:12px; color:var(--muted); line-height:1.3; text-align:end;
+}
+.transit-live-indicator::after {
+  content:"›"; grid-column:2; grid-row:1/3; align-self:center; font-size:19px;
+}
+.transit-live-status { color:var(--accent); font-weight:650; }
+.transit-live-indicator.is-warning .transit-live-status { color:#914909; }
+.transit-feed-time { font-variant-numeric:tabular-nums; }
+.transit-feed-time:empty { display:none; }
+.transit-panel .transit-feed-details {
+  width:min(310px,88vw); max-height:80vh; padding:16px; border:1px solid var(--line);
+  border-radius:10px; color:inherit; background:white; font-size:14px;
+}
+.transit-feed-details::backdrop { background:#13273647; }
+.transit-panel .transit-feed-details p { white-space:pre-line; margin-block:12px; }
+.transit-panel .transit-feed-details button { color:#135693; min-height:40px; width:100%; }
+@container (min-width:450px) {
+  .transit-panel .transit-live-indicator { display:flex; justify-content:end; align-items:center; flex-wrap:wrap; }
+}
+@container (max-width:330px) {
+  .transit-live-row { gap:6px; padding-inline:6px; font-size:12px; }
+  .transit-live-row label, .transit-panel .transit-live-indicator { min-height:40px; }
 }
 
 /* A single independent scroller per task. Inline stops belong to the legend. */
@@ -461,6 +466,9 @@ ul + .transit-change { border-top: 1px solid var(--line); border-bottom: 0; }
   overflow: hidden;
 }
 .transit-inspection select { max-width: 100%; flex: 1 1 100%; }
+@container (min-width:520px) {
+  .transit-inspection select { flex:0 1 42%; min-width:0; }
+}
 .transit-inspection button, .transit-panel .transit-back { color: #135693; font-weight: 650; }
 .transit-arrivals { flex: none; max-height: 30%; overflow: auto; padding-inline: var(--gutter); font-size: var(--small); }
 .transit-board-label { color: #364850; font-weight: 600; font-size: var(--label); white-space: nowrap; }
@@ -474,22 +482,13 @@ ul + .transit-change { border-top: 1px solid var(--line); border-bottom: 0; }
   .transit-tabs { padding-top: 0; }
   .transit-panel .transit-tabs button, .transit-panel .transit-change summary,
   .transit-panel .transit-arrivals summary { min-height: 30px; }
-  .transit-live-row { padding-block: 0; grid-template-rows: 32px 18px; }
-  .transit-panel .transit-live-switches label { min-height: 32px; }
   .transit-routes-body:has(> .transit-search-title, > .transit-inspection:not([hidden])),
   .transit-routes-body.has-comparison { position: relative; }
 
-  .transit-live-host:has(.transit-change:not([open])):has(.has-comparison, .transit-inspection:not([hidden])):not(:has(.transit-waiting)) .transit-live-row {
-    display: none;
-  }
-  .transit-routes-body:has(.transit-change[open]) > :is(.transit-single-heading, .transit-inspection, .transit-search-title, .transit-arrivals) { display: none; }
+  .transit-routes-body:has(.transit-change[open]) > :is(.transit-single-heading, .transit-inspection, .transit-search-title, .transit-fit-note, .transit-arrivals) { display: none; }
   .transit-panel .transit-change summary, .transit-panel .transit-arrivals summary { padding-block: 4px; }
   .transit-inspection select { min-height: 30px; }
-  .transit-live-host:has(.transit-waiting):not(:has(.transit-change[open])) .transit-live-row {
-    display: block;
-    font-size: var(--small);
-  }
-  .transit-live-host:not(:has(.transit-change[open])) .transit-live-row:has(.transit-waiting) :is(.transit-live-switches, .transit-feed-time) { display:none; }
+
 }
 
 .transit-panel .transit-find {
@@ -507,7 +506,11 @@ ul + .transit-change { border-top: 1px solid var(--line); border-bottom: 0; }
   color: #254051;
 }
 .transit-inspection button { white-space: nowrap; }
-.transit-location-tag { padding: 1px 4px; font-weight: 650; }
+.leaflet-tooltip.transit-location-tag {
+  background:none; border:0; box-shadow:none; padding:0; pointer-events:none;
+}
+.transit-location-tag::before { display:none; }
+.transit-location-tag.transit-location-active .transit-plate { color:#873d09; background:#fff2d9; }
 .transit-location-tag.transit-location-active { z-index: 1; }
 .transit-origin-point { stroke: #7b3600; }
 .transit-live-host:has(.transit-picker) > :is(.transit-routes-body, .transit-live-row) { display: none; }
@@ -579,14 +582,14 @@ ul + .transit-change { border-top: 1px solid var(--line); border-bottom: 0; }
 .transit-home button svg, .transit-search-title button > svg, .transit-panel .transit-search-stop svg, .transit-search-title > svg {
   width:34px; height:34px; fill:none; stroke:currentColor; stroke-width:1.6;
 }
-.transit-panel .transit-plate {
+:is(.transit-panel, .transit-location-tag) .transit-plate {
   position:relative; display:inline-block; flex:none; background:white; color:#314958;
   font-size:12px; font-weight:650; border:1.5px solid currentColor; border-radius:14px;
   padding:1px 6px; margin:0 4px 6px; line-height:16px;
   overflow:visible; white-space:nowrap; vertical-align:middle;
   max-width:100%; word-break:normal;
 }
-.transit-panel .transit-plate.is-long {
+:is(.transit-panel, .transit-location-tag) .transit-plate.is-long {
   white-space:normal; overflow-wrap:anywhere; max-width:min(9em,100%);
 }
 .transit-plate::after { content:""; position:absolute; left:50%; bottom:-7px; height:6px; border-left:2px solid; }
@@ -666,3 +669,11 @@ ul + .transit-change { border-top: 1px solid var(--line); border-bottom: 0; }
 .transit-related small .transit-plate { margin-left:0; font-size:11px; line-height:14px; }
 .transit-picker-result strong { min-width:0; }
 .transit-panel .transit-picker-result { min-height:52px; }
+
+.transit-panel .transit-search-title .transit-fit {
+  flex:0 0 38px; margin-left:auto; justify-content:center; color:#135693;
+}
+.transit-panel .transit-search-title .transit-fit:disabled { color:var(--muted); opacity:.65; }
+.transit-panel .transit-fit svg { width:22px; height:22px; }
+.transit-fit-note { color:var(--muted); padding:0 var(--gutter) 4px; font-size:12px; }
+.transit-fit-note:empty { display:none; }

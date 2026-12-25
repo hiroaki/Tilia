@@ -40,6 +40,7 @@ export function routeSign(route, {head, details, direction}, color, provider) {
 const paths = {
   tools: "M3 10h2m4 0h2m4 0h2",
   info: "M10 2a8 8 0 1 0 .01 0M10 9v6m0-10v2",
+  fit: "M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5",
   center: "M10 4a6 6 0 1 0 .01 0M10 1v5m0 8v5M1 10h5m8 0h5M9 10h2",
   bus: "M4 15V5Q4 3 10 3T16 5V15H4ZM4 10H16M6 15V18M14 15V18M6 12.5H8M12 12.5H14",
   route: "M4 15h4l5-10h4M2 13h4v4H2zM14 3h4v4h-4z",

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { coverage, distance, insideBoxes, nearbyPaths, nearestPoint, searchBoxes }
+import { candidateExtent, hasCoordinates, coverage, distance, insideBoxes, nearbyPaths, nearestPoint, searchBoxes }
   from "../plugins/x-live-transit/spatial.js";
 import { relatedStops } from "../plugins/x-live-transit/stop-search.js";
 
@@ -59,4 +59,20 @@ it("uses direct inclusive distances, retains distant parents and avoids transiti
   const result = relatedStops(origin,feed,[[feed,data]]);
   expect(stops.map(stop => result.find(r => r.stop.stopId === stop.stopId)?.group))
     .toEqual([1,2,2,4,3,3,4,4,4,undefined,5,5,undefined,4,4,undefined]);
+});
+
+it("fits shapes and off-line stops across candidates, including partial coverage", () => {
+  const paths = [
+    {shape:[[35,139],[36,138],[NaN,0]], stops:[{point:[34,139]}]},
+    {stops:[{point:[35,140]}]},
+    {shape:[[Infinity,0],[91,45],[0,-181]], stops:[{point:null}]},
+  ];
+  expect(paths.map(hasCoordinates)).toEqual([true,true,false]);
+  expect(candidateExtent(paths)).toEqual({bounds:[[34,138],[36,140]],missing:1,stopsOnly:1});
+});
+
+it("handles an empty selection, unavailable coordinates and a single location", () => {
+  expect(candidateExtent([]).bounds).toBeNull();
+  expect(candidateExtent([{stops:[{point:null}]}]).bounds).toBeNull();
+  expect(candidateExtent([{stops:[{point:[0,0]}]}]).bounds).toEqual([[0,0],[0,0]]);
 });

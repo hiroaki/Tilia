@@ -64,15 +64,26 @@ export function applyPosition(section, position) {
   return true;
 }
 
-export function restoreControl(section, key) {
+export function restoreControl(section, key, onClamp) {
   if (!key || !section?.clientHeight) return false;
   const target = section.closest(".transit-tab-layout")?.querySelector('[data-transit-focus="' + CSS.escape(key) + '"]');
   if (!target?.offsetHeight) return false;
   const box = scroller(section);
   if (box?.contains(target)) {
-    const rect = target.getBoundingClientRect();
+    let rect = target.getBoundingClientRect();
     const top = target.closest("[data-stop-index]") ? topEdge(box) : box.getBoundingClientRect().top;
-    if (rect.top < top-1 || rect.bottom > box.getBoundingClientRect().bottom+1) return false;
+    const bottom = box.getBoundingClientRect().bottom;
+    // A shorter panel may clip a previously visible control above the live bar.
+    // Reveal just that edge on remount, without following an off-screen selection.
+    if (onClamp && rect.top < bottom && rect.bottom > top && rect.height <= bottom-top) {
+      const delta = Math.ceil(rect.bottom-bottom);
+      if (delta > 0) {
+        box.scrollTop += delta;
+        onClamp(box);
+        rect = target.getBoundingClientRect();
+      }
+    }
+    if (rect.top < top-1 || rect.bottom > bottom+1) return false;
   }
   target.focus({preventScroll:true});
   return document.activeElement === target;

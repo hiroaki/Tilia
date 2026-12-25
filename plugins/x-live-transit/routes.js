@@ -1,8 +1,8 @@
 import { mapHits, pathOwners } from "./map-hits.js";
 import { boardingPoint, departureLabel, distanceText, stopPicker } from "./stop-discovery.js";
 import { visitTop, readPosition, applyPosition, restoreControl } from "./panel-position.js";
-import { coverage, intersects, nearbyPaths, pathKey as keyOf } from "./spatial.js";
-import { CircleMarker, LayerGroup, Polyline } from "leaflet";
+import { candidateExtent, hasCoordinates, coverage, intersects, nearbyPaths, pathKey as keyOf } from "./spatial.js";
+import { CircleMarker, LayerGroup, Polyline, Tooltip } from "leaflet";
 
 import { creditText } from "./credits.js";
 import { routeCache } from "./cache.js";
@@ -323,6 +323,62 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     return targetFor(choice);
   }
 
+  // Include the outside gap exactly once, in the panel's own map coordinates.
+  function mapSpace(map) {
+    const frame = map?.getBoundingClientRect();
+    if (!frame?.width || !frame.height) return null;
+    const panel = map.querySelector(".tilia-side-panel:not(.tilia-side-panel-hidden)");
+    const rect = panel?.getBoundingClientRect();
+    let right = 0, bottom = 0;
+    if (rect && rect.left < frame.right && rect.right > frame.left &&
+        rect.top < frame.bottom && rect.bottom > frame.top) {
+      if (panel.dataset.tiliaPanelLayout === "bottom") bottom = Math.min(frame.height,frame.bottom-rect.top);
+      else right = Math.min(frame.width,frame.right-rect.left);
+    }
+    return {frame,right,bottom};
+  }
+
+  function geometry(choice) {
+    const trip = tripFor(choice);
+    return {shape:installed.get(choice.feed).data.shapes.get(trip.shapeId), stops:trip.stops};
+  }
+
+  function addFit(header, comparison) {
+    const note = document.createElement("small");
+    note.className = "transit-fit-note";
+    note.setAttribute("role","status");
+    const unavailable = tr("表示できる経路の位置情報がありません","No path coordinates available");
+    const fit = panelAction("fit",tr("経路全体を表示","Show all paths"),() => {
+      const space = mapSpace(header.closest(".leaflet-container"));
+      const margin = 32;
+      if (!space || space.frame.width-space.right <= 2*margin || space.frame.height-space.bottom <= 2*margin) {
+        note.textContent = tr("地図の表示領域が足りません","Not enough map space");
+        return;
+      }
+      const {bounds,missing,stopsOnly} = candidateExtent(selection().map(geometry));
+      if (!bounds) {
+        note.textContent = unavailable;
+        fit.disabled = true;
+        return;
+      }
+      context.map.fitBounds(bounds, {
+        paddingTopLeft:[margin,margin],
+        paddingBottomRight:[margin+space.right,margin+space.bottom],
+        maxZoom:18, animate:false,
+      });
+      note.textContent = [
+        missing && tr("位置を取得できる経路のみ表示","Showing paths with coordinates only"),
+        stopsOnly && tr("形状のない経路は停留所の位置で表示","Using stops for paths without shapes"),
+      ].filter(Boolean).join(" · ");
+    });
+    fit.classList.add("transit-fit");
+    fit.dataset.transitFocus = "fit";
+    fit.disabled = !comparison.some(choice => hasCoordinates(geometry(choice)));
+    if (fit.disabled) note.textContent = unavailable;
+    header.append(fit);
+    header.after(note);
+  }
+
   // Keep manual map movement unless the requested point is obscured.
   function showPoint(key, force = false) {
     const point = locations.get(key)?.stop.point;
@@ -330,19 +386,17 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     const el = stopMarkers.get(key)?.marker.getElement();
     const map = el?.closest(".leaflet-container");
     const box = el?.getBoundingClientRect();
-    const frame = map?.getBoundingClientRect();
-    const panel = map?.querySelector(".tilia-side-panel:not(.tilia-side-panel-hidden)");
-    const bottom = panel?.dataset.tiliaPanelLayout === "bottom" && panel.getBoundingClientRect();
+    const {frame,right,bottom} = mapSpace(map) ?? {};
     if (!force && box?.width && frame && box.top >= frame.top && box.bottom <= frame.bottom &&
         box.left >= frame.left && box.right <= frame.right) {
       const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
       if (hit && map.contains(hit) && !hit.closest(".tilia-side-panel")) return;
     }
     let center = {lat:point[0], lng:point[1]};
-    if (bottom) {
+    if (right || bottom) {
       const {zoom} = context.map.getViewport();
       const pixel = context.map.project(center, zoom);
-      center = context.map.unproject({x:pixel.x, y:pixel.y + (frame.bottom - bottom.top) / 2}, zoom);
+      center = context.map.unproject({x:pixel.x + right/2, y:pixel.y + bottom/2}, zoom);
     }
     context.map.panTo(center, {animate:false});
   }
@@ -388,13 +442,18 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     if (center) showPoint(point, true);
   }
 
+  // A decorative halo never changes the radius used by mapHits.
+  const halo = ["white","#ce5b0b"].map((color,i) => new CircleMarker([0,0], {
+    pane:routePane.name, radius:12, weight:i ? 3 : 6, color, fill:false,
+    interactive:false, className:"transit-check-ring",
+  }));
   function paintMarkers(keys = stopMarkers.keys()) {
     const {point, visit} = state.current;
     const boarding = focus();
     const boardKey = boarding?.stop && locationKey(boarding.feed, boarding.stop);
     for (const key of keys) {
       if (!stopMarkers.has(key)) continue;
-      const {marker, color, visits} = stopMarkers.get(key);
+      const {marker, color, visits, tag} = stopMarkers.get(key);
       const chosen = point === key;
       const board = boardKey === key;
       marker.setStyle({color:chosen ? "#7b3600" : color, fillColor:chosen ? "#ffd36a" : "#fff",
@@ -402,16 +461,23 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       marker.getElement()?.classList.toggle("transit-board-point", board);
       marker.getElement()?.classList.toggle("transit-origin-point", state.current.origin?.id === key);
       const tooltip = marker.getTooltip();
-      if (tooltip && !visits.length) {
-        tooltip.getElement()?.classList.toggle("transit-location-active",chosen);
-      }
+      tag?.getElement()?.classList.toggle("transit-location-active",chosen);
       if (tooltip && visits.length) {
         const index = chosen && visit !== null ? visit : visits[0];
         if (tooltip.getContent() !== String(index + 1)) marker.setTooltipContent(String(index + 1));
         tooltip.getElement()?.classList.toggle("transit-ordinal-active", chosen);
       }
     }
-    if (point) stopMarkers.get(point)?.marker.bringToFront();
+    const checked = stopMarkers.get(point)?.marker;
+    for (const ring of halo) {
+      if (!checked) group.removeLayer(ring);
+      else {
+        ring.setLatLng(checked.getLatLng());
+        if (!group.hasLayer(ring)) group.addLayer(ring);
+        ring.bringToFront();
+      }
+    }
+    checked?.bringToFront();
   }
   function bindLine(layer,points,owners) {
     const line = {points,owners};
@@ -519,6 +585,13 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       permanent:true, opacity:1, direction:"center", className:"transit-stop-ordinal", interactive:false,
     });
     group.addLayer(marker);
+    // Keep the physical sign independent of the visit number on the same stop.
+    if (tags.has(key)) {
+      entry.tag = new Tooltip({permanent:true,interactive:false,direction:"top",
+        offset:[0,-10],className:"transit-location-tag",opacity:1})
+        .setLatLng(stop.point).setContent(stopPlate(tags.get(key)));
+      group.addLayer(entry.tag);
+    }
   }
   function syncArea() {
     const wanted = new Set();
@@ -530,11 +603,6 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       if (!stopMarkers.has(key)) {
         stopMarkers.set(key,entry);
         addMarker(key,entry);
-        if (tags.has(key) && !entry.visits.length) {
-          const tag = document.createElement("span");
-          tag.textContent = tags.get(key);
-          entry.marker.bindTooltip(tag,{permanent:true, direction:"top", className:"transit-location-tag"});
-        }
       }
     }
     areaCredits = new Set();
@@ -562,6 +630,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     }
     for (const [key,entry] of stopMarkers) {
       if (wanted.has(key)) continue;
+      if (entry.tag) group.removeLayer(entry.tag);
       group.removeLayer(entry.marker);
       entry.marker = null;
       stopMarkers.delete(key);
@@ -581,7 +650,9 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   }
 
   function draw() {
-    for (const {marker} of stopMarkers.values()) {
+    for (const {marker,tag} of stopMarkers.values()) {
+      tag?.getElement()?.classList.remove("transit-location-active");
+      tag?.setOpacity(0);
       marker.getTooltip()?.getElement()?.classList.remove("transit-ordinal-active");
       marker.getTooltip()?.setOpacity(0);
     }
@@ -699,10 +770,11 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   }
 
   let panelSection;
+  const clampedScroll = new WeakMap();
   function mount(container, controls, scope, openData, actions, compact) {
     const bottom = compact.matches;
     const section = document.createElement("section");
-    container.append(section);
+    container.prepend(section);
     let previousFocus, inspection, picker;
     const resizePicker = () => {
       const viewport = window.visualViewport;
@@ -1158,7 +1230,10 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
             header.append(edit);
           }
         }
-        if (origin) section.prepend(header);
+        if (origin) {
+          section.prepend(header);
+          addFit(header,comparison);
+        }
       }
       inspection = document.createElement("div");
       inspection.className = "transit-inspection";
@@ -1699,7 +1774,12 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     capture = save;
     restorePosition = reposition;
     section.addEventListener("scroll", event => {
-      if (!scope.signal.aborted && event.target.matches(".transit-comparison, .transit-stop-rail")) save();
+      const box = event.target;
+      if (scope.signal.aborted || !box.matches(".transit-comparison, .transit-stop-rail")) return;
+      // Keep the original reading anchor for the return trip until the user scrolls.
+      const clamped = clampedScroll.get(box);
+      clampedScroll.delete(box);
+      if (clamped !== box.scrollTop) save();
     }, true);
     scope.signal.addEventListener("abort", save, {once:true});
     refresh = render;
@@ -1757,7 +1837,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       const path = active.closest("[data-path]")?.dataset.path;
       return () => {
         if (!key || !panelSection) return;
-        if (restoreControl(panelSection,key)) return;
+        if (restoreControl(panelSection,key,box => clampedScroll.set(box,box.scrollTop))) return;
         if (path && restoreControl(panelSection,JSON.stringify([path,"stops"]))) return;
         panelSection.querySelector(".transit-search-title")?.focus({preventScroll:true});
       };
