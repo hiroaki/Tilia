@@ -69,12 +69,25 @@ it("uses actual starts, branches, short workings and stable terminal pattern dis
   expect(JSON.stringify(labels)).not.toMatch(/乗車|次は|降車/);
 });
 
-it("compares same-name starts by physical ID within the same provider only", () => {
+it("distinguishes same-name starts without exposing stop IDs within the same provider", () => {
   const route = {id:"r"}, feed = {}, stop = {stopId:"Z",name:"終着"};
   const choices = ["A1","A2","A1"].map((stopId,i) => ({
     feed:i === 2 ? {} : feed, route, stop, stops:[{name:"中央",stopId},stop], visitIndex:1,
   }));
   expect(choices.map(c=>terminalLabel(c,choices,j=>j).details)).toEqual([
-    ["中央 · A1"],["中央 · A2"],[],
+    ["運行パターン 1"],["運行パターン 2"],[],
   ]);
+});
+
+it("distinguishes terminal branches across route IDs sharing the same displayed sign", () => {
+  const feed = {}, stop = {stopId:"z",name:"終着"};
+  const choices = ["北","南"].map((name,i) => ({
+    feed,route:{id:"internal"+i,label:"系統X"},stop,visitIndex:2,
+    stops:[{name:"駅前",stopId:"a"},{name,stopId:String(i)},stop],
+  }));
+  expect(choices.map(c=>terminalLabel(c,choices,j=>j))).toEqual([
+    {head:"駅前 発",details:["経由 北"]}, {head:"駅前 発",details:["経由 南"]},
+  ]);
+  const other = {...choices[0],route:{id:"other",label:"系統Y"}};
+  expect(terminalLabel(other,[...choices,other],j=>j).details).toEqual([]);
 });
