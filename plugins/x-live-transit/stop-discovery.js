@@ -1,19 +1,9 @@
+import { stopPlate } from "./panel-ui.js";
 import { searchStops } from "./stop-search.js";
 
 export function distanceText(meters, tr) {
   if (!Number.isFinite(meters)) return tr("位置不明","No coordinates");
   return meters < 1000 ? Math.round(meters) + " m" : (meters / 1000).toFixed(1) + " km";
-}
-
-export function relationText(item, tr) {
-  const reason = {
-    origin: tr("選択地点","Selected stop"),
-    parent: tr("共通の親停留所","Same parent"),
-    name: tr("同名","Same name"),
-    nearby: tr("近くの別の停留所","Another nearby stop"),
-  }[item.reason];
-  const group = item.group === 4 ? tr("他の乗車地点 · ","Other boarding points · ") : "";
-  return group + reason + (item.reason === "origin" ? "" : " · " + distanceText(item.distance,tr));
 }
 
 // Labels are local to one origin. Provider codes remain verbatim.
@@ -23,6 +13,32 @@ export function boardingPoint(item, index, tr) {
   let letters = "";
   for (let n = index + 1; n; n = Math.floor((n - 1) / 26)) letters = String.fromCharCode(65 + (n-1)%26) + letters;
   return tr("地点","Point ") + letters;
+}
+
+// Terminal candidates retain the actual order of the trip. Distinguish
+// branches from the start, then remaining patterns with identical names.
+export function terminalLabel(choice, choices, tr) {
+  const {stops, feed, route, stop} = choice;
+  const first = stops[0];
+  const head = stops.length === 1 ? tr("1停留所のみ","Single stop") :
+    tr(first.name+" 発","From "+first.name);
+  const details = [];
+  // Compare the route signs riders see, even across separate GTFS routes.
+  let peers = choices.filter(c => c.feed === feed && (c.route.label ?? c.route.id) === (route.label ?? route.id) &&
+    c.stop.stopId === stop.stopId && c.stops[0].name === first.name);
+  for (let i = 1; peers.length > 1 && i < stops.length; i++) {
+    const via = c => i < c.stops.length-1 ? c.stops[i].name : null;
+    const name = via(choice);
+    const same = peers.filter(c => via(c) === name);
+    if (same.length < peers.length) {
+      details.push(name === null ? tr(stops.length+"停留所",stops.length+" stops") : tr("経由 ","Via ")+name);
+    }
+    peers = same;
+  }
+  // Identical stop names can still denote different physical stops or trips.
+  // Number the remaining patterns locally instead of exposing internal IDs.
+  if (peers.length > 1) details.push(tr("運行パターン ","Pattern ")+(peers.indexOf(choice)+1));
+  return {head, details};
 }
 
 export function departureLabel(choice, choices, tr) {
@@ -37,7 +53,7 @@ export function departureLabel(choice, choices, tr) {
   // Compare what riders see first. Different stop IDs can still display
   // the same name, and one fork can leave several trips indistinguishable.
   let peers = choices.filter(c => c !== choice && c.feed === choice.feed && c.route.id === route.id &&
-    c.stop.stopId === stop.stopId && c.headsign === headsign && c.next.name === next.name);
+    c.stop?.stopId === stop.stopId && c.headsign === headsign && c.next?.name === next.name);
   const at = (c,i) => c.stops[c.visitIndex+i];
   const length = stops.length - visitIndex;
   for (let i = 2; peers.length && i <= length; i++) {
@@ -57,10 +73,15 @@ export function departureLabel(choice, choices, tr) {
     }
     peers = same;
   }
-  if (peers.some(c => c.variant.shapeId !== variant.shapeId)) {
-    details.push(tr("形状 ","Shape ") + (variant.shapeId || tr("なし","none")));
-  } else if (peers.some(c => c.stops[0].stopId !== stops[0].stopId)) {
+  if (peers.some(c => c.stops[0].name !== stops[0].name)) {
     details.push(tr("始発 ","From ") + stops[0].name);
+    peers = peers.filter(c => c.stops[0].name === stops[0].name);
+  }
+  if (peers.some(c => c.variant.shapeId !== variant.shapeId)) {
+    // Local numbering identifies alternatives without inventing a via stop.
+    const shapes = new Set(choices.filter(c => c === choice || peers.includes(c)).map(c => c.variant.shapeId));
+    const number = [...shapes].indexOf(variant.shapeId)+1;
+    details.push(tr("経路違い ","Path variant ")+number);
   }
   return {head:headsign || tr("行先不明","Unknown destination"), details};
 }
@@ -87,7 +108,13 @@ export function stopPicker({tr, pointLabel, memory, datasets, center, visible, r
   status.setAttribute("role","status");
   const list = document.createElement("div");
   list.className = "transit-picker-list";
-  root.append(bar,status,list);
+  root.append(bar);
+  if (!related) {
+    const scope = document.createElement("p");
+    scope.textContent = tr("選んだ地点と周辺の乗り場が対象です","Includes the selected stop and nearby boarding points.");
+    root.append(scope);
+  }
+  root.append(status,list);
   const pageSize = 20;
   let results, composing = false;
   function render() {
@@ -96,6 +123,7 @@ export function stopPicker({tr, pointLabel, memory, datasets, center, visible, r
     status.textContent = !related && !input.value.trim() ? tr("取得済みの全データから検索","Search all downloaded datasets") :
       !results.length ? tr("取得済みデータに該当なし。別の名前をお試しください。","No local matches. Try another name.") :
       tr(count+" / "+results.length+"件",count+" of "+results.length);
+    const byLabel = new Map();
     results.slice(0,count).forEach(item => {
       const {stop,feed} = item;
       const button = document.createElement("button");
@@ -103,11 +131,22 @@ export function stopPicker({tr, pointLabel, memory, datasets, center, visible, r
       button.className = "transit-picker-result";
       const name = document.createElement("strong");
       const code = related || stop.platformCode ? pointLabel(item) : "";
-      name.textContent = [stop.name,code].filter(Boolean).join(" · ");
+      name.textContent = stop.name;
+      if (code) name.append(stopPlate(code));
+      name.title = stop.name+" · "+stop.stopId;
       const meta = document.createElement("small");
       meta.textContent = [feed.label, !visible(feed) && tr("エリア外のデータ","Outside active datasets"),
-        related ? relationText(item,tr) : tr("地図中心から ","From center ") + distanceText(item.distance,tr),
-        stop.stopId].filter(Boolean).join(" · ");
+        related ? (item.reason === "origin" ? tr("選択地点","Selected stop") : distanceText(item.distance,tr))
+          : tr("地図中心から ","From center ") + distanceText(item.distance,tr)].filter(Boolean).join(" · ");
+      // Keep otherwise identical stops distinguishable even without a tooltip.
+      const key = JSON.stringify([name.textContent,meta.textContent]);
+      const prior = byLabel.get(key);
+      if (prior) {
+        if (!prior.marked) prior.meta.append(" · "+prior.id);
+        prior.marked = true;
+        meta.append(" · "+stop.stopId);
+      } else byLabel.set(key,{meta,id:stop.stopId});
+      button.title = name.title;
       button.append(name,meta);
       button.onclick = () => choose(feed,stop);
       list.append(button);

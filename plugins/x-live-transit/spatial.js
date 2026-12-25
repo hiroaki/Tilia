@@ -121,3 +121,35 @@ export function nearbyPaths(click, points, direct, datasets, screen = [], radius
   return {click, center, direct: ordered(hits, catalog), nearby: ordered(nearby, datasets),
     overlap: ordered(overlap, catalog)};
 }
+
+function validPoint(point) {
+  return Number.isFinite(point?.[0]) && Math.abs(point[0]) <= 90 &&
+    Number.isFinite(point[1]) && Math.abs(point[1]) <= 180;
+}
+
+export function hasCoordinates({shape, stops}) {
+  return shape?.some(validPoint) || stops.some(stop => validPoint(stop.point));
+}
+
+// Include the full line and the actual stops, which can lie beyond the line.
+export function candidateExtent(paths) {
+  let south = 90, west = 180, north = -90, east = -180;
+  let points = 0, missing = 0, stopsOnly = 0;
+  function include(point) {
+    if (!validPoint(point)) return;
+    south = Math.min(south,point[0]);
+    north = Math.max(north,point[0]);
+    west = Math.min(west,point[1]);
+    east = Math.max(east,point[1]);
+    points++;
+  }
+  for (const {shape, stops} of paths) {
+    const before = points;
+    if (shape) for (const point of shape) include(point);
+    const hasLine = points-before >= 2;
+    for (const stop of stops) include(stop.point);
+    if (points === before) missing++;
+    else if (!hasLine) stopsOnly++;
+  }
+  return {bounds:points ? [[south,west],[north,east]] : null, missing, stopsOnly};
+}
