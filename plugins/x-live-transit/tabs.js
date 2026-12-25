@@ -1,4 +1,4 @@
-export function mountTabs(container, labels, current, change) {
+export function mountTabs(container, labels, current, change, leaveRoutes) {
   const root = document.createElement("div");
   const tabs = document.createElement("div");
   tabs.setAttribute("role", "tablist");
@@ -35,6 +35,7 @@ export function mountTabs(container, labels, current, change) {
     return button;
   });
   function select(index) {
+    if (index && !panels[0].hidden && root.isConnected) leaveRoutes?.();
     buttons.forEach((button, i) => {
       button.setAttribute("aria-selected", String(i === index));
       button.tabIndex = i === index ? 0 : -1;

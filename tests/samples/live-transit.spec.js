@@ -1690,3 +1690,154 @@ for (const [width,height] of [[1280,800],[320,568]]) {
     await check(2);
   });
 }
+
+function readingTables() {
+  const tables = loopTables();
+  tables.stops += Array.from({length:25},(_,i)=>`S${i},途中${i},35.7${i},139.79,\n`).join("");
+  tables.stop_times = tables.stop_times.replace("A,X,30,0","A,X,100,0") +
+    Array.from({length:25},(_,i)=>`A,S${i},${30+i},0\n`).join("");
+  return tables;
+}
+
+for (const [width,height] of [[1280,800],[640,720]]) {
+  test("reading anchor survives folding, narrowing, returns and remount at "+width, async ({page}) => {
+    await page.setViewportSize({width,height});
+    await page.emulateMedia({reducedMotion:"reduce"});
+    const tables = readingTables();
+    const zip = zipSync(Object.fromEntries(Object.entries(tables).map(([k,v])=>[k+".txt",strToU8(v)])));
+    await page.route("**/ToeiBus-GTFS.zip",r=>r.fulfill({body:Buffer.from(zip)}));
+    await setup(page);
+    await add(page);
+    const routes = page.getByRole("tab",{name:"路線"});
+    await routes.click();
+    await page.locator(".transit-find").click();
+    await page.getByRole("searchbox").fill("中央");
+    await page.locator('.transit-picker-result[title$="· X"]').click();
+    await page.getByText("ここからの経路").click();
+    await page.locator(".transit-route-focus").filter({hasText:"循環01"}).click();
+    const frame = page.locator(".transit-comparison");
+    const row = frame.locator("li[data-stop-index]").nth(14);
+    const toggle = frame.locator(".is-focused .transit-compare-stops");
+    const narrow = frame.getByRole("button",{name:/循環01.*この経路だけ/});
+    const offset = () => row.evaluate(el=>{
+      const box = el.closest("ul");
+      return el.getBoundingClientRect().top - box.querySelector(".is-expanded").getBoundingClientRect().bottom;
+    });
+    // Pin the heading first, then place the reading row relative to its lower edge.
+    await row.evaluate(el=>el.scrollIntoView({block:"start"}));
+    await frame.evaluate((el,dy)=>el.scrollTop+=dy+7,await offset());
+    const saved = await offset();
+    expect(Math.abs(saved+7)).toBeLessThan(2);
+    const check = async () => {
+      await expect.poll(async()=>Math.abs(await offset()-saved)).toBeLessThan(2);
+      await expect(frame.locator("ol [aria-pressed=true]")).toContainText("乗車");
+    };
+    await toggle.click();
+    await toggle.press("Enter");
+    await check();
+    await narrow.press("Enter");
+    await check();
+    await page.locator(".transit-back").click();
+    await check();
+    await expect(narrow).toBeFocused();
+    await page.locator(".transit-find").click();
+    await page.keyboard.press("Escape");
+    await check();
+    await page.getByRole("button",{name:"探索と表示"}).click();
+    await page.keyboard.press("Escape");
+    await check();
+    await page.getByRole("tab",{name:"データ"}).click();
+    await routes.click();
+    await check();
+    await page.getByRole("button",{name:"Close",exact:true}).click();
+    await page.getByRole("button",{name:"ライブ交通"}).click();
+    await check();
+    if (width===640) {
+      for (const w of [641,640]) {
+        await toggle.focus();
+        await page.setViewportSize({width:w,height});
+        await expect(page.locator(".tilia-side-panel")).toHaveAttribute("data-tilia-panel-layout",w===640?"bottom":"side");
+        await check();
+        await expect(toggle).toBeFocused();
+      }
+    }
+    // A vanished visit falls back to the path, and a vanished path to the saved scroll.
+    const fallback = await frame.evaluate(async box=>{
+      const {applyPosition,readPosition} = await import("/plugins/x-live-transit/panel-position.js");
+      const section = box.parentElement;
+      const position = readPosition(section);
+      const heading = box.querySelector(".is-expanded");
+      box.scrollTop = 0;
+      applyPosition(section,{...position,path:"removed"});
+      const pixels = box.scrollTop;
+      applyPosition(section,{...position,visit:"removed"});
+      const first = box.querySelector("ol li").getBoundingClientRect();
+      return {pixels,saved:position.scroll,visible:first.top >= heading.getBoundingClientRect().bottom-1 &&
+        first.bottom <= box.getBoundingClientRect().bottom};
+    });
+    expect(fallback.pixels).toBe(fallback.saved);
+    expect(fallback.visible).toBe(true);
+  });
+}
+
+test("a focused visit below variable-height candidates survives three layout round trips", async ({page})=>{
+  await page.setViewportSize({width:640,height:720});
+  const tables = readingTables();
+  tables.trips = tables.trips.replace("北方面（都庁経由）","新宿駅西口・都議会議事堂経由東京駅丸の内北口行き");
+  const zip = zipSync(Object.fromEntries(Object.entries(tables).map(([k,v])=>[k+".txt",strToU8(v)])));
+  await page.route("**/ToeiBus-GTFS.zip",r=>r.fulfill({body:Buffer.from(zip)}));
+  await setup(page);
+  await add(page);
+  const routes = page.getByRole("tab",{name:"路線"});
+  await routes.click();
+  await page.locator(".transit-find").click();
+  await page.getByRole("searchbox").fill("中央");
+  await page.locator('.transit-picker-result[title$="· Y"]').click();
+  await page.getByText("ここからの経路").click();
+  await page.locator(".transit-route-focus").filter({hasText:"循環01"}).click();
+  const frame = page.locator(".transit-comparison");
+  const row = frame.locator("li[data-stop-index]").nth(14);
+  const button = row.locator("button").first();
+  const settle = () => frame.evaluate(async box=>{
+    await Promise.allSettled(box.getAnimations({subtree:true}).map(a=>a.finished));
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  });
+  const offset = () => row.evaluate(el=>el.getBoundingClientRect().top -
+    el.closest("ul").querySelector(".is-expanded").getBoundingClientRect().bottom);
+  await settle();
+  await button.press("Enter");
+  await row.evaluate(el=>el.scrollIntoView({block:"start"}));
+  await frame.evaluate((box,dy)=>box.scrollTop+=dy,await offset());
+  await settle();
+  const start = await offset();
+  expect(Math.abs(start)).toBeLessThan(1);
+  await expect(button).toBeFocused();
+  const resize = async width => {
+    await page.setViewportSize({width,height:720});
+    await expect(page.locator(".tilia-side-panel")).toHaveAttribute("data-tilia-panel-layout",width===640?"bottom":"side");
+    await settle();
+  };
+  for (const width of [641,640,641,640,641,640]) {
+    await resize(width);
+    expect(Math.abs(await offset()-start)).toBeLessThan(1);
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute("aria-pressed","true");
+  }
+  await page.keyboard.press("Tab");
+  await expect(row.locator(".transit-stop-search")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(button).toBeFocused();
+
+  const find = page.locator(".transit-find");
+  await find.click();
+  await page.keyboard.press("Escape");
+  await expect(find).toBeFocused();
+  await resize(641);
+  await expect(find).toBeFocused();
+  const zoom = page.locator(".leaflet-control-zoom-in");
+  await zoom.focus();
+  await resize(640);
+  await expect(zoom).toBeFocused();
+  await page.getByRole("button",{name:"Close",exact:true}).click();
+  await expect(page.getByRole("button",{name:"ライブ交通"})).toBeFocused();
+});

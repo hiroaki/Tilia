@@ -1,6 +1,6 @@
 import { mapHits, pathOwners } from "./map-hits.js";
 import { boardingPoint, departureLabel, distanceText, stopPicker } from "./stop-discovery.js";
-import { visitTop, readPosition, applyPosition } from "./panel-position.js";
+import { visitTop, readPosition, applyPosition, restoreControl } from "./panel-position.js";
 import { coverage, intersects, nearbyPaths, pathKey as keyOf } from "./spatial.js";
 import { CircleMarker, LayerGroup, Polyline } from "leaflet";
 
@@ -699,7 +699,8 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   }
 
   let panelSection;
-  function mount(container, controls, scope, openData, actions) {
+  function mount(container, controls, scope, openData, actions, compact) {
+    const bottom = compact.matches;
     const section = document.createElement("section");
     container.append(section);
     let previousFocus, inspection, picker;
@@ -722,6 +723,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       picker.root.remove();
       container.closest(".tilia-side-panel")?.style.removeProperty("--transit-keyboard");
       picker = null;
+      reposition();
       return true;
     }
     dismissPicker = dismiss;
@@ -782,11 +784,16 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     }
     panelSection = section;
     function save() {
+      // The media query has already restyled the outgoing panel before its
+      // change event. Never replace the last stable anchor with that layout.
+      if (bottom !== compact.matches) return;
       const position = readPosition(section);
       if (position) state = explore.rememberPosition(state, position);
     }
     function reposition() {
-      if (!container.hidden && !applyPosition(section, state.current.position)) paint("manual");
+      if (container.hidden || !section.clientHeight) return;
+      sizeHeading();
+      if (!applyPosition(section, state.current.position)) paint("manual");
     }
     function action(text, run) {
       const button = document.createElement("button");
@@ -850,6 +857,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         const search = action(same ? tr("再探索","Search again") : tr("ここからの経路","Paths from here"),
           () => begin(point, state.current.visit, true));
         search.className = "transit-restart";
+        search.dataset.transitFocus = JSON.stringify(["restart",point,visit]);
         inspection.append(search);
       }
       const visits = stopMarkers.get(point)?.visits ?? [];
@@ -872,6 +880,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       }
       if (visits.length > 1) {
         const field = document.createElement("select");
+        field.dataset.transitFocus = JSON.stringify(["visit",point]);
         field.setAttribute("aria-label", tr("訪問を選択","Choose visit"));
         field.add(new Option(tr("訪問を選択","Choose visit"),""));
         visits.forEach((index,i) => {
@@ -1010,6 +1019,8 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         openPicker(find);
       });
       find.classList.add("transit-find");
+      find.dataset.transitFocus = "find";
+      tools.dataset.transitFocus = "tools";
       actions.append(find,tools);
       const hint = document.createElement("p");
       hint.className = "transit-explore-hint";
@@ -1107,11 +1118,12 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
           const returning = single && previous.paths.length > 1 && origin === previous.origin;
           const back = action(returning ? tr("比較に戻る","Back to comparison") : tr("戻る","Back"), () => {
             update(explore.restore(state));
-            const selected = section.querySelector('[aria-pressed="true"] + .transit-stop-search');
+            if (restoreControl(section,state.current.position?.control)) return;
             const fallback = section.querySelector(".transit-route-focus[aria-pressed=true], .transit-search-title, .transit-stop-rail");
-            (selected ?? fallback)?.focus({preventScroll:true});
+            fallback?.focus({preventScroll:true});
           });
           back.className = "transit-back";
+          back.dataset.transitFocus = "back";
           back.title = returning ? back.textContent : target ? tr(target + "に戻る","Back to " + target) : tr("前の探索に戻る","Back to previous search");
           back.setAttribute("aria-label",back.title);
           if (returning && !ja) back.textContent = "Back";
@@ -1199,6 +1211,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
           multipleAgencies && (route.agencyName || route.agencyId || route.id)].filter(Boolean).join(" · ");
         const title = [route.label,label.head,...label.details,provider,choice.stop && pointLabel(choice)].filter(Boolean).join(" · ");
         const {row,body} = pathHeading(route.label,label,colorOf(choice),provider,choiceKey(choice) === current,onFocus);
+        if (onFocus) body.dataset.transitFocus = JSON.stringify([choiceKey(choice),"focus"]);
         body.title = title;
         if (onFocus) body.setAttribute("aria-label",title);
         return {row,title};
@@ -1281,8 +1294,8 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
           const after = row.getBoundingClientRect();
           if (after.top < frame.top || after.bottom > frame.bottom) row.scrollIntoView({block:"nearest"});
           row.querySelector(action)?.focus({preventScroll:true});
-          if (expand && state.current.visit !== null) paint("manual");
-          else if (saved) applyPosition(section,saved);
+          if (saved && saved.path === key && saved.visit !== undefined) applyPosition(section,saved);
+          else if (expand && state.current.visit !== null) paint("manual");
           if (choice.stop && expand) showPoint(state.current.point);
           save();
           if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -1338,6 +1351,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
                 showPoint(key,true);
               });
               place.className = "transit-place";
+              place.dataset.transitFocus = JSON.stringify(["place",key]);
               const details = [duplicate && choice.stop.stopId,Number.isFinite(location.distance) && location.distance > 0 &&
                 distanceText(location.distance,tr),samePlace && tr("同位置","Same location"),
                 multipleFeeds && choice.feed.label,
@@ -1366,13 +1380,22 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
             title+" · "+(expanded ? tr("停留所を閉じる", "Close stops") : tr("停留所を見る", "Show stops")),
             () => switchRow(choice, ".transit-compare-stops", !expanded));
           stops.classList.add("transit-compare-stops");
+          stops.dataset.transitFocus = JSON.stringify([choiceKey(choice),"stops"]);
           stops.setAttribute("aria-expanded", String(expanded));
           const narrowButton = panelAction("narrow", title+" · "+tr("この経路だけ", "Keep only this path"), () => {
             save();
-            update(explore.narrow(state,choiceKey(choice),...narrowTarget(choice)));
+            const key = choiceKey(choice);
+            const {position} = state.current;
+            const next = explore.narrow(state,key,...narrowTarget(choice));
+            // Transfer the reading position, not the confirmed visit or the comparison's controls.
+            if (expanded && position?.path === key && position.visit !== undefined) {
+              next.current.position = {path:key,visit:position.visit,offset:position.offset,scroll:0};
+            }
+            update(next);
             if (choice.stop) showPoint(state.current.point);
             section.querySelector(".transit-stop-rail")?.focus({preventScroll:true});
           });
+          narrowButton.dataset.transitFocus = JSON.stringify([choiceKey(choice),"narrow"]);
           row.append(stops);
           if (comparison.length > 1) row.append(narrowButton);
           if (expanded) stops.setAttribute("aria-controls",container.id+"-visits");
@@ -1405,6 +1428,8 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       const list = document.createElement("ol");
       list.className = "transit-stop-rail";
       list.id = container.id+"-visits";
+      list.dataset.path = state.current.focus;
+      list.dataset.transitFocus = JSON.stringify([state.current.focus,"rail"]);
       list.style.setProperty("--path-color",colorOf(focus()));
       const counts = new Map(), seen = new Map();
       const ids = new Map(), ambiguous = new Set();
@@ -1458,6 +1483,8 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         const explore = panelAction("search",searchName,() => begin(point,index,true));
         explore.classList.add("transit-stop-search");
         explore.append(tr("探す","Find"));
+        button.dataset.transitFocus = JSON.stringify([state.current.focus,index,"check"]);
+        explore.dataset.transitFocus = JSON.stringify([state.current.focus,index,"search"]);
         item.append(button, explore);
         item.dataset.stopIndex = index;
         item.dataset.sequence = stop.sequence;
@@ -1715,12 +1742,25 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     },
     hasSelection: () => !!state.current.origin, waiting, resolveInput, dismissMapMenu,
     mapBounds: () => stopMarkers.values().next().value?.marker.getElement()?.closest(".leaflet-container")?.getBoundingClientRect(),
+    capturePosition: () => capture(),
     restorePosition: () => restorePosition(),
     rememberPanel() {
-      capture();
-      const selector = "button, select, summary, input, ol";
-      const index = [...panelSection.querySelectorAll(selector)].indexOf(document.activeElement);
-      return () => panelSection?.querySelectorAll(selector)[index]?.focus({preventScroll:true});
+      const active = document.activeElement;
+      const panel = panelSection?.closest(".tilia-side-panel");
+      if (!panel?.contains(active)) {
+        // Superseding the panel returns focus to its launcher, even for an outside control.
+        return () => {
+          if (active?.isConnected && active !== document.body) active.focus({preventScroll:true});
+        };
+      }
+      const key = active.dataset.transitFocus;
+      const path = active.closest("[data-path]")?.dataset.path;
+      return () => {
+        if (!key || !panelSection) return;
+        if (restoreControl(panelSection,key)) return;
+        if (path && restoreControl(panelSection,JSON.stringify([path,"stops"]))) return;
+        panelSection.querySelector(".transit-search-title")?.focus({preventScroll:true});
+      };
     },
     setFilter(value) { filterLive = value; onChange(); },
     credits: () => [...new Set([...installed.keys()].map(feed => feed.source?.credit).filter(Boolean))] };

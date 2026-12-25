@@ -31,17 +31,49 @@ export function readPosition(section) {
   const top = topEdge(box);
   const row = [...box.querySelectorAll(".transit-compare-row:not(.is-expanded), [data-stop-index]")]
     .find(item => layoutTop(item) + item.offsetHeight > top);
-  return {scroll:box.scrollTop, path:row && rowKey(row), visit:row?.dataset.stopIndex,
+  return {scroll:box.scrollTop, width:box.clientWidth, height:box.clientHeight,
+    control:section.contains(document.activeElement) ? document.activeElement.dataset.transitFocus : undefined,
+    path:row && rowKey(row), visit:row?.dataset.stopIndex,
     offset:row && layoutTop(row) - top};
 }
 export function applyPosition(section, position) {
   const box = scroller(section);
   if (!position || !box?.clientHeight) return false;
-  box.scrollTop = position.scroll;
-  if (position.scroll === 0) return true;
-  const row = [...box.querySelectorAll(".transit-compare-row, [data-stop-index]")]
-    .find(item => rowKey(item) === position.path && item.dataset.stopIndex === position.visit);
-  if (!row) return false;
-  box.scrollTop += layoutTop(row) - topEdge(box) - position.offset;
+  const {path,visit,offset,scroll} = position;
+  box.scrollTop = scroll;
+  if (!scroll && position.width === box.clientWidth && position.height === box.clientHeight) return true;
+  const rows = [...box.querySelectorAll(".transit-compare-row, [data-stop-index]")]
+    .filter(item => rowKey(item) === path);
+  const row = rows.find(item => item.dataset.stopIndex === visit);
+  if (!row) {
+    const heading = rows.find(item => item.matches(".transit-compare-row"));
+    if (heading) {
+      // A sticky heading's painted top does not identify the start of its path.
+      const rail = heading.parentElement.querySelector(".transit-stop-rail");
+      const start = rail ? layoutTop(rail) - heading.offsetHeight : layoutTop(heading);
+      box.scrollTop += start - box.getBoundingClientRect().top;
+    }
+    return true; // Same frame: keep the clamped pixel position if the path disappeared.
+  }
+  // Crossing the sticky boundary can change the visible edge after the first move.
+  box.scrollTop += layoutTop(row) - topEdge(box) - offset;
+  if (visit !== undefined) {
+    const delta = layoutTop(row) - topEdge(box) - offset;
+    if (Math.abs(delta) > 1) box.scrollTop += delta;
+  }
   return true;
+}
+
+export function restoreControl(section, key) {
+  if (!key || !section?.clientHeight) return false;
+  const target = section.closest(".transit-tab-layout")?.querySelector('[data-transit-focus="' + CSS.escape(key) + '"]');
+  if (!target?.offsetHeight) return false;
+  const box = scroller(section);
+  if (box?.contains(target)) {
+    const rect = target.getBoundingClientRect();
+    const top = target.closest("[data-stop-index]") ? topEdge(box) : box.getBoundingClientRect().top;
+    if (rect.top < top-1 || rect.bottom > box.getBoundingClientRect().bottom+1) return false;
+  }
+  target.focus({preventScroll:true});
+  return document.activeElement === target;
 }

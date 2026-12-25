@@ -52,3 +52,20 @@ it("coalesces consecutive route settings and remembers the open detail independe
   expect(rememberPosition(closed,null).current.detail).toEqual(pos);
   expect(initialExploration().history).toEqual([]);
 });
+
+it("keeps a natural single result distinct from a narrowed comparison across nested returns", () => {
+  const origin = {kind:"stop",id:"X"};
+  const natural = startComparison(initialExploration(),origin,["a"]);
+  expect(natural.current).toMatchObject({single:false,expanded:false,focus:null});
+  expect(startComparison(natural,origin,["a"])).toBe(natural);
+  const compared = rememberPosition(focusChoice(stops(natural,"Y"),"a",true,"loop",null),
+    {path:"a",visit:"12",offset:-8});
+  const single = narrow(compared,"a","loop",null);
+  expect(single.current).toMatchObject({single:true,visit:null,position:null,detail:null});
+  const restarted = stops(single,"Y");
+  expect(restarted.current.single).toBe(false);
+  expect(restore(restarted)).toEqual(single);
+  expect(restore(single)).toEqual(compared);
+  expect(restore(compared)).toEqual(natural);
+  expect(initialExploration().current.position).toBeNull();
+});

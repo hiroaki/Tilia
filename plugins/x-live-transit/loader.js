@@ -622,7 +622,8 @@ export default {
     context.map.listen("moveend", () => { closeChooser(); scheduleBadges(); });
     function mount({ container, scope }) {
       const tabs = mountTabs(container, [tr("路線", "Routes"), tr("データ", "Data")], activeTab,
-        index => { activeTab = index; if (!index) mountRoutes?.restorePosition(); });
+        index => { activeTab = index; if (!index) mountRoutes?.restorePosition(); },
+        () => mountRoutes?.capturePosition());
       const [routes, controls] = tabs.panels;
       routes.classList.add("transit-live-host");
       const openData = () => { tabs.select(1); container.querySelector('[role="tab"][aria-selected="true"]').focus(); };
@@ -657,7 +658,7 @@ export default {
       indicator.append(output, feedTime);
       row.append(switches, indicator);
       routes.prepend(row);
-      if (mountRoutes) mountRoutes.mount(routes, controls, scope, openData, tabs.actions);
+      if (mountRoutes) mountRoutes.mount(routes, controls, scope, openData, tabs.actions, compact);
       else routes.append(document.createTextNode(tr("路線データは設定されていません。", "No static route data configured.")));
       status();
       const mounted = output;
