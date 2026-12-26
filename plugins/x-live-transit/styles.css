@@ -126,7 +126,7 @@ svg:has(.transit-network-shape) {
 .transit-vehicle-timing {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: center;
   gap: 4px 12px;
   padding-block: 6px 8px;
   border-bottom: 1px solid #dbe4e7;
@@ -135,14 +135,14 @@ svg:has(.transit-network-shape) {
 }
 .transit-vehicle-times {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  flex: 1 1 11rem;
-  gap: 0 8px;
+  grid-template-columns: auto max-content;
+  align-items: baseline;
+  column-gap: 16px;
   margin: 0;
   font-size: 12px;
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
-.transit-vehicle-times dt { grid-row: 1; }
 .transit-vehicle-times dd { margin: 0; font-size: 14px; font-weight: 600; }
 .transit-vehicle-zone { font-size: 12px; }
 .transit-vehicle-title { font-size: 16px; }
