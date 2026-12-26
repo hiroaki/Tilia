@@ -118,8 +118,6 @@ svg:has(.transit-network-shape) {
   display: block;
   color: var(--clock-ink);
   background: var(--clock-bg);
-  border-inline-start: 4px solid;
-  border-radius: 5px;
   padding: 4px 10px;
   font-size: 1.32rem;
   line-height: 1.3;
