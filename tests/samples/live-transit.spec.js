@@ -609,6 +609,7 @@ test("stop explorer keeps related platform and loop visit, rejects far names and
   await expect(arrivals.locator(".transit-route-focus")).toHaveCount(2);
   await expect(arrivals).toContainText(/共同05.*1停留所のみ.*試験バス/);
   await arrivals.locator(".transit-route-focus").filter({hasText:"循環01"}).click();
+  await expect(arrivals.locator(".transit-stop-rail")).toHaveCount(0);
   await expect(page.locator(".transit-ordinal-active")).toHaveText("3");
   await expect(arrivals).not.toContainText("乗車");
   await page.getByRole("button",{name:"出発",exact:true}).click();
@@ -617,6 +618,8 @@ test("stop explorer keeps related platform and loop visit, rejects far names and
   await expect(page.locator(".transit-ordinal-active")).toHaveText("3");
   await page.keyboard.press("Enter");
   await results.locator(".transit-route-focus").filter({hasText:"循環01"}).click();
+  await expect(page.locator(".transit-stop-rail")).toHaveCount(0);
+  await page.locator(".is-focused .transit-compare-stops").click();
   await expect(page.locator(".transit-stop-rail [aria-pressed=true]")).toHaveText(/^1中央地点[A-Z].*乗車$/);
   await expect(page.locator(".transit-ordinal-active")).toHaveText("1");
   await expect(results.locator(".transit-route-focus")).toHaveCount(2);
@@ -634,6 +637,8 @@ test("stop explorer keeps related platform and loop visit, rejects far names and
   await page.locator(".transit-back").click();
   await expect(visit).toHaveText("3中央2回目 · 終点");
   await results.locator(".transit-route-focus").filter({hasText:"反対02"}).click();
+  await expect(page.locator(".transit-stop-rail")).toHaveCount(0);
+  await page.locator(".is-focused .transit-compare-stops").click();
   await expect(page.locator(".transit-stop-rail [aria-pressed=true]")).toHaveText(/^1中央地点[A-Z].*乗車$/);
   await expect(page.locator(".transit-ordinal-active")).toHaveText("1");
   await page.getByRole("button",{name:"Zoom in"}).click();
@@ -741,6 +746,8 @@ test("full-width signs, keyboard transitions, wheel and touch at the end of an i
   await toggle.press("Enter");
   for (const id of ["RH01", "ＲＨ０１"]) {
     await rows.filter({hasText:id}).locator(".transit-route-focus").press("Enter");
+    await expect(page.locator(".transit-stop-rail")).toHaveCount(0);
+    await page.locator(".is-focused .transit-compare-stops").press("Enter");
     await expect(page.locator(".transit-stop-rail li")).toHaveCount(id === "RH01" ? 3 : 44);
   }
   const frame = page.locator(".transit-comparison");
@@ -1060,6 +1067,7 @@ test("stop comparison suspends filtered live sessions, resumes on focus and inva
   await page.keyboard.press("Escape");
   await expect(page.locator(".transit-live-indicator")).toBeFocused();
   await page.locator(".transit-route-focus").filter({hasText:"門33"}).click();
+  await page.locator(".is-focused .transit-compare-stops").click();
   await expect(vehicles).toHaveAttribute("title",/車両 b/);
   await page.getByRole("button",{name:"勝どき",exact:true}).click();
   await expect(vehicles).toHaveAttribute("title",/車両 b/);
@@ -1509,8 +1517,12 @@ for (const [width,height] of [[1280,800],[1024,500],[390,844],[320,568]]) {
       await expect(toggle).toHaveAccessibleName(/地点A.*停留所を見る/);
       await expect(toggle).toHaveAttribute("title",await toggle.getAttribute("aria-label"));
       await row.locator(".transit-route-focus").press("Enter");
+      await expect(page.locator(".transit-stop-rail")).toHaveCount(0);
+      await toggle.press("Enter");
       await expect(toggle).toHaveAttribute("aria-expanded","true");
       expect(await measure()).toEqual(before);
+      await row.locator(".transit-route-focus").press("Enter");
+      await expect(toggle).toHaveAttribute("aria-expanded","true");
       const rail = page.locator(".transit-stop-rail");
       await expect(rail).toHaveId(await toggle.getAttribute("aria-controls"));
       const color = await row.locator(".transit-route-number").evaluate(el=>getComputedStyle(el).backgroundColor);
@@ -1593,6 +1605,7 @@ for (const [width,height] of [[1024,500],[390,844],[320,568],[320,720]]) {
       await expect(page.locator(".transit-picker")).not.toContainText(/共通の親|同名/);
       await page.keyboard.press("Escape");
       await first.click();
+      await page.locator(".is-focused .transit-compare-stops").click();
       const rail = frame.locator("ol");
       const lines = el => {
         const range = document.createRange();
@@ -1675,6 +1688,7 @@ test("long English platform codes keep their complete value at 320px",async ({pa
   await page.getByText("Platform "+code).click();
   await page.getByText("Paths from here").click();
   await page.locator(".transit-route-focus").click();
+  await page.locator(".is-focused .transit-compare-stops").click();
   await expect(page.locator(".transit-location-tag .transit-plate")).toHaveText(["Platform "+code]);
   const plates = page.locator(".transit-panel .transit-plate");
   await expect(plates).toHaveText(Array(3).fill("Platform "+code));
@@ -1709,6 +1723,7 @@ for (const [width,height] of [[1280,800],[320,568]]) {
     await page.locator('.transit-picker-result[title$="· X"]').click();
     await page.getByText("ここからの経路").click();
     await page.locator(".transit-route-focus").filter({hasText:"循環01"}).click();
+    await page.locator(".is-focused .transit-compare-stops").click();
     const visits = page.getByRole("combobox",{name:"訪問を選択"});
     const rows = page.locator(".transit-stop-rail li");
     const last = rows.last().getByRole("button",{name:"中央",exact:true});
@@ -1779,6 +1794,7 @@ for (const [width,height] of [[1280,800],[640,720]]) {
     await page.locator('.transit-picker-result[title$="· X"]').click();
     await page.getByText("ここからの経路").click();
     await page.locator(".transit-route-focus").filter({hasText:"循環01"}).click();
+    await page.locator(".is-focused .transit-compare-stops").click();
     const frame = page.locator(".transit-comparison");
     const row = frame.locator("li[data-stop-index]").nth(14);
     const toggle = frame.locator(".is-focused .transit-compare-stops");
@@ -1859,6 +1875,7 @@ test("a focused visit below variable-height candidates survives three layout rou
   await page.locator('.transit-picker-result[title$="· Y"]').click();
   await page.getByText("ここからの経路").click();
   await page.locator(".transit-route-focus").filter({hasText:"循環01"}).click();
+  await page.locator(".is-focused .transit-compare-stops").click();
   const frame = page.locator(".transit-comparison");
   const row = frame.locator("li[data-stop-index]").nth(14);
   const button = row.locator("button").first();
@@ -2103,6 +2120,7 @@ test("terminal branches share the visible sign, keep their via after narrowing a
   await fit(true,true);
   const all = await view();
   await paths.filter({hasText:"循環01"}).click();
+  await page.locator(".is-focused .transit-compare-stops").click();
   // Inspect the common starting stop on the map while a different path is open.
   const station = await page.evaluate(()=>window.testApp.map.latLngToContainerPoint([35.65,139.76]));
   await page.mouse.click(station.x,station.y);
@@ -2185,10 +2203,20 @@ test("terminal loop separates visits from boarding and preserves reading across 
   const path = page.locator(".transit-route-focus").filter({hasText:"循環01"});
   const visits = page.getByRole("combobox",{name:"訪問を選択"});
   await path.click();
+  await page.locator(".is-focused .transit-compare-stops").click();
   await expect(visits).toHaveValue("0");
   await expect(page.locator(".transit-board-point")).toHaveCount(1);
   await end.click();
   await path.click();
+  await expect(page.locator(".transit-stop-rail")).toHaveCount(0);
+  const terminalToggle = page.locator(".is-focused .transit-compare-stops");
+  const toggleTop = () => terminalToggle.evaluate(el => el.getBoundingClientRect().top);
+  const closedTop = await toggleTop();
+  for (const expanded of [true,false,true]) {
+    await terminalToggle.click();
+    await expect(terminalToggle).toHaveAttribute("aria-expanded",String(expanded));
+    expect(Math.abs(await toggleTop()-closedTop)).toBeLessThan(1);
+  }
   await expect(page.locator(".transit-board-label,.transit-board-point")).toHaveCount(0);
   await expect(visits).toHaveValue("27");
   await visits.focus();
@@ -2286,6 +2314,7 @@ test("live filtering and poll recovery leave the terminal comparison, map and ke
   expect(poll).toBe(0);
   const paths = page.locator(".transit-route-focus");
   await paths.filter({hasText:"循環01"}).click();
+  await page.locator(".is-focused .transit-compare-stops").click();
   await expect(vehicles).toHaveAttribute("title",/車両 loop/);
   await page.evaluate(()=>{ window.testApp.map.setView([35.681,139.761],16,{animate:false}); });
   await vehicles.click();

@@ -1410,19 +1410,22 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
           const row = items.find(item => item.dataset.path === key)?.querySelector(".transit-compare-row");
           const scroller = row?.closest(".transit-comparison");
           if (!scroller) return;
-          if (expand && !saved) scroller.scrollTop = 0;
+          // Anchor both controls to the clicked row, not the boarding/terminal visit.
+          // Measure expanded rows before sticky positioning can pin them.
+          if (expand) scroller.scrollTop = 0;
           const before = row.getBoundingClientRect(), frame = scroller.getBoundingClientRect();
-          if (Number.isFinite(priorTop)) {
-            // Leave room for the first stops even when opening the last visible route.
-            const room = row.classList.contains("is-expanded") ? 96 : 0;
-            const target = Math.max(frame.top, Math.min(priorTop, frame.bottom - before.height - room));
-            scroller.scrollTop += before.top - target;
+          if (priorTop < frame.bottom && priorTop + before.height > frame.top) {
+            scroller.scrollTop += before.top - priorTop;
+          } else {
+            row.scrollIntoView({block:"nearest"});
           }
-          const after = row.getBoundingClientRect();
-          if (after.top < frame.top || after.bottom > frame.bottom) row.scrollIntoView({block:"nearest"});
+          // Reopen at the previous reading position only if the heading stays put.
+          if (saved && saved.path === key && saved.visit !== undefined) {
+            const anchored = scroller.scrollTop;
+            applyPosition(section,saved);
+            if (Math.abs(row.getBoundingClientRect().top - priorTop) > 1) scroller.scrollTop = anchored;
+          }
           row.querySelector(action)?.focus({preventScroll:true});
-          if (saved && saved.path === key && saved.visit !== undefined) applyPosition(section,saved);
-          else if (expand && state.current.visit !== null) paint("manual");
           if (choice.stop && expand) showPoint(state.current.point);
           save();
           if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -1499,7 +1502,9 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
             legend.append(item);
             continue;
           }
-          const {row,title} = headingFor(choice, () => switchRow(choice, ".transit-route-focus", search || compareExpanded));
+          const {row,title} = headingFor(choice, () => {
+            if (!selected) switchRow(choice, ".transit-route-focus", false);
+          });
           row.classList.toggle("is-expanded",expanded);
           item.style.setProperty("--path-color",colorOf(choice));
           const stops = panelAction(expanded ? "close" : "stops",
