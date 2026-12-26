@@ -216,7 +216,22 @@ test("shared paths compare then narrow, exact coincident marker stays above, pan
   const rail = page.locator(".transit-comparison");
   const railOffset = () => rail.evaluate(el => el.scrollTop);
   await firstCompare.getByRole("button",{name:"停留所を閉じる"}).click();
+  const heading = firstCompare.locator(".transit-compare-row");
+  const headingTop = () => heading.evaluate(async el => {
+    await Promise.all(el.getAnimations().map(animation => animation.finished));
+    return el.getBoundingClientRect().top;
+  });
+  const closedTop = await headingTop();
+  expect(closedTop).toBeGreaterThan((await rail.boundingBox()).y + 1);
   await firstCompare.getByRole("button",{name:"停留所を見る"}).click();
+  expect(Math.abs(await headingTop()-closedTop)).toBeLessThanOrEqual(1);
+  expect(await railOffset()).toBe(0);
+  // Resume reading before testing independent panel, tab and history restoration.
+  // scrollTop changes synchronously, but the panel saves its anchor on scroll.
+  await rail.evaluate(el => new Promise(resolve => {
+    el.addEventListener("scroll", () => resolve(), {once:true});
+    el.scrollTop = 215;
+  }));
   await expect.poll(railOffset).toBe(215);
   await page.evaluate(() => window.testApp.use({id:"x-transit-panel-test", async setup(context) {
     const {panelServiceKey} = await import("/src/plugins/contracts/panel.js");
@@ -987,6 +1002,8 @@ for (const [width,height] of [[1280,800],[390,844],[320,568]]) {
       await expect(rows).toHaveCount(1);
       await expect(rows).toHaveAttribute("aria-pressed","false");
       await press(rows);
+      await expect(page.locator(".transit-stop-rail")).toHaveCount(0);
+      await press(page.locator(".transit-compare-stops"));
       await expect(page.locator(".transit-board-label")).toHaveText("乗車");
       await expect(page.getByRole("button",{name:/この経路だけ|比較に戻る/})).toHaveCount(0);
       await press(page.locator(".transit-compare-stops"));
@@ -1812,8 +1829,19 @@ for (const [width,height] of [[1280,800],[640,720]]) {
       await expect.poll(async()=>Math.abs(await offset()-saved)).toBeLessThan(2);
       await expect(frame.locator("ol [aria-pressed=true]")).toContainText("乗車");
     };
+    const toggleTop = () => toggle.evaluate(el=>el.getBoundingClientRect().top);
+    const pinnedTop = await toggleTop();
+    const readingScroll = await frame.evaluate(el=>el.scrollTop);
     await toggle.click();
+    const closedTop = await toggleTop();
     await toggle.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded","true");
+    expect(Math.abs(await toggleTop()-closedTop)).toBeLessThanOrEqual(1);
+    if (Math.abs(closedTop-pinnedTop)>1) {
+      // Restoring the visit would pull the heading back to the sticky edge.
+      expect(await offset()).toBeGreaterThan(saved+1);
+      await frame.evaluate((el,y)=>{el.scrollTop=y;},readingScroll);
+    }
     await check();
     await narrow.press("Enter");
     await check();

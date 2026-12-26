@@ -499,10 +499,10 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     }
     checked?.bringToFront();
   }
-  function bindLine(layer,points,owners) {
+  function bindLine(layer,points,owners,focused = false) {
     const line = {points,owners};
     hits.set(layer.getElement(),line);
-    layer.on("click",event => mapInput(event,{line}));
+    layer.on("click",event => mapInput(event,{line,focused}));
   }
 
   function compareLine(line, strokes, latlng) {
@@ -576,6 +576,13 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       tr("表示中の経路を確認","Check displayed path"),run:() => compareLine(line,strokes,latlng)};
     if (path) options.push(path);
     options.push(...vehicles);
+    // The focused stroke can cover a white comparison stop. Treat a hit inside
+    // its disk as a marker click, without extending that priority to touch slop.
+    const nearest = points[0];
+    if (direct?.focused && nearest?.entry.path && !nearest.entry.visits.length &&
+        nearest.distance <= nearest.entry.marker.getRadius()) {
+      direct = {point:nearest.key};
+    }
     // Ambiguous stops need a decision before any exploration state changes.
     if ((!direct?.line && !direct?.vehicle && points.length > 1) || (vehicles.length > 1 && !direct?.line && !direct?.point)) {
       revealRoutes();
@@ -708,7 +715,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
         ...(choice===active ? {className:"static-transit-shape"} :
           {opacity:.8,dashArray:"7 5",className:"transit-compared-shape"})});
       group.addLayer(layer);
-      bindLine(layer,points,owners);
+      bindLine(layer,points,owners,choice === active);
     }
     const origin = state.current.origin;
     if (origin?.kind === "stop") {
