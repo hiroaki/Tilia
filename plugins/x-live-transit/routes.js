@@ -474,6 +474,21 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       }
     }
     const checked = stopMarkers.get(point)?.marker;
+    // Paint low priority first, then reserve label space in the opposite order.
+    // The checked stop always wins. Other stops use their displayed visit.
+    const priority = entry => entry.marker === checked ? Infinity : entry.visits[0];
+    const numbered = [...stopMarkers.values()].filter(entry => entry.visits.length)
+      .sort((a,b) => priority(a) - priority(b));
+    for (const {marker} of numbered) marker.bringToFront();
+    const labels = [];
+    const zoom = context.map.getViewport().zoom;
+    for (const {marker,stop} of numbered.reverse()) {
+      const [lat,lng] = stop.point;
+      const pixel = context.map.project({lat,lng},zoom);
+      const crowded = labels.some(p => Math.hypot(pixel.x - p.x, pixel.y - p.y) < 11);
+      marker.getTooltip().getElement()?.classList.toggle("is-crowded", crowded);
+      if (!crowded) labels.push(pixel);
+    }
     for (const ring of halo) {
       if (!checked) group.removeLayer(ring);
       else {
@@ -645,20 +660,7 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     group.eachLayer(layer => {
       if (layer.options.className === "static-transit-shape") layer.bringToFront();
     });
-    for (const {marker,visits} of stopMarkers.values()) {
-      if (visits.length) marker.bringToFront();
-    }
     paintMarkers(wanted);
-    // Hide colliding numbers only. The points and the entire list remain interactive.
-    const labels = [];
-    for (const {marker,visits,stop} of stopMarkers.values()) {
-      if (!visits.length) continue;
-      const [lat,lng] = stop.point;
-      const pixel = context.map.project({lat,lng},context.map.getViewport().zoom);
-      const crowded = labels.some(p => Math.abs(pixel.x-p.x)<16 && Math.abs(pixel.y-p.y)<13);
-      marker.getTooltip().getElement()?.classList.toggle("is-crowded", crowded);
-      if (!crowded) labels.push(pixel);
-    }
     creditSources();
   }
 
