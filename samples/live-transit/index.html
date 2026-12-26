@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ライブ交通 | Tilia</title>
+  <link rel="stylesheet" href="../../src/map/vendor/leaflet/2.0.0-beta.6/leaflet.css">
+  <script type="importmap">{"imports":{"leaflet":"../../src/map/vendor/leaflet/2.0.0-beta.6/leaflet.js"}}</script>
+  <style>
+    html, body, #map { width: 100%; height: 100%; margin: 0; }
+    body { font: 14px/1.6 system-ui, sans-serif; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script type="module">
+    import { createDefaultTiliaApp } from "../../src/index.js";
+    const staticUrl = "https://api-public.odpt.org/api/v4/files/Toei/data/ToeiBus-GTFS.zip";
+    const app = createDefaultTiliaApp("map", {
+      baseMapOptions: { center: [35.683, 139.766], zoom: 12 },
+      plugins: [["x-live-transit", {
+        feeds: [{
+          label: "都営バス", staticUrl, url: "https://api-public.odpt.org/api/v4/gtfs/realtime/ToeiBus",
+          source: { label: "公共交通オープンデータセンター（東京都交通局）",
+            href: "https://ckan.odpt.org/dataset/b_bus_gtfs_jp-toei",
+            liveHref: "https://ckan.odpt.org/dataset/b_bus_gtfs_rt-toei",
+            license: "CC BY 4.0", licenseHref: "https://creativecommons.org/licenses/by/4.0/",
+            credit: "東京都交通局・公共交通オープンデータ協議会（CC BY 4.0、加工して表示）",
+          },
+        }],
+        intervalMs: 60000,
+      }]],
+    });
+    await app.ready;
+  </script>
+</body>
+</html>
