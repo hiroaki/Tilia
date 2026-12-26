@@ -1155,7 +1155,15 @@ test("area stops start at 16, persist by selection and share results with search
   await zoom(15);
   await expect(dots).toHaveCount(0);
   await zoom(16);
+  const areaSvg = await dots.evaluateHandle(el => el.ownerSVGElement);
+  const selectedDot = page.locator('.transit-check-ring ~ .transit-area-stop[fill="#ffd36a"]');
   await dots.click();
+  await expect(selectedDot).toHaveCount(1);
+  await selectedDot.click();
+  await expect(page.locator(".transit-check-ring")).toHaveCount(0);
+  expect(await dots.evaluate((el, svg) => el.ownerSVGElement === svg, areaSvg)).toBe(true);
+  await dots.click();
+  await expect(selectedDot).toHaveCount(1);
   await toolsMenu(page);
   await area.uncheck();
   await toolsMenu(page);

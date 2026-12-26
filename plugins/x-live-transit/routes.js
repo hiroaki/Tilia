@@ -450,8 +450,16 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
     const boardKey = explore.boardingVisit(state.current,boarding) !== null && locationKey(boarding.feed, boarding.stop);
     for (const key of keys) {
       if (!stopMarkers.has(key)) continue;
-      const {marker, color, visits, tag} = stopMarkers.get(key);
+      const {marker, color, visits, tag, path} = stopMarkers.get(key);
       const chosen = point === key;
+      // Leaflet chooses the pane renderer on add. Move only area stops
+      // across panes, before styling the newly created SVG path.
+      const pane = path || chosen ? routePane.name : areaPane.name;
+      if (marker.options.pane !== pane) {
+        group.removeLayer(marker);
+        marker.options.pane = pane;
+        group.addLayer(marker);
+      }
       const board = boardKey === key;
       marker.setStyle({color:chosen ? "#7b3600" : color, fillColor:chosen ? "#ffd36a" : "#fff",
         weight:chosen || board ? 3 : 2});
@@ -572,7 +580,8 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
   function addMarker(key,entry) {
     const {stop,visits,path} = entry;
     const marker = new CircleMarker(stop.point, {
-      pane:path ? routePane.name : areaPane.name, radius:visits.length ? 8 : path ? 5 : 6, fillOpacity:1,
+      pane:path || state.current.point === key ? routePane.name : areaPane.name,
+      radius:visits.length ? 8 : path ? 5 : 6, fillOpacity:1,
       bubblingPointerEvents:false, bubblingMouseEvents:false,
       className:visits.length ? "static-transit-stop" : path ? "transit-compared-stop" : "transit-area-stop",
     });
