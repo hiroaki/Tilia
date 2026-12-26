@@ -181,7 +181,10 @@ export default {
       zone.className = "transit-vehicle-zone";
       zone.textContent = "JST";
       vehicleDetail = document.createElement("div");
-      root.append(clockElapsed, times, zone, vehicleDetail);
+      const timing = document.createElement("div");
+      timing.className = "transit-vehicle-timing";
+      timing.append(times, zone);
+      root.append(clockElapsed, timing, vehicleDetail);
       clearInterval(popupClock);
       popupClock = setInterval(updatePopupClock, 1000);
     }
@@ -237,6 +240,7 @@ export default {
         const metadata = document.createElement("small");
         metadata.className = "transit-vehicle-meta";
         metadata.textContent = tr("車両 ", "Vehicle ") + vehicle.key;
+        vehicleText.dataset.freshness = age.reason;
         clockMeasured = age.measured;
         updatePopupClock();
         const state = document.createElement("p");

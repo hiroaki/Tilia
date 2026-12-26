@@ -437,6 +437,7 @@ test("vehicle clock ages without a poll, keeps exact narrowing, and clears on re
   await marker("aging").locator(".transit-bus-icon").click();
   await expect(info).toContainText("次の停留所：西口");
   await expect(page.locator(".transit-next-cue")).toHaveCount(1);
+  await expect(info).toHaveAttribute("data-freshness", "fresh");
   const elapsed = info.locator(".transit-vehicle-elapsed");
   const elapsedNode = await elapsed.elementHandle();
   const elapsedBefore = await elapsed.textContent();
@@ -459,6 +460,7 @@ test("vehicle clock ages without a poll, keeps exact narrowing, and clears on re
   await expect(marker("not-selected").locator(".transit-vehicle-clock")).toBeVisible();
   await expect(marker("not-selected")).toHaveAttribute("aria-label", /位置情報が古い/);
   await expect(page.locator(".transit-live-status")).toContainText("測位遅延");
+  await expect(info).toHaveAttribute("data-freshness", "stale");
   await expect(info).toContainText("古い位置情報");
   await expect(info.locator(".transit-vehicle-times dd").first()).toHaveText("13:28:45");
   await expect(info.locator(".transit-historical-stop")).not.toContainText("13:28:45");
@@ -474,6 +476,7 @@ test("vehicle clock ages without a poll, keeps exact narrowing, and clears on re
   await page.getByRole("button", { name: "Close popup" }).click();
   await marker("missing-clock").locator(".transit-bus-icon").click();
   await expect(info).toHaveCount(1);
+  await expect(info).toHaveAttribute("data-freshness", "missing");
   await expect(info).toContainText("測位時刻なし");
   await expect(info.locator(".transit-vehicle-times dd").first()).toHaveText("なし");
   await expect(info.getByRole("button", { name: "この経路を表示" })).toBeVisible();
@@ -481,6 +484,7 @@ test("vehicle clock ages without a poll, keeps exact narrowing, and clears on re
   await page.getByRole("button", { name: "Close popup" }).click();
   await marker("future").locator(".transit-bus-icon").click();
   await expect(info).toHaveCount(1);
+  await expect(info).toHaveAttribute("data-freshness", "future");
   await expect(info.locator(".transit-vehicle-elapsed")).toHaveText("測位時刻が現在より先");
   await expect(page.locator(".transit-next-cue")).toHaveCount(0);
   await page.getByRole("button", {name:"Close popup"}).click();
