@@ -1228,7 +1228,12 @@ for (const width of [1280,320]) test.describe("nearby lines at "+width, () => {
       await hit(x,y);
       await expect(rows).toHaveCount(4);
       await expect(rows.first()).toHaveAttribute("aria-pressed","true");
-      await expect(page.locator(".transit-line-band")).toHaveCount(2);
+      await expect(page.locator(".transit-line-band")).toHaveText(["この付近を通る経路"]);
+      if (zoom === 12) {
+        await expect(page.locator(".transit-compared-stop ~ .static-transit-shape")).toHaveCount(1);
+        await expect(page.locator(".static-transit-shape ~ .static-transit-stop")).not.toHaveCount(0);
+        await expect(page.locator(".static-transit-shape ~ .transit-compared-stop")).toHaveCount(0);
+      }
       await expect(rows.filter({hasText:"中央"})).toHaveCount(3);
       await expect(rows.filter({hasText:"交差"})).toHaveCount(1);
       await expect(rows.filter({hasText:"終点：手前"})).toHaveCount(1);

@@ -632,6 +632,13 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
       entry.marker = null;
       stopMarkers.delete(key);
     }
+    // Compared stops can enter the viewport after the focused path was drawn.
+    group.eachLayer(layer => {
+      if (layer.options.className === "static-transit-shape") layer.bringToFront();
+    });
+    for (const {marker,visits} of stopMarkers.values()) {
+      if (visits.length) marker.bringToFront();
+    }
     paintMarkers(wanted);
     // Hide colliding numbers only. The points and the entire list remain interactive.
     const labels = [];
@@ -1434,7 +1441,6 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
           });
         }
         let lastPoint;
-        const nearbyIndex = origin.kind === "line" ? origin.direct : -1;
         for (const choice of comparison) {
           const trip = tripFor(choice);
           const selected = choiceKey(choice) === current;
@@ -1444,11 +1450,10 @@ export function createRouteBrowser(context, feeds, ja, revealRoutes, onChange, o
           item.setAttribute("role", "listitem");
           item.dataset.path = choiceKey(choice);
           if (shapeNote) item.append(shapeNote);
-          if (nearbyIndex > 0 && nearbyIndex < comparison.length && [0,nearbyIndex].includes(legend.childElementCount) && !search) {
+          if (origin.kind === "line" && !legend.childElementCount && !search) {
             const label = document.createElement("div");
             label.className = "transit-line-band";
-            label.textContent = !legend.childElementCount ? tr("押した経路","Selected paths") :
-              tr("この付近を通る経路","Passes nearby");
+            label.textContent = tr("この付近を通る経路","Passes nearby");
             item.append(label);
           }
           if (choice.stop) {
