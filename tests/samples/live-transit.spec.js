@@ -439,6 +439,8 @@ test("vehicle clock ages without a poll, keeps exact narrowing, and clears on re
   await expect(page.locator(".transit-next-cue")).toHaveCount(1);
   await expect(info).toHaveAttribute("data-freshness", "fresh");
   const elapsed = info.locator(".transit-vehicle-elapsed");
+  await expect(elapsed).toHaveText(/^\+\d+秒$/);
+  await expect(info).not.toContainText(/JST|破線/);
   const elapsedNode = await elapsed.elementHandle();
   const elapsedBefore = await elapsed.textContent();
   const nowTime = info.locator(".transit-vehicle-times dd").last();

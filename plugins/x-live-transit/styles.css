@@ -118,8 +118,10 @@ svg:has(.transit-network-shape) {
   display: block;
   color: var(--clock-ink);
   background: var(--clock-bg);
-  padding: 4px 10px;
-  font-size: 1.32rem;
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-size: 1.25rem;
+  text-align: center;
   line-height: 1.3;
   font-variant-numeric: tabular-nums;
 }
@@ -128,7 +130,8 @@ svg:has(.transit-network-shape) {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  padding-block: 6px 8px;
+  justify-content: space-between;
+  padding-block-end: 9px;
   border-bottom: 1px solid #dbe4e7;
   margin-bottom: 8px;
   color: #435965;
@@ -144,7 +147,12 @@ svg:has(.transit-network-shape) {
   font-variant-numeric: tabular-nums;
 }
 .transit-vehicle-times dd { margin: 0; font-size: 14px; font-weight: 600; }
-.transit-vehicle-zone { font-size: 12px; }
+.transit-vehicle-elapsed.is-unavailable {
+  font-size: 14px;
+  padding-inline: 8px;
+  max-inline-size: 7.5em;
+  text-wrap: balance;
+}
 .transit-vehicle-title { font-size: 16px; }
 .transit-vehicle-info small { display: block; color: #425465; font-size: 12px; }
 .transit-vehicle-info p {
@@ -157,7 +165,7 @@ svg:has(.transit-network-shape) {
   display: block;
   width: 100%;
   min-height: 38px;
-  margin-block: 8px 6px;
+  margin-block: 8px 0;
   border: 1px solid transparent;
   border-radius: 7px;
   background: #116452;
