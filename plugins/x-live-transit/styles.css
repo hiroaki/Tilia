@@ -663,7 +663,26 @@ ul + .transit-change { border-top: 1px solid var(--line); border-bottom: 0; }
   grid-template-columns:minmax(0,1fr) repeat(2,var(--action-width));
   min-height:68px; padding:0; font-size:16px;
 }
-.transit-panel .transit-compare-row.is-focused { box-shadow:inset 4px 0 var(--path-color); }
+/* Sticky headings need an opaque background above the scrolling stop list. */
+.transit-panel .transit-compare-row.is-focused {
+  background-color: #edf3f6;
+  background-color: color-mix(in srgb, var(--path-color) 9%, white);
+  --hover: color-mix(in srgb, var(--path-color) 15%, white);
+}
+.transit-panel .is-focused .transit-route-focus {
+  box-shadow: inset 5px 0 var(--path-color);
+}
+.transit-panel .is-focused .transit-route-destination { font-weight: 750; }
+.transit-panel .transit-compare-row.is-expanded .transit-panel-action[aria-expanded=true] {
+  color: var(--path-color);
+  background-color: color-mix(in srgb, var(--path-color) 16%, white);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .transit-panel .transit-compare-row button { transition: background-color 130ms ease-out; }
+}
+@media (forced-colors: active) {
+  .transit-panel .transit-route-focus[aria-pressed=true] { text-decoration: underline; }
+}
 .transit-panel .transit-compare-row :is(.transit-route-focus,.transit-route-heading) {
   display:grid; align-items:center; padding:9px 4px 9px var(--gutter); font:inherit;
   min-width:0; min-height:0; width:100%;
