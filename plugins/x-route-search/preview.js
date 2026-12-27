@@ -1,5 +1,4 @@
-import { LayerGroup, Marker, Polyline } from "leaflet";
-import { createRoutePointIcon } from "../../src/gpx/route-point-icon.js";
+import { DivIcon, LayerGroup, Marker, Polyline } from "leaflet";
 
 const PREVIEW_LINE_STYLE = {
   color: "#7c3aed",
@@ -10,7 +9,17 @@ const PREVIEW_LINE_STYLE = {
   interactive: false,
   className: "tilia-route-preview-line",
 };
-const PREVIEW_POINT_COLOR = "#5b21b6";
+
+function createInstructionIcon(index) {
+  const label = String(index + 1);
+  const width = Math.max(18, 10 + label.length * 6);
+  return new DivIcon({
+    className: "tilia-route-preview-point",
+    html: label,
+    iconSize: [width, 18],
+    iconAnchor: [width / 2, 24],
+  });
+}
 
 export function createRoutePreview(context) {
   let group, linePane, pointPane, lease;
@@ -31,10 +40,8 @@ export function createRoutePreview(context) {
     try {
       group.addLayer(line);
       for (const [index, { coordinate }] of (candidate.instructions.items ?? []).entries()) {
-        const icon = createRoutePointIcon(index, PREVIEW_POINT_COLOR);
-        icon.options.className += " tilia-route-preview-point";
         group.addLayer(new Marker([coordinate.lat, coordinate.lon], {
-          icon, pane: pointPane.name, interactive: false, keyboard: false,
+          icon: createInstructionIcon(index), pane: pointPane.name, interactive: false, keyboard: false,
         }));
       }
     } catch (error) {
