@@ -178,8 +178,8 @@ test("a route color change can be retried after a marker update fails", async ({
     });
     map.eachLayer(layer => {
       if (layer.getElement?.()?.matches(".tilia-route-point-marker") && layer.getLatLng().lng === 135.05) {
-        layer.setIcon = function () {
-          delete this.setIcon;
+        layer.getIcon().setColor = function () {
+          delete this.setColor;
           throw new Error("Injected route marker update failure");
         };
       }

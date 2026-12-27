@@ -8,7 +8,7 @@ import { waypointPosition } from "./waypoint-placement.js";
 const position = point => [point.lat, point.lon];
 const matchesPosition = (latlng, point) => latlng.lat === point.lat && latlng.lng === point.lon;
 
-export function createRouteLayers({ map, pane, scope, getRoute, isCurrent, onSelect, onMove, report }) {
+export function createRouteLayers({ map, pane, scope, getRoute, resolveSymbol, isCurrent, onSelect, onMove, report }) {
   const records = new Map();
   const { color, weight, opacity } = getTrackStylePreset(0);
   const lineWeight = Math.max(1, weight - 2);
@@ -123,13 +123,14 @@ export function createRouteLayers({ map, pane, scope, getRoute, isCurrent, onSel
 
   function addMarker(route, point, index) {
     const owner = route.scope.child({ label: `draft-route-point:${point.id}` });
+    const icon = createRoutePointIcon(index, color, resolveSymbol(point.symbol));
     const marker = new Marker(position(point), {
       // Leaflet constructs its public dragging handler on the initial mount.
       // presentMarker then makes inactive markers passive.
       pane, interactive: true, keyboard: false, autoPanOnFocus: false,
-      bubblingPointerEvents: false, icon: createRoutePointIcon(index, color),
+      bubblingPointerEvents: false, icon,
     });
-    const item = { id: point.id, scope: owner, marker, index };
+    const item = { id: point.id, scope: owner, marker, icon, index };
     route.points.set(point.id, item);
     const select = owner.guard(event => {
       if (!alive(owner) || route.id !== activeRouteId) return;
@@ -242,10 +243,15 @@ export function createRouteLayers({ map, pane, scope, getRoute, isCurrent, onSel
       if (!alive(item.scope)) return;
       if (!matchesPosition(item.marker.getLatLng(), point)) item.marker.setLatLng(position(point));
       if (!alive(item.scope)) return;
-      if (item.index !== index) {
+      item.icon.setSymbol(item.marker.getElement(), resolveSymbol(point.symbol));
+      if (item.index !== index && alive(item.scope)) {
+        // The loader cancels any active gesture before structural edits reach sync.
         item.index = index;
-        item.marker.setIcon(createRoutePointIcon(index, color));
-        presentMarker(route, item);
+        const element = item.marker.getElement();
+        item.icon.setNumber(element, index);
+        if (alive(item.scope) && element && route.id === activeRouteId) {
+          element.setAttribute("aria-label", `Route Point ${index + 1}`);
+        }
       }
     }
   }
@@ -263,6 +269,16 @@ export function createRouteLayers({ map, pane, scope, getRoute, isCurrent, onSel
   return {
     sync,
     cancelDrag,
+    refreshSymbols(routeId) {
+      for (const route of records.values()) {
+        if (routeId !== undefined && route.id !== routeId) continue;
+        if (!alive(route.scope)) return;
+        for (const point of getRoute(route.id)?.points ?? []) {
+          const item = route.points.get(point.id);
+          if (item && alive(item.scope)) item.icon.setSymbol(item.marker.getElement(), resolveSymbol(point.symbol));
+        }
+      }
+    },
     updateMode({ routeId, pointId, active, allowDrag: enabled }) {
       if (!alive(scope)) return;
       const previousRoute = activeRouteId;

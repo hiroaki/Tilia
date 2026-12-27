@@ -766,7 +766,7 @@ for (const canvas of [false, true]) {
             } else {
               if (interactive) result.interactiveRoutes++;
               if (options.className === "tilia-gpx-editor-draft-route") result.routes.push([layer.getLatLngs().length, options.dashArray]);
-              else if (options.icon?.options.className === "tilia-route-point-marker") result.routePoints.push(options.icon.options.html);
+              else if (options.icon?.options.className === "tilia-route-point-marker") result.routePoints.push(layer.getElement().textContent);
             }
           }
         } else if (layer.options.title) result.originals.push(layer.options.title);

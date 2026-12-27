@@ -1,3 +1,4 @@
+import { resolveSymbol } from "./symbols/catalog.js";
 import { cloneAndFreezePlainData } from "../domains/immutable.js";
 import { CircleMarker, Marker, Polyline } from "leaflet";
 import { resolveGpxStyle } from "./style.js";
@@ -7,7 +8,13 @@ import { queryGpx } from "./queries.js";
 import { createRoutePointIcon } from "./route-point-icon.js";
 const position = (p) => ({ lat: p.lat, lng: p.lon });
 export function createGpxRenderer(colors, routeLines) {
+  let resolve = resolveSymbol;
+  const generations = new Set();
   return Object.freeze({
+    setSymbolResolver(next) {
+      resolve = next;
+      for (const refresh of generations) refresh();
+    },
     planChange: () => "replace",
     build(input) {
       const { data, preferences } = input.semanticSnapshot;
@@ -59,6 +66,15 @@ export function createGpxRenderer(colors, routeLines) {
           drawable?.paint.push(fillColor => marker.setStyle({ fillColor }));
         });
       });
+      const routeSymbols = [];
+      const refresh = () => {
+        for (const update of routeSymbols) {
+          if (!input.currency.isCurrent()) return;
+          update();
+        }
+      };
+      input.scope.defer(() => generations.delete(refresh));
+      generations.add(refresh);
       data.routes.forEach((route, routeIndex) => {
         if (!preferences.routesVisible || preferences.routeVisibility[routeIndex] === false) return;
         const target = { kind: "route", routeIndex };
@@ -70,9 +86,15 @@ export function createGpxRenderer(colors, routeLines) {
           drawable?.paint.push(color => line.setStyle({ color }));
         }
         route.points.forEach((point, pointIndex) => {
-          const marker = new Marker(position(point), { icon: createRoutePointIcon(pointIndex, color) });
+          const icon = createRoutePointIcon(pointIndex, color, resolve(point.symbol));
+          const marker = new Marker(position(point), { icon });
+          const update = () => icon.setSymbol(marker.getElement?.(), resolve(point.symbol));
+          routeSymbols.push(update);
+          // A suppressed document may have missed a provider change.
+          input.scope.defer(() => marker.off("add", update));
+          marker.on("add", update);
           own(marker, `route:${routeIndex}:point:${pointIndex}`, { kind: "route-point", routeIndex, pointIndex }, "markers");
-          drawable?.paint.push(color => marker.setIcon(createRoutePointIcon(pointIndex, color)));
+          drawable?.paint.push(color => icon.setColor(marker.getElement?.(), color));
         });
       });
       if (preferences.waypointsVisible) data.waypoints.forEach((point, waypointIndex) => own(new Marker(position(point), { title: point.name }), `waypoint:${waypointIndex}`, { kind: "waypoint", waypointIndex }, "markers"));

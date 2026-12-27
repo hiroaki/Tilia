@@ -1,3 +1,4 @@
+import { watchGpxSymbols } from "../../src/plugins/contracts/gpx-symbol-set.js";
 import { createOwnedPanelOpener } from "../../src/ui/panel-mount.js";
 import { gpxDomainKey } from "../../src/domains/index.js";
 import { normalizeGpxDocument } from "../../src/gpx/document.js";
@@ -91,13 +92,13 @@ export function recoverSelectionConsistencyFailure({
 export const gpxEditorPlugin = {
   id: "x-gpx-editor",
   requires: ["tilia-gpx-domain", "tilia-panel", "tilia-toolbar"],
-  setup(context, options = {}) {
+  async setup(context, options = {}) {
     const gpx = context.domains.require(gpxDomainKey);
     const panel = context.services.require(panelServiceKey);
     const status = context.services.optional(statusServiceKey);
     const map = context.map.advancedLeafletMap();
     const report = error => reportError(context, error);
-    context.styles.use({ id: "tilia-gpx", href: new URL("../../src/gpx/styles.css", import.meta.url).href });
+    context.styles.use({ id: "tilia-gpx-map", href: new URL("../../src/gpx/map.css", import.meta.url).href });
     context.styles.use({ id: "x-gpx-editor", href: new URL("./styles.css", import.meta.url).href });
     context.styles.use({ id: "x-gpx-editor-vendor", href: new URL("./vendor/leaflet-partially-editable-polyline.css", import.meta.url).href });
     let mount, panelContent, commonControls, trackPanel, waypointPanel, routePanel, gestureContainer;
@@ -110,6 +111,12 @@ export const gpxEditorPlugin = {
     const editablePointRadius = options.editablePointRadius ?? 100;
     let selectedEntryId = null;
     let session = null;
+    let resolveSymbol;
+    await watchGpxSymbols(context, resolve => {
+      resolveSymbol = resolve;
+      if (isCurrentSession(session)) session.routeLayers?.refreshSymbols();
+    });
+    if (!scopeIsOperational(context.scope)) return;
     let activeTab = "waypoints";
 
     function setStatus(message) {
@@ -604,6 +611,7 @@ export const gpxEditorPlugin = {
         }
         if (!isCurrent()) return;
         initialized.routeLayers = createRouteLayers({
+          resolveSymbol: value => resolveSymbol(value),
           map, pane: draftPane.name, scope: scope.child({ label: "draft-routes" }),
           isCurrent,
           getRoute: id => initialized.draft.routes.find(route => route.id === id),
@@ -878,6 +886,8 @@ export const gpxEditorPlugin = {
         current.routeLayers?.cancelDrag();
         if (!isCurrentSession(current)) return;
         current.routeLayers?.sync(operation.routeId, current.draft.routes.find(route => route.id === operation.routeId));
+      } else if (operation.type === "route-point-patch" && Object.hasOwn(operation.after, "symbol")) {
+        current.routeLayers?.refreshSymbols(operation.routeId);
       }
       if (!isCurrentSession(current)) return;
       syncRouteMode(current);

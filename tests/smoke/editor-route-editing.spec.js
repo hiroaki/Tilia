@@ -490,7 +490,7 @@ test.describe("Route touch gestures", () => {
               rect.y + rect.height / 2 - bounds.y - expected.y];
           }, initial.markers[0].position);
           expect.soft(Math.abs(offset[0])).toBeLessThan(1);
-          expect.soft(Math.abs(offset[1] + 15)).toBeLessThan(1); // The icon anchor is below its center.
+          expect.soft(Math.abs(offset[1] + 17)).toBeLessThan(1); // Half the 22px sign plus the 6px tip.
           await expect.soft(button(page, "Undo")).toBeDisabled();
           await expect.soft(button(page, "Redo")).toBeEnabled();
         };
