@@ -1,0 +1,187 @@
+import { expect, it, vi } from "vitest";
+import { DOMParser } from "@xmldom/xmldom";
+import { parseGpxText } from "../src/gpx/parse.js";
+import { serializeGpxSource } from "../src/gpx/serialize.js";
+import { symbols, defaultFlag, resolveSymbol } from "../src/gpx/symbols/catalog.js";
+import { createSymbolResolver } from "../src/gpx/symbols/resolve.js";
+import { validPath } from "../src/gpx/symbols/path.js";
+import { createServiceRegistry } from "../src/extensions/services.js";
+import { createScopeController } from "../src/ownership/index.js";
+import { gpxSymbolSetKey, watchGpxSymbols } from "../src/plugins/contracts/gpx-symbol-set.js";
+import { graph } from "./helpers/module-audit.js";
+
+const tent = { id: "campground", color: "#137458", paths: [
+  { d: "M2 20L12 4L22 20Z", strokeWidth: 2 },
+  { d: "M9 19L12 13L15 19Z", fill: true },
+] };
+const flag = { id: "flag-blue", color: "#FF0000", paths: [{ d: "M4 21V4H20V13H4", strokeWidth: 2 }] };
+const snapshot = icons => JSON.stringify({ version: 1, id: "outdoors", name: "Outdoors", author: "Example", license: "MIT", icons });
+const provider = icons => ({ getSet: () => snapshot(icons) });
+
+it("keeps the public key eager and the catalog, artwork and parser lazy", async () => {
+  const roots = ["src/index.js", "src/plugins/domains/gpx.js", "src/plugins/input/gpx.js", "plugins/x-route-search/loader.js"];
+  const eager = await graph(roots, { lazy: false });
+  expect(eager.has("src/plugins/contracts/gpx-symbol-set.js")).toBe(true);
+  expect([...eager].filter(path => path.startsWith("src/gpx/symbols/"))).toEqual([]);
+});
+
+it("maps all standard names to stable IDs and 21 original outlines", () => {
+  expect(symbols.map(item => item.id)).toEqual([
+    "flag", "flag-blue", "flag-red", "flag-green", "pin-blue", "danger-area", "water-source", "drinking-water",
+    "food-source", "restaurant", "convenience-store", "picnic-area", "campground", "lodging", "restroom",
+    "parking-area", "gas-station", "bike-trail", "summit", "scenic-area", "trail-head", "bridge", "tunnel", "crossing",
+  ]);
+  expect(new Set(symbols.map(item => item.paths[0].d)).size).toBe(21);
+  for (const item of symbols) {
+    expect(resolveSymbol(" " + item.name.toUpperCase() + "\n")).toBe(item);
+    expect(item.name.toLowerCase().replaceAll(", ", "-").replaceAll(" ", "-")).toBe(item.id);
+    expect(item.color).toMatch(/^#[0-9A-F]{6}$/);
+    expect(validPath(item.paths[0].d)).toBe(true);
+    expect(Object.isFrozen(item.paths[0])).toBe(true);
+  }
+  expect(defaultFlag).not.toHaveProperty("id");
+  expect(defaultFlag.paths.some(p => p.fill)).toBe(true);
+  expect(defaultFlag.paths.every(p => validPath(p.d))).toBe(true);
+  for (const value of [null, undefined, 1, {}, ["Flag"], "", " ", "Unknown", "__proto__", "<svg>"]) {
+    expect(resolveSymbol(value)).toBe(defaultFlag);
+  }
+});
+
+it("keeps Tilia normalization and XML output unchanged for waypoints, route points and tracks", () => {
+  const points = tag => ["", "<sym/>", "<sym>  </sym>", "<sym> flag, blue </sym>", "<sym>A&amp;B</sym>"]
+    .map(sym => `<${tag} lat="35" lon="139">${sym}</${tag}>`).join("");
+  const data = parseGpxText(`<gpx>${points("wpt")}<rte>${points("rtept")}</rte><trk><trkseg>${points("trkpt")}</trkseg></trk></gpx>`,
+    { createDomParser: () => new DOMParser() });
+  const before = serializeGpxSource(data);
+  const resolve = createSymbolResolver(provider([flag]));
+  for (const list of [data.routes[0].points, data.waypoints]) {
+    expect(list.map(p => resolve(p.symbol).id)).toEqual([undefined, undefined, undefined, "flag-blue", undefined]);
+  }
+  expect(serializeGpxSource(data)).toEqual(before);
+  expect(before.match(/<sym>.*?<\/sym>/g)).toEqual(Array(3).fill(["<sym>flag, blue</sym>", "<sym>A&amp;B</sym>"]).flat());
+});
+
+it("uses a detached monochrome partial set and locks named colors", () => {
+  const resolve = createSymbolResolver(provider([tent, flag]));
+  const result = resolve("Campground");
+  expect(result.paths).toHaveLength(2);
+  expect(result.color).toBe(tent.color);
+  expect(Object.isFrozen(result.paths)).toBe(true);
+  expect(Object.isFrozen(result.paths[0])).toBe(true);
+  expect(resolve("flag, blue").paths[0].d).toBe(flag.paths[0].d);
+  expect(resolve("flag, blue").color).toBe("#1864BD");
+  expect(symbols.filter(item => item.fixedColor).map(item => item.id)).toEqual(["flag-blue", "flag-red", "flag-green", "pin-blue"]);
+  expect(resolve("Flag, Green")).toBe(resolveSymbol("Flag, Green"));
+  expect(resolve("outdoors")).toBe(defaultFlag);
+});
+
+it("isolates duplicate, unknown and invalid entries without losing valid overrides", () => {
+  const invalidPaths = [
+    { fill: true, strokeWidth: 4.1 }, { strokeWidth: 0.4 }, { fill: false, strokeWidth: 0 },
+    { fill: "red" }, { color: "#000000" }, { href: "other" }, { d: 'M0 0L1 1" onload="x' },
+  ].map(attributes => [{ ...flag.paths[0], ...attributes }]);
+  const badPaths = [[], Array(5).fill(flag.paths[0]), ...invalidPaths];
+  for (const bad of [
+    [flag, flag], [{ ...flag, meaning: "other" }], [{ ...flag, color: "url(example)" }],
+    ...badPaths.map(paths => [{ ...flag, paths }]),
+  ]) {
+    const report = vi.fn();
+    const resolve = createSymbolResolver(provider([tent, ...bad, null, { ...flag, id: "unknown" }]), report);
+    expect(resolve("Campground").color).toBe(tent.color);
+    expect(resolve("Flag, Blue")).toBe(resolveSymbol("Flag, Blue"));
+    expect(resolve("unknown")).toBe(defaultFlag);
+    expect(report).toHaveBeenCalledTimes(1);
+  }
+});
+
+it("rejects invalid paths including out-of-range relative and reflected controls", () => {
+  for (const d of ["", "M0 0", "L1 2", "M0 0h25", "M12 12l-13 0", "M0 0C0 25 0 0 1 1",
+    "M0 0Q0 0 20 20T10 10", "M1 1A2 2 361 0 0 1 1", "M1 1a2 2 0 2 0 1 1", "M1 1a-1 1 0 1 1 1 1",
+    "M0 0L1", "M1 1X1 1", "M0 0LNaN 1", "M0 0L1 2;", "M0 0" + "H2".repeat(128), "M1 1H2" + " ".repeat(1024)]) {
+    expect(validPath(d), d).toBe(false);
+  }
+  expect(validPath("M0 0" + "H2".repeat(127))).toBe(true);
+});
+
+it("falls back once for bad envelopes, exceptions, entry and UTF-8 limits", () => {
+  const json = snapshot([tent]);
+  for (const getSet of [() => { throw Error("offline"); }, () => null, () => "{", () => json.replace('"version":1', '"version":2'),
+    () => snapshot([tent, ...Array(128).fill(null)]), () => json.replace("Outdoors", "x".repeat(257)),
+    () => json.replace("Outdoors", "旗") + " ".repeat(262144 - json.length + 8)]) {
+    const report = vi.fn();
+    const resolve = createSymbolResolver({ getSet }, report);
+    expect(resolve("Campground")).toBe(resolveSymbol("Campground"));
+    expect(report).toHaveBeenCalledTimes(1);
+  }
+  expect(createSymbolResolver({ getSet: () => json.padEnd(262144) })("Campground").color).toBe(tent.color);
+});
+
+function symbolApp() {
+  const registry = createServiceRegistry();
+  const report = vi.fn();
+  async function mount(setup) {
+    const owner = createScopeController();
+    const queue = [];
+    const services = registry.createFacade({
+      scope: owner.scope,
+      stage: definition => owner.stage(definition),
+      enqueuePostCommit: callback => queue.push(callback),
+    });
+    await setup({ services, scope: owner.scope, diagnostics: { report } });
+    await owner.commit();
+    for (const callback of queue) callback();
+    return () => owner.close();
+  }
+  return {
+    report,
+    provide: implementation => mount(({ services }) => services.provide(gpxSymbolSetKey, implementation)),
+    watch: updates => mount(context => watchGpxSymbols(context, resolve => updates.push(resolve("Campground")))),
+  };
+}
+
+it.each([
+  ["throw", () => { throw new Error("sync failure"); }],
+  ["resolved Promise", async () => snapshot([tent])],
+  ["rejected Promise", async () => { throw new Error("async failure"); }],
+  ["non-string", () => ({})],
+])("reports a %s once per registration without suppressing subscribers", async (_, getSet) => {
+  const a = symbolApp(), b = symbolApp();
+  const implementation = { getSet };
+  const standard = resolveSymbol("Campground");
+  const updates = [[], [], []];
+  const remove = await a.provide(implementation);
+  const close = await Promise.all(updates.map(list => a.watch(list)));
+  expect(updates).toEqual([[standard], [standard], [standard]]);
+  expect(a.report).toHaveBeenCalledTimes(1);
+
+  // Even a period with no mounted consumers does not reset the registration.
+  await Promise.all(close.map(stop => stop()));
+  const current = [], other = [];
+  const stopA = await a.watch(current);
+  const stopB = await b.watch(other);
+  const removeB = await b.provide(implementation);
+  expect(a.report).toHaveBeenCalledTimes(1);
+  expect(b.report).toHaveBeenCalledTimes(1);
+
+  await remove();
+  const removeAgain = await a.provide(implementation);
+  await new Promise(resolve => setImmediate(resolve)); // allow unhandled rejections to surface in Vitest
+  expect(a.report).toHaveBeenCalledTimes(2);
+  expect(b.report).toHaveBeenCalledTimes(1);
+  expect(current).toEqual([standard, standard, standard]);
+  expect(other).toEqual([standard, standard]);
+  expect(updates).toEqual([[standard], [standard], [standard]]);
+  await Promise.all([stopA(), stopB()]);
+  await Promise.all([removeAgain(), removeB()]);
+});
+
+it("rejects async snapshots synchronously and observes their rejection", async () => {
+  for (const getSet of [async () => snapshot([tent]), async () => { throw new Error("rejected"); }]) {
+    const report = vi.fn();
+    const resolve = createSymbolResolver({ getSet }, report);
+    expect(resolve("Campground")).toBe(resolveSymbol("Campground"));
+    await new Promise(done => setImmediate(done));
+    expect(resolve("Campground")).toBe(resolveSymbol("Campground"));
+    expect(report).toHaveBeenCalledTimes(1);
+  }
+});

@@ -365,3 +365,67 @@ Exercise installation, removal, and installation again; check that listeners, DO
 For essential providers, verify dependency removal is blocked while your plugin is active. For optional providers, verify absence and replacement do not leave stale facades in use. If cleanup can fail, verify independent cleanup continues and that retries are safe only where explicitly declared.
 
 See [development workflows](DEVELOPMENT.md) for test/server commands. The [runtime tests](../tests/plugin-runtime.test.js), [Scope tests](../tests/ownership-scope.test.js), and [context tests](../tests/plugin-context.test.js) contain focused examples of the current contracts. Their internal test factories are not alternative public application constructors.
+
+<a id="gpx-symbol-set"></a>
+
+## GPX symbol sets v1
+
+This optional service supplies artwork for existing GPX point symbols. This stage defines the contract and resolver. Map and panel integration will follow. Import the key from the same public entry as the application. This example provides only a campsite icon to an existing app.
+
+```js
+import { gpxSymbolSetKey } from "/src/index.js";
+
+const json = JSON.stringify({
+  version: 1, id: "outdoors", name: "Outdoors", author: "Example", license: "MIT",
+  icons: [{
+    id: "campground", color: "#137458",
+    paths: [
+      { d: "M2 20L12 4L22 20Z", strokeWidth: 2 },
+      { d: "M9 19L12 13L15 19Z", fill: true },
+    ],
+  }],
+});
+
+await app.use({
+  id: "x-outdoors",
+  setup(context) {
+    context.services.provide(gpxSymbolSetKey, { getSet: () => json });
+  },
+});
+// await app.unuse("x-outdoors");
+```
+
+- One optional provider per app. Built-in artwork occupies no registration. Return the same JSON string synchronously from getSet() throughout registration. Remove and register again to replace it. Subscriptions signal availability only.
+- A Promise is invalid even if it resolves successfully. Display consumers fall back immediately and handle rejections. They report at most one symbol set diagnostic per registration per app across all subscribers. Registering again starts a new reporting period.
+- UTF-8 JSON up to 256 KiB. All envelope fields shown above are required. Set and symbol IDs use 1–64 ASCII letters, digits, hyphens or underscores. Each of name, author and license must be nonblank and at most 256 UTF-16 units. Supply 0–128 icons. Exceptions, oversized payloads, malformed envelopes and unsupported versions revert to the standard set.
+- Each icon has only id, paths (1–4) and optional color (#RRGGBB). All strokes and fills share one color. Omitted colors and color-named symbols use the standard color. Duplicates invalidate all entries for that ID. Missing or invalid icons use the same ID's standard artwork. Unknown IDs are ignored. Missing, invalid or unrecognized GPX values use a display-only flag. Providers cannot redefine meanings, canonical names or GPX data.
+- Each path has d, optional fill (boolean, default false) and optional strokeWidth (0 for no stroke by default, or 0.5–4). Supply a fill, a stroke or both. Use a transparent 0 0 24 24 viewBox with round caps and joins. Extra attributes, SVG documents, URLs and CSS are disallowed.
+- d accepts up to 1024 printable ASCII characters and 128 explicit commands. Start with M/m. Use M L H V C S Q T A Z or lowercase relative forms, with at least one drawing command. Separate decimal numbers with spaces (optional before a sign). No commas, exponents or implicit repeats. Endpoints and controls must remain within 0–24 after relative offsets and reflections. Arc radii are 0–24, rotation within ±360 degrees and flags 0 or 1.
+- Validation covers artwork data. Install only trusted executable plugins.
+
+| GPX name | Symbol ID | Standard color | Locked |
+|---|---|---|---|
+| Flag | `flag` | #33475B | — |
+| Flag, Blue | `flag-blue` | #1864BD | Yes |
+| Flag, Red | `flag-red` | #CC3942 | Yes |
+| Flag, Green | `flag-green` | #008564 | Yes |
+| Pin, Blue | `pin-blue` | #1864BD | Yes |
+| Danger Area | `danger-area` | #C33629 | — |
+| Water Source | `water-source` | #007EA6 | — |
+| Drinking Water | `drinking-water` | #007EA6 | — |
+| Food Source | `food-source` | #B45016 | — |
+| Restaurant | `restaurant` | #B45016 | — |
+| Convenience Store | `convenience-store` | #B45016 | — |
+| Picnic Area | `picnic-area` | #197452 | — |
+| Campground | `campground` | #197452 | — |
+| Lodging | `lodging` | #7051A4 | — |
+| Restroom | `restroom` | #7051A4 | — |
+| Parking Area | `parking-area` | #1864BD | — |
+| Gas Station | `gas-station` | #33475B | — |
+| Bike Trail | `bike-trail` | #1864BD | — |
+| Summit | `summit` | #8C5637 | — |
+| Scenic Area | `scenic-area` | #197452 | — |
+| Trail Head | `trail-head` | #197452 | — |
+| Bridge | `bridge` | #33475B | — |
+| Tunnel | `tunnel` | #33475B | — |
+| Crossing | `crossing` | #33475B | — |

@@ -30,7 +30,8 @@ export function createServiceRegistry({ onError = () => {} } = {}) {
   }
 
   function snapshot(key) {
-    return Object.freeze({ id: key.id, available: !!visible(key) });
+    // Initial and subsequent subscribers share one immutable identity per registration.
+    return visible(key)?.availability ?? Object.freeze({ id: key.id, available: false });
   }
 
   function channelFor(key) {
@@ -62,7 +63,10 @@ export function createServiceRegistry({ onError = () => {} } = {}) {
         if (key.validate && !key.validate(implementation)) {
           throw extensionError(extensionErrorCodes.serviceKeyInvalid, `Invalid implementation for service "${key.id}"`, { serviceId: key.id });
         }
-        const record = { key, implementation, owner: scope };
+        const record = {
+          key, implementation, owner: scope,
+          availability: Object.freeze({ id: key.id, available: true }),
+        };
         if (!pending.has(key)) pending.set(key, new Set());
         pending.get(key).add(record);
         stage({
