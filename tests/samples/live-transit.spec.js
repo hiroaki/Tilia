@@ -1587,7 +1587,7 @@ for (const [width,height] of [[1024,500],[390,844],[320,568],[320,720]]) {
   test.describe("group boundaries at "+width+"x"+height, () => {
     test.use({viewport:{width,height},hasTouch:width<640,reducedMotion:"reduce"});
     test("the pinned path gives way to the next path and stop before any focus change",async ({page})=>{
-      const ids = ["ＣＨ０１","都０１（Ｔ０１）","業10","東16","門33","橋63","上46"];
+      const ids = ["ＣＨ０１","都０１（Ｔ０１）","業10","東16","門33","橋63","海０１（ＫＭ０１）"];
       const tables = {
         routes:"route_id,route_short_name\n"+ids.map((id,i)=>i+","+id).join("\n"),
         trips:"route_id,trip_id,trip_headsign,shape_id\n"+ids.map((_,i)=>[i,"T"+i,"東口","S"].join(",")).join("\n"),
@@ -1624,6 +1624,9 @@ for (const [width,height] of [[1024,500],[390,844],[320,568],[320,720]]) {
       };
       expect(await first.locator(".transit-route-number").evaluate(lines)).toBe(1);
       expect(await choices.nth(1).getByText("（Ｔ０１）",{exact:true}).evaluate(lines)).toBe(1);
+      const alternate = frame.getByText("（ＫＭ０１）",{exact:true});
+      expect(await alternate.evaluate(lines)).toBe(1);
+      expect(await alternate.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
       expect(await rail.locator(".transit-plate").first().evaluate(lines)).toBe(1);
       const reveal = el => el.evaluate(node=>{
         node.scrollIntoView({block:"start"});

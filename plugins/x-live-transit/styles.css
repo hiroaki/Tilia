@@ -533,6 +533,13 @@ ul + .transit-change { border-top: 1px solid var(--line); border-bottom: 0; }
 .transit-board-label { color: #364850; font-weight: 600; font-size: var(--label); white-space: nowrap; }
 .transit-board-point { stroke-dasharray: 5 2; }
 .transit-route-number > span { display:block; }
+.transit-route-number > span + span {
+  /* Fit a parenthesized six-character code in the narrowest 66px sign. */
+  font-size: 12px;
+  letter-spacing: -0.09em;
+  word-break: normal;
+  line-break: strict;
+}
 .transit-stop-name { min-width:0; flex:1; }
 
 @media (max-width: 640px) {
