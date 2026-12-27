@@ -2,10 +2,10 @@ import { test, expect } from "@playwright/test";
 import { snapshot } from "../helpers/live-transit.js";
 import { zipSync, strToU8 } from "../../plugins/x-live-transit/vendor/fflate/browser.js";
 
-function gtfs(secondary = false) {
+function gtfs(secondary = false, headsign = "東") {
   return Buffer.from(zipSync(Object.fromEntries(Object.entries({
     routes: "route_id,route_short_name\nR," + (secondary ? "別01" : "都01") + "\n",
-    trips: "route_id,trip_id,direction_id,trip_headsign,shape_id\nR,A,0,東,S\nR,B,1,西,\n",
+    trips: "route_id,trip_id,direction_id,trip_headsign,shape_id\nR,A,0," + headsign + ",S\nR,B,1,西,\n",
     stops: 'stop_id,stop_name,stop_lat,stop_lon\nX,"東,入口",35.68,139.76\nY,西口,35.69,139.77\n',
     stop_times: "trip_id,stop_id,stop_sequence\nA,Y,20\nA,X,10\nB,Y,1\n",
     shapes: "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\nS,35.68,139.76,1\nS,35.69,139.77,2\n",
@@ -358,7 +358,7 @@ test("shared paths compare then narrow, exact coincident marker stays above, pan
 
 test("bus and stop are independently clickable and blank clicks clear focus only", async ({page}) => {
   await page.setViewportSize({ width: 1100, height: 750 });
-  await page.route("**/ToeiBus-GTFS.zip", route => route.fulfill({ body: gtfs() }));
+  await page.route("**/ToeiBus-GTFS.zip", route => route.fulfill({ body: gtfs(false, "東京ビッグサイト") }));
   await page.route("**/realtime/ToeiBus", route => route.fulfill({body: Buffer.from(snapshot([
     ["exact", 35.68, 139.76, { trip:"A", sequence:20, status:2, stop:"Y" }],
     ["unknown", 35.67, 139.75, { trip:"n/a", sequence:20, status:2, stop:"Y" }],
@@ -386,8 +386,10 @@ test("bus and stop are independently clickable and blank clicks clear focus only
   await expect(page.getByRole("button",{name:"東,入口",exact:true})).toHaveAttribute("aria-pressed","true");
   await displaced.locator(".transit-bus-icon").click();
   const info = page.locator(".transit-vehicle-info");
-  await expect(info.locator("small.transit-vehicle-meta")).toHaveText("車両 exact");
-  await expect(info.locator(".transit-vehicle-title")).not.toContainText("exact");
+  await expect(info.locator("small.transit-vehicle-meta")).toHaveText("都営バス · 車両 exact");
+  const title = info.locator(".transit-vehicle-title");
+  await expect(title).toHaveText("都01 · 東京ビッグサイト");
+  expect(await title.evaluate(el => el.clientHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)))).toBe(true);
   await expect(info.getByRole("button",{name:"この経路を表示"})).toHaveCount(0);
   await expect(info).toBeVisible();
   await expect(page.getByLabel("系統").and(page.locator("select"))).toHaveValue("都01");
@@ -403,6 +405,8 @@ test("bus and stop are independently clickable and blank clicks clear focus only
   await expect(pane).toHaveAttribute("style", before);
   await page.locator(".transit-bus-icon").last().click();
   await expect(info).toContainText("次の停留所：不明");
+  await expect(title).toHaveText("都営バス");
+  await expect(info.locator(".transit-vehicle-meta")).toHaveText("車両 unknown");
   await expect(info.getByRole("button",{name:"この経路を表示"})).toHaveCount(0);
 });
 

@@ -235,10 +235,11 @@ export default {
       if (vehiclePopup) {
         const title = document.createElement("strong");
         title.className = "transit-vehicle-title";
-        title.textContent = [vehicle.feed.label, description].filter(Boolean).join(" · ");
+        title.textContent = description || vehicle.feed.label;
         const metadata = document.createElement("small");
         metadata.className = "transit-vehicle-meta";
-        metadata.textContent = tr("車両 ", "Vehicle ") + vehicle.key;
+        metadata.textContent = [description ? vehicle.feed.label : "", tr("車両 ", "Vehicle ") + vehicle.key]
+          .filter(Boolean).join(" · ");
         vehicleText.dataset.freshness = age.reason;
         clockMeasured = age.measured;
         updatePopupClock();

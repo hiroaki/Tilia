@@ -153,7 +153,7 @@ svg:has(.transit-network-shape) {
   max-inline-size: 7.5em;
   text-wrap: balance;
 }
-.transit-vehicle-title { font-size: 16px; }
+.transit-vehicle-title { display: block; font-size: 16px; text-wrap: balance; }
 .transit-vehicle-info small { display: block; color: #425465; font-size: 12px; }
 .transit-vehicle-info p {
   color: var(--clock-ink);
