@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("leaflet", () => import("./helpers/leaflet-ui.js"));
 import { uiFixture, byClass, settle } from "./helpers/production-ui.js";
+import { graph } from "./helpers/module-audit.js";
 import { builtinPluginCatalog } from "../src/builtins.js";
 import gpxPlugin from "../src/plugins/domains/gpx.js";
 import { semanticError, semanticErrorCodes } from "../src/domains/errors.js";
@@ -30,6 +31,11 @@ function change(name, value) {
 }
 
 describe("Route Search preview and import", () => {
+  it("keeps preview and search independent of the GPX marker implementation", async () => {
+    const dependencies = await graph(["plugins/x-route-search/loader.js"]);
+    expect(dependencies.has("src/gpx/route-point-icon.js")).toBe(false);
+  });
+
   it.each([
     [{ geometry: null }, "Route 1 in the service response was skipped because its geometry is invalid."],
     [
@@ -92,7 +98,10 @@ describe("Route Search preview and import", () => {
     expect(line()).not.toBe(firstLine);
     expect(f.map.layers.has(firstLine)).toBe(false);
     expect(instructions()).toHaveLength(3);
-    expect(instructions().every(marker => !marker.options.interactive)).toBe(true);
+    for (const marker of instructions()) {
+      expect(marker.options).toMatchObject({ interactive: false, keyboard: false });
+      expect(marker.options.pane).not.toBe(line().options.pane);
+    }
     change("type-routes", true);
     expect(instructions()).toHaveLength(3);
     change("type-tracks", false);

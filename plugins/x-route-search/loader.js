@@ -187,7 +187,6 @@ export const routeSearchPlugin = {
     const { profileOptions, initialProfile } = resolveRouteProfileOptions(options);
     const languages = routeLanguageOptions(options.instructionLanguages);
     const profileName = `tilia-route-profile-${++nextFormId}`;
-    context.styles.use({ id: "tilia-gpx", href: new URL("../../src/gpx/styles.css", import.meta.url).href });
     const preview = createRoutePreview(context);
 
     const state = {
