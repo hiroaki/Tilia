@@ -271,3 +271,116 @@ for (const route of [false, true]) {
     });
   });
 }
+
+const tripPoints = tag => ["Bri\ndge", "flag, BLUE", "Local\nHut", "Summit", "Local Hut", "Pin, Blue"].map((symbol, i) =>
+  `<${tag} lat="35.68" lon="139.7${i}"><ele>${100 + i}</ele><time>2025-01-02T03:04:05Z</time>
+    <name>Stop ${i}</name><desc>Note ${i}</desc><sym>${symbol}</sym></${tag}>`).join("");
+const trip = `<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
+  ${tripPoints("wpt")}<rte><name>Walk</name>${tripPoints("rtept")}</rte></gpx>`;
+
+const documents = page => page.evaluate(() => {
+  const { app } = window.lifecycle;
+  return app.entries.list().map(({ id }) => app.domains.gpx.getDocument(id).document);
+});
+
+for (const route of [false, true]) {
+  const kind = route ? "Route Point" : "Waypoint";
+  test(`${kind} symbol edits round-trip through history, Save Copy, export and file import`, async ({ page }, info) => {
+    const { number, symbol, dialog, picker, undo } = await start(page, route, trip);
+    const [original] = await documents(page);
+    const expected = structuredClone(original);
+    const points = route ? expected.routes[0].points : expected.waypoints;
+    const rows = page.getByRole("table", { name: route ? "Route points" : "Waypoints" }).locator("tbody tr");
+    const cell = i => rows.nth(i).locator(".tilia-symbol-cell");
+    const redo = button(page, "Redo");
+    const ok = button(dialog, "OK");
+    const raw = picker.getByLabel("Symbol value");
+
+    await number.dblclick();
+    await ok.click();
+    await expect(undo).toBeDisabled();
+    expect(await symbol.getAttribute("aria-label")).toContain("Bri\ndge");
+    for (const i of [1, 2, 4]) {
+      await rows.nth(i).locator("th button").dblclick();
+      points[i].name = "Renamed " + i;
+      await dialog.getByLabel("Name", { exact: true }).fill(points[i].name);
+      await ok.click();
+      expect(await cell(i).getAttribute("aria-label")).toContain(points[i].symbol);
+    }
+    await number.dblclick();
+    const field = dialog.getByLabel("Symbol", { exact: true });
+    await expect(field).toHaveValue("Bridge");
+    await expect(field).toHaveAttribute("aria-description", "Default flag");
+    await button(dialog, "Choose symbol").press("Enter");
+    await picker.getByRole("searchbox").fill("橋");
+    await page.keyboard.press("Enter");
+    await ok.click();
+    points[0].symbol = "Bridge";
+    await expect(symbol).toHaveAttribute("aria-label", /: Bridge$/);
+
+    await cell(3).press("F2");
+    await button(picker, "Clear").click();
+    await button(picker, "Apply").click();
+    delete points[3].symbol;
+    await expect(cell(3)).toHaveAttribute("aria-label", /: Not set$/);
+    await cell(5).press("F2");
+    points[5].symbol = "My & <Bridge>";
+    await raw.fill(points[5].symbol);
+    await raw.press("Enter");
+    if (route) {
+      await button(page, "Move Up").click();
+      [points[4], points[5]] = [points[5], points[4]];
+      await expect(cell(4)).toHaveAttribute("aria-label", /: My & <Bridge>$/);
+      await undo.click();
+    }
+    await expect(cell(5)).toHaveAttribute("aria-label", /: My & <Bridge>$/);
+    await undo.click();
+    await expect(cell(5)).toHaveAttribute("aria-label", /: Pin, Blue$/);
+    await undo.click();
+    await expect(cell(3)).toHaveAttribute("aria-label", /: Summit$/);
+    await undo.click();
+    expect(await symbol.getAttribute("aria-label")).toContain("Bri\ndge");
+    for (let i = 0; i < 3; i++) await undo.click();
+    await expect(undo).toBeDisabled();
+    for (let i = 0; i < (route ? 7 : 6); i++) await redo.click();
+    await expect(redo).toBeDisabled();
+    expect(await documents(page)).toEqual([original]);
+    await button(page, "Save Copy").click();
+    await expect(button(page, "Start Edit")).toBeEnabled();
+    const [source, copy] = await documents(page);
+    expect(source).toEqual(original);
+    expect(copy.waypoints).toEqual(expected.waypoints);
+    expect(copy.routes).toEqual(expected.routes);
+
+    await page.evaluate(async () => {
+      const { app } = window.lifecycle;
+      for (const id of ["x-gpx-export", "tilia-gpx-input", "tilia-file-import"]) await app.use(id);
+    });
+    await button(page, "GPX export").click();
+    await page.getByRole("combobox", { name: "Layer", exact: true }).selectOption({ label: "Trip (edited).gpx" });
+    const pending = page.waitForEvent("download");
+    await button(page, "Export GPX").click();
+    const file = info.outputPath("roundtrip.gpx");
+    await (await pending).saveAs(file);
+    await page.locator('.tilia-file-import-control input[type="file"]').setInputFiles(file);
+    await expect.poll(async () => (await documents(page)).length).toBe(3);
+    const reloaded = (await documents(page))[2];
+    expect(reloaded.waypoints).toEqual(copy.waypoints);
+    expect(reloaded.routes).toEqual(copy.routes);
+  });
+
+  test(`${kind} session cancel discards accepted symbol edits`, async ({ page }) => {
+    const { symbol, picker, undo } = await start(page, route, trip);
+    const before = await documents(page);
+    await symbol.press("F2");
+    await picker.getByRole("button", { name: /Flag, Red/ }).click();
+    await button(picker, "Apply").click();
+    await expect(undo).toBeEnabled();
+    await button(page, "Cancel").click();
+    await button(page, "Start Edit").click();
+    await page.getByRole("tab", { name: route ? "Routes" : "Waypoints" }).click();
+    expect(await symbol.getAttribute("aria-label")).toContain("Bri\ndge");
+    await expect(undo).toBeDisabled();
+    expect(await documents(page)).toEqual(before);
+  });
+}

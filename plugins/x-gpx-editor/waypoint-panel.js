@@ -204,6 +204,9 @@ export function openWaypointDialog({ container, scope, bindPreview, point, onClo
   form.noValidate = true;
   const entry = recordType === "GPX name";
   const attributesOnly = recordType === "Route" || recordType === "Track";
+  // The single-line control can display an imported "Bri\ndge" as "Bridge".
+  // Only typing or choosing a symbol changes the value used for preview and OK.
+  let symbolValue = point.symbol ?? "";
   const inputs = fields.filter(({ property }) => property === "name" ||
     (!entry && (!attributesOnly || property === "description"))).map(field => {
     const label = document.createElement("label");
@@ -224,25 +227,29 @@ export function openWaypointDialog({ container, scope, bindPreview, point, onClo
       row.append(label, trigger, input);
       form.append(row);
       const refresh = bindPreview(scope, resolve => {
-        const symbol = resolve(input.value);
+        const symbol = resolve(symbolValue);
         paintSymbolMask(preview, symbol);
         input.setAttribute("aria-description", symbol.name ?? "Default flag");
       });
+      const updateSymbol = () => {
+        symbolValue = input.value;
+        refresh();
+      };
       listen(scope, trigger, "click", () => {
         if (trigger.getAttribute("aria-expanded") === "true") return;
         openSymbolPicker({
-          trigger, dialog, owner: scope, bindPreview, value: input.value, report,
-          accept(next) { input.value = next; refresh(); },
+          trigger, dialog, owner: scope, bindPreview, value: symbolValue, report,
+          accept(next) { input.value = next; updateSymbol(); },
         });
       }, report);
-      listen(scope, input, "input", refresh, report);
+      listen(scope, input, "input", updateSymbol, report);
       refresh();
     } else {
       label.append(input);
       form.append(label);
     }
     if (field.property === "name") input.autofocus = true;
-    return { field, input, initial: input.value };
+    return { field, input, initial: field.property === "symbol" ? symbolValue : input.value };
   });
   const message = document.createElement("div");
   message.className = "tilia-waypoint-error";
@@ -269,11 +276,12 @@ export function openWaypointDialog({ container, scope, bindPreview, point, onClo
     const patch = {};
     let invalid;
     for (const { field, input, initial } of inputs) {
-      const changed = input.value !== initial;
+      const value = field.property === "symbol" ? symbolValue : input.value;
+      const changed = value !== initial;
       const result = entry
         ? (!changed ? {} : input.value.trim() ? { value: input.value } : { error: "Enter a GPX name." })
         : input.validity.badInput || (changed && input.validity.stepMismatch) ?
-        { error: "Enter a valid value." } : changed ? readField(field.property, input.value) : {};
+        { error: "Enter a valid value." } : changed ? readField(field.property, value) : {};
       describeInvalidInput(input, result.error, message.id);
       if (result.error) invalid ??= { input, error: result.error };
       else if (Object.hasOwn(result, "value")) patch[field.property] = result.value;
