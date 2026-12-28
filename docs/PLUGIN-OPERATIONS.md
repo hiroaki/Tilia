@@ -370,7 +370,11 @@ See [development workflows](DEVELOPMENT.md) for test/server commands. The [runti
 
 ## GPX symbol sets v1
 
-This optional service supplies artwork for existing GPX point symbols. This stage defines the contract and resolver. Map and panel integration will follow. Import the key from the same public entry as the application. This example provides only a campsite icon to an existing app.
+This optional service lets you replace artwork for any of the 24 symbols in the built-in GPX catalog. Waypoint pins and route point signs on the map use the same artwork as the corresponding Layers rows, popups, and previews beside the `Symbol` field in the edit dialogs. Track point popups continue to display symbols as text.
+
+Missing or invalid artwork in an external set falls back to the built-in artwork for that symbol. Removing the provider restores the built-in artwork. Missing or unrecognized GPX `sym` values use a display-only default flag. Artwork changes affect presentation only and leave GPX values, normalization, saved data, selection, and edit history unchanged.
+
+Import the key from the same public entry as the application. This example provides only a campsite icon to an existing app.
 
 ```js
 import { gpxSymbolSetKey } from "/src/index.js";
