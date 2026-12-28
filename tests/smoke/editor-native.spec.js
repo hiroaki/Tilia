@@ -766,7 +766,7 @@ for (const canvas of [false, true]) {
             } else {
               if (interactive) result.interactiveRoutes++;
               if (options.className === "tilia-gpx-editor-draft-route") result.routes.push([layer.getLatLngs().length, options.dashArray]);
-              else if (options.icon?.options.className === "tilia-route-point-marker") result.routePoints.push(options.icon.options.html);
+              else if (options.icon?.options.className === "tilia-route-point-marker") result.routePoints.push(layer.getElement().textContent);
             }
           }
         } else if (layer.options.title) result.originals.push(layer.options.title);
@@ -1110,7 +1110,7 @@ for (const failWithdrawal of [false, true]) {
         name: "Shutdown source.gpx", waypoints: [{ name: "Original waypoint", lat: 35.68, lon: 139.76 }],
       });
     });
-    await expect(page.locator('img[title="Original waypoint"]')).toHaveCount(1);
+    await expect(page.locator('.tilia-waypoint-pin[title="Original waypoint"]')).toHaveCount(1);
     await page.getByRole("button", { name: "GPX Editor", exact: true }).click();
     const result = await page.getByRole("button", { name: "Start Edit", exact: true }).evaluate(async (button, failWithdrawal) => {
       const { app, map } = window.editorHarness;

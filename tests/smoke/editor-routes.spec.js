@@ -214,7 +214,7 @@ for (const renderer of ["svg", "canvas"]) {
     expect(await command(page, "route-point-patch", { routeId: multi, pointId: second, patch: { lat: 35.685 } })).toMatchObject({ applied: true });
     expect(await calls()).toEqual([[line, "setLatLngs"], [instances[second], "setLatLng"]]);
     expect(await command(page, "route-point-move", { routeId: multi, pointId: second, toIndex: 0 })).toMatchObject({ applied: true });
-    expect(await calls()).toEqual([[line, "setLatLngs"], [instances[second], "setIcon"], [instances[first], "setIcon"]]);
+    expect(await calls()).toEqual([[line, "setLatLngs"]]);
     await expect(selected(page)).toHaveAttribute("data-route-point-id", second);
     await expect(marker(page, second)).toHaveText("1");
     await expect(marker(page, first)).toHaveAttribute("aria-label", "Route Point 2");
@@ -444,7 +444,7 @@ test("Routes supports an empty GPX and displays existing data above both advisor
 for (const renderer of ["svg", "canvas"]) {
   test(`synchronous Cancel during Route removal or icon update stops further presentation (${renderer})`, async ({ page }) => {
     await prepare(page, renderer);
-    for (const event of ["layerremove", "setIcon"]) {
+    for (const event of ["layerremove", "renumber"]) {
       await start(page);
       await tab(page, "Routes").click();
       const outcome = await button(page, "Cancel").evaluate(async (cancel, event) => {
@@ -465,12 +465,12 @@ for (const renderer of ["svg", "canvas"]) {
           session.editRoute({ type: "route-delete", routeId: route.id });
         } else {
           for (const marker of layers) {
-            const setIcon = marker.setIcon;
-            marker.setIcon = function (icon) {
+            const icon = marker.getIcon();
+            const setNumber = icon.setNumber;
+            icon.setNumber = function (...args) {
               calls++;
-              setIcon.call(this, icon);
+              setNumber.apply(this, args);
               cancel.click();
-              return this;
             };
           }
           session.editRoute({ type: "route-point-move", routeId: route.id, pointId: route.points[0].id, toIndex: 2 });

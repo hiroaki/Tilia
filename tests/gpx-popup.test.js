@@ -69,6 +69,7 @@ describe("GPX point popup terminology", () => {
         "Name", "Viewpoint",
         "Latitude", "35.123457",
         "Longitude", "135.765432",
+        "Symbol", "Not set",
       ]);
     } finally {
       if (originalDocument === undefined) {

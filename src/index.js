@@ -17,5 +17,6 @@ export { RenderingError, renderingErrorCodes } from './rendering/index.js';
 export { panelServiceKey } from "./plugins/contracts/panel.js";
 
 export { gpxQueryServiceKey } from "./plugins/contracts/gpx-query.js";
+export { gpxSymbolSetKey } from "./plugins/contracts/gpx-symbol-set.js";
 
 export { applicationErrorCodes } from "./application-errors.js";

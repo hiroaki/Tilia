@@ -40,7 +40,7 @@ function createPopupContent(title, rows, detail = "") {
 
   const body = document.createElement("div");
   body.className = "tilia-popup-body";
-  for (const [label, value] of rows) {
+  for (const [label, value, decorate] of rows) {
     const row = document.createElement("div");
     row.className = "tilia-popup-row";
 
@@ -51,6 +51,7 @@ function createPopupContent(title, rows, detail = "") {
     const valueNode = document.createElement("strong");
     valueNode.className = "tilia-popup-value";
     valueNode.textContent = value;
+    decorate?.(valueNode);
 
     row.appendChild(labelNode);
     row.appendChild(valueNode);
@@ -68,26 +69,31 @@ function createPopupContent(title, rows, detail = "") {
   return root;
 }
 
-function extraPointRows(point) {
+function extraPointRows(point, bindSymbol) {
+  const symbol = point?.symbol;
+  const text = typeof symbol === "string" && symbol.trim() ? symbol : "Not set";
   return [
     ...(Object.hasOwn(point ?? {}, "elevation") ? [["Elevation", formatElevation(point.elevation)]] : []),
     ...(Object.hasOwn(point ?? {}, "timestamp") ? [["Time", formatDateTime(point.timestamp)]] : []),
     ...(point?.description ? [["Description", point.description]] : []),
-    ...(point?.symbol ? [["Symbol", point.symbol]] : []),
+    ["Symbol", text, element => {
+      element.className += " tilia-gpx-popup-symbol";
+      bindSymbol?.(element, symbol);
+    }],
   ];
 }
 
-export function createWaypointPopupContent(sourceName, waypoint) {
+export function createWaypointPopupContent(sourceName, waypoint, bindSymbol) {
   return createPopupContent(sourceName || "Waypoint", [
     ["Type", "Waypoint"],
     ["Name", waypoint?.name || "Unnamed waypoint"],
     ["Latitude", formatCoordinate(waypoint?.lat)],
     ["Longitude", formatCoordinate(waypoint?.lon)],
-    ...extraPointRows(waypoint),
+    ...extraPointRows(waypoint, bindSymbol),
   ]);
 }
 
-export function createRoutePointPopupContent(source, routePoint, locator) {
+export function createRoutePointPopupContent(source, routePoint, locator, bindSymbol) {
   const routeIndex = locator?.routeIndex;
   const route = Number.isInteger(routeIndex) ? source?.routes?.[routeIndex] : null;
   return createPopupContent(source?.name || "Route point", [
@@ -96,7 +102,7 @@ export function createRoutePointPopupContent(source, routePoint, locator) {
     ["Name", routePoint?.name || "Unnamed route point"],
     ["Latitude", formatCoordinate(routePoint?.lat)],
     ["Longitude", formatCoordinate(routePoint?.lon)],
-    ...extraPointRows(routePoint),
+    ...extraPointRows(routePoint, bindSymbol),
   ]);
 }
 

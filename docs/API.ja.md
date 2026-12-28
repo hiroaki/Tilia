@@ -498,6 +498,7 @@ Layers の **Fit** は canonical GPX データから対象の範囲や地点（�
 | `defineDomainKey({ id })` | 識別子を定義。アプリケーションのドメインファサードを作るものではない |
 | `defineServiceKey({ id, validate = null, createFacade })` | サービス契約を定義。`createFacade`は必須 |
 | `statusServiceKey`, `panelServiceKey`, `gpxQueryServiceKey` | プラグイン向け共有サービス契約 |
+| `gpxSymbolSetKey` | 任意のGPX図柄セット用サービス。同期の `getSet()` が不変のJSON文字列を返す。[契約と例](PLUGIN-OPERATIONS.ja.md#gpx-symbol-set) |
 | `cloneAndFreezePlainData(value, path = "snapshot")` | `null`、`undefined`、文字列、真偽値、有限数、配列、プレーンオブジェクトを複製し不変化。Date、Blob、Mapなどは拒否 |
 
 型付きIDは小文字の英数字をハイフンで区切ります。同じIDで別々に作ったキーは別の識別子です。提供側と利用側で契約キーを共有してください。プレーンデータのスナップショットには循環参照を含められません。

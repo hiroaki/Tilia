@@ -92,7 +92,7 @@ test("same Waypoint from a marker and a passive replacement keep ordinary placem
   // from its visible marker after dismissing just the popup.
   await page.locator(".leaflet-popup-close-button").click();
   await page.evaluate(() => { window.phase4h.map.setView([35, 135], 13, { animate: false }); window.pans.length = 0; });
-  await page.locator('img.leaflet-marker-icon[title="Edge"]').click();
+  await page.locator('.tilia-waypoint-pin[title="Edge"]').click();
   await paint(page);
   expect(await geometry(page)).toMatchObject({ kind: "waypoint", gap: -92, zoom: 13, pans: [] });
   await page.evaluate(async () => {

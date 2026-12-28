@@ -1,3 +1,4 @@
+import { paintSymbolMask } from "./symbols/mask.js";
 import { domainMount, requestFromLayers } from "../ui/domain-mount.js";
 import { mountLayerDisclosure } from "../ui/layer-disclosure.js";
 import { listen, node } from "../ui/scoped-dom.js";
@@ -36,6 +37,7 @@ export function mountGpxRow(input) {
   const state = input.treeState ?? createGpxTreeState();
   const model = domainMount({ ...input, domain: gpx });
   let structure, structuralScope, viewRevision, projections = [], colorProjections = [], buttons = [];
+  const symbolProjections = [];
   let disclosures = [], summary;
   const renderExpansion = () => {
     for (const { project } of disclosures) project();
@@ -89,6 +91,7 @@ export function mountGpxRow(input) {
     structure = data; void structuralScope?.dispose().catch(report); container.replaceChildren();
     leading?.replaceChildren();
     if (header !== container) header.replaceChildren();
+    symbolProjections.length = 0;
     disclosures = [];
     structuralScope = scope.child({ label: "gpx-tree" }); projections = []; colorProjections = []; buttons = [];
     const child = structuralScope;
@@ -110,6 +113,22 @@ export function mountGpxRow(input) {
       const hasColor = target.kind === "track" || target.kind === "route";
       const nameGroup = hasColor ? node(parent, "span", "tilia-gpx-color-name") : parent;
       const button = node(nameGroup, "button", className, label); button.type = "button"; buttons.push({ button, target });
+      if (target.kind === "route-point" || target.kind === "waypoint") {
+        let previous;
+        const projectSymbol = view => {
+          const symbol = input.resolveSymbol(resolveGpxTarget(view.snapshot.data, target).symbol);
+          if (previous === symbol) return;
+          paintSymbolMask(button, symbol);
+          button.title = symbol.name ?? "Default flag";
+          button.setAttribute("aria-description", button.title);
+          // The fixed-color GPX names include the color after the comma.
+          if (symbol.fixedColor) button.dataset.symbolColor = symbol.name.split(", ")[1];
+          else delete button.dataset.symbolColor;
+          previous = symbol;
+        };
+        projections.push(projectSymbol);
+        symbolProjections.push(projectSymbol);
+      }
       let picker;
       if (hasColor) {
         const colorSlot = node(nameGroup, "span", "tilia-gpx-color-slot");
@@ -288,15 +307,27 @@ export function mountGpxRow(input) {
     });
   });
   scope.defer(() => subscription.unsubscribe(), { retry: "safe" });
+  input.subscribeSymbols?.(() => model.update(view => {
+    for (const project of symbolProjections) project(view);
+  }));
   subscribeColors?.(() => model.update(renderColors));
   model.update(render);
 }
-export function mountGpxPopup({ container, selection, gpx }) {
+export function mountGpxPopup({ container, selection, gpx, resolveSymbol, subscribeSymbols }) {
+  function bindSymbol(element, raw) {
+    const refresh = () => {
+      const symbol = resolveSymbol(raw);
+      paintSymbolMask(element, symbol);
+      if (!symbol.name) element.setAttribute("aria-description", "Default flag");
+    };
+    refresh();
+    subscribeSymbols(refresh);
+  }
   const view = gpx.get(selection.entryId), document = view.snapshot.data;
   const ref = selection.ref;
   const value = resolveGpxTarget(document, ref);
-  if (ref.kind === "waypoint") container.appendChild(createWaypointPopupContent(document.name, value));
-  else if (ref.kind === "route-point") container.appendChild(createRoutePointPopupContent(document, value, ref));
+  if (ref.kind === "waypoint") container.appendChild(createWaypointPopupContent(document.name, value, bindSymbol));
+  else if (ref.kind === "route-point") container.appendChild(createRoutePointPopupContent(document, value, ref, bindSymbol));
   else if (ref.kind === "track-point") {
     const samples = gpx.getPresentationProfile(selection.entryId, { target: { kind: "track", trackIndex: ref.trackIndex } }).profiles[0].samples;
     const sample = samples.find((s) => s.locator.segmentIndex === ref.segmentIndex && s.locator.pointIndex === ref.pointIndex);

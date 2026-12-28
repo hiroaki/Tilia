@@ -460,6 +460,7 @@ Synchronous app lifecycle calls from plugin setup/cleanup reject with `PLUGIN_LI
 | `defineDomainKey({ id })` | Define an identity; does not create an application domain facade |
 | `defineServiceKey({ id, validate = null, createFacade })` | Define a service contract; `createFacade` is required |
 | `statusServiceKey`, `panelServiceKey`, `gpxQueryServiceKey` | Shared service contracts for plugins |
+| `gpxSymbolSetKey` | Optional GPX artwork service. Synchronous `getSet()` returns an immutable JSON string. [Contract and example](PLUGIN-OPERATIONS.md#gpx-symbol-set) |
 | `cloneAndFreezePlainData(value, path = "snapshot")` | Clone/freeze `null`, `undefined`, strings, booleans, finite numbers, arrays, and plain objects; rejects objects such as Date, Blob, and Map |
 
 Typed IDs use lowercase alphanumeric words separated by hyphens. Independently created keys with the same ID are distinct; share contract keys between providers and consumers. Plain-data snapshots cannot contain cyclic references.

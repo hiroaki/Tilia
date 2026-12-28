@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="25" height="46" viewBox="0 0 25 46">
+  <radialGradient id="shade">
+    <stop stop-opacity=".28"/>
+    <stop offset="1" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="blue" x2="0" y2="1">
+    <stop stop-color="#298bd1"/>
+    <stop offset="1" stop-color="#1162a6"/>
+  </linearGradient>
+  <ellipse cx="12.5" cy="41" rx="10" ry="5" fill="url(#shade)"/>
+  <!-- Paint over the inner half of the stroke. The white tip ends at (12.5, 41). -->
+  <path d="M12.5 40 C10.5 37 1 22 1 13.5 A11.5 11.5 0 0 1 24 13.5 C24 22 14.5 37 12.5 40Z"
+        stroke="white" stroke-width="2" stroke-linejoin="round" paint-order="stroke fill" fill="url(#blue)"/>
+  <circle cx="12.5" cy="13.5" r="9.5" fill="white"/>
+</svg>

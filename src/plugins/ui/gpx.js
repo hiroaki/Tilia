@@ -1,3 +1,4 @@
+import { watchGpxSymbols } from "../contracts/gpx-symbol-set.js";
 import { gpxDomainKey } from "../../domains/keys.js";
 import { gpxRouteLineVisibilityKey } from "../contracts/gpx-route-line-visibility.js";
 import { gpxLayerColorKey } from "../contracts/gpx-layer-color.js";
@@ -5,7 +6,16 @@ import { createGpxTreeState, resetGpxTreeState, mountGpxRow, mountGpxPopup } fro
 import { reportError } from "../../ui/scoped-dom.js";
 export default Object.freeze({
   id: "tilia-gpx-ui", requires: ["tilia-gpx-domain"],
-  setup(context) {
+  async setup(context) {
+    let resolveSymbol;
+    const symbolViews = new Set();
+    await watchGpxSymbols(context, resolve => {
+      resolveSymbol = resolve;
+      for (const refresh of symbolViews) {
+        try { refresh(); } catch (error) { reportError(context, error); }
+      }
+    });
+    if (!context.scope.alive) return;
     const gpx = context.domains.require(gpxDomainKey);
     const report = (error) => reportError(context, error);
     context.styles.use({ id: "tilia-gpx", href: new URL("../../gpx/styles.css", import.meta.url).href });
@@ -36,7 +46,15 @@ export default Object.freeze({
       input.scope.defer(() => scope.dispose(), { retry: "safe" });
       scope.defer(() => { input.scope.signal.removeEventListener("abort", close); input.container.replaceChildren(); input.leading?.replaceChildren(); input.header?.replaceChildren(); }, { retry: "safe" });
       if (!input.scope.alive) { close(); return; }
-      build({ ...input, scope, gpx, entries: context.entries, map: context.map, selection: input.selection ?? context.selection, report });
+      build({
+        ...input, scope, gpx, entries: context.entries, map: context.map, selection: input.selection ?? context.selection, report,
+        resolveSymbol: value => resolveSymbol(value),
+        subscribeSymbols(refresh) {
+          const update = () => { if (scope.alive) refresh(); };
+          symbolViews.add(update);
+          scope.defer(() => symbolViews.delete(update));
+        },
+      });
     };
     context.contributions.layers.register(gpxDomainKey, { mount: mount((input) => mountGpxRow({
       ...input,

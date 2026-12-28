@@ -1,4 +1,4 @@
-import { DivIcon } from "leaflet";
+import { SymbolIcon } from "./symbol-icon.js";
 
 function routeNumberColor(background) {
   const [red, green, blue] = [1, 3, 5].map(offset => {
@@ -11,22 +11,47 @@ function routeNumberColor(background) {
   return blackContrast >= whiteContrast ? "#000" : "#fff";
 }
 
-class RoutePointIcon extends DivIcon {
+function numberOptions(index) {
+  const html = String(index + 1);
+  const width = 32 + html.length * 6;
+  return { html, iconSize: [width, 22], iconAnchor: [width / 2, 28] };
+}
+
+function paintColor(element, color) {
+  element.style.setProperty("--route-color", color);
+  element.style.setProperty("--route-number-color", routeNumberColor(color));
+}
+
+// Leaflet owns the marker element. Keep options current for the next add,
+// and patch only the affected part of the mounted sign.
+class RoutePointIcon extends SymbolIcon {
   createIcon(old) {
     const element = super.createIcon(old);
-    const { routeColor } = this.options;
-    element.style.setProperty("--route-color", routeColor);
-    element.style.setProperty("--route-number-color", routeNumberColor(routeColor));
+    paintColor(element, this.options.routeColor);
     return element;
   }
+
+  setColor(element, color) {
+    if (element) paintColor(element, color);
+    this.options.routeColor = color;
+  }
+
+  setNumber(element, index) {
+    const next = numberOptions(index);
+    Object.assign(this.options, next);
+    if (!element) return;
+    element.firstChild.nodeValue = next.html;
+    element.style.width = next.iconSize[0] + "px";
+    element.style.marginLeft = -next.iconAnchor[0] + "px";
+  }
 }
-export function createRoutePointIcon(pointIndex, routeColor) {
-  const label = String(pointIndex + 1), width = Math.max(18, 10 + label.length * 6);
+
+export function createRoutePointIcon(index, routeColor, symbol) {
   return new RoutePointIcon({
     className: "tilia-route-point-marker",
-    html: label,
-    iconSize: [width, 18],
-    iconAnchor: [width / 2, 24],
+    symbolClass: "tilia-route-symbol",
+    ...numberOptions(index),
     routeColor,
+    symbol,
   });
 }

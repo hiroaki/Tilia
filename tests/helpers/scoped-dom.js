@@ -7,7 +7,7 @@ function detach(node) {
 export class Element extends EventTarget {
   constructor(tag, ownerDocument) {
     super(); this.tagName = tag.toUpperCase(); this.ownerDocument = ownerDocument;
-    this.children = []; this.style = {}; this.dataset = {}; this.attributes = {};
+    this.children = []; this.style = { setProperty(name, value) { this[name] = value; } }; this.dataset = {}; this.attributes = {};
     this.className = ""; this.value = ""; this.textContent = "";
     this.classList = {
       add: (...items) => { this.className = [...new Set([...this.className.split(/\s+/), ...items])].join(" ").trim(); },
