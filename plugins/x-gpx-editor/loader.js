@@ -122,7 +122,9 @@ export const gpxEditorPlugin = {
     await watchGpxSymbols(context, resolve => {
       resolveSymbol = resolve;
       refreshPreview?.();
-      if (isCurrentSession(session)) session.routeLayers?.refreshSymbols();
+      if (!isCurrentSession(session)) return;
+      session.routeLayers?.refreshSymbols();
+      session.waypointLayers?.refreshSymbols();
     });
     if (!scopeIsOperational(context.scope)) return;
     let activeTab = "waypoints";
@@ -638,6 +640,7 @@ export const gpxEditorPlugin = {
         }
         if (!isCurrent()) return;
         initialized.waypointLayers = createWaypointLayers({
+          resolveSymbol: value => resolveSymbol(value),
           draft: initialized.draft, map, pane: draftPane.name,
           scope: scope.child({ label: "draft-waypoints" }), report,
           isActive: () => isCurrent() && canEditWaypoints(),

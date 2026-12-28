@@ -48,7 +48,7 @@ async function instrumentNavigation(page) {
 
 test('real point clicks reopen dismissed popup; empty map clears selection and Layers highlight', async ({ page }) => {
   await ready(page);
-  const marker = page.locator('img.leaflet-marker-icon[title="Waypoint A"]');
+  const marker = page.locator('.tilia-waypoint-pin[title="Waypoint A"]');
   await marker.click(); await expect(popup(page)).toBeVisible();
   expect((await selected(page)).ref.kind).toBe('waypoint');
   await page.locator('.leaflet-popup-close-button').click(); await expect(popup(page)).toHaveCount(0);
@@ -68,7 +68,7 @@ test('real point clicks reopen dismissed popup; empty map clears selection and L
 for (const kind of ['waypoint', 'route-point', 'track-point']) {
   test(`${kind} X uses the geographic center, fixed dimensions, selection pane and click-through`, async ({ page }) => {
     await ready(page);
-    if (kind === 'waypoint') await page.locator('img.leaflet-marker-icon[title="Waypoint A"]').click();
+    if (kind === 'waypoint') await page.locator('.tilia-waypoint-pin[title="Waypoint A"]').click();
     else if (kind === 'route-point') await page.locator('.tilia-route-point-marker').first().click();
     else await page.locator('[data-tilia-map-band="geometry"] path.leaflet-interactive').first().click();
     await expect(popup(page)).toBeVisible(); expect((await selected(page)).ref.kind).toBe(kind);
@@ -126,7 +126,7 @@ test('Layers category checkboxes clear affected route/waypoint selections withou
   await expect.poll(() => selected(page)).toBeNull(); await expect(popup(page)).toHaveCount(0); await expect(crosshair(page)).toHaveCount(0);
   await routes.check(); await expect(popup(page)).toHaveCount(0);
   expect(await page.evaluate(() => window.phase4h.navigation)).toEqual([]);
-  await page.locator('img.leaflet-marker-icon[title="Waypoint A"]').click(); await expect(popup(page)).toBeVisible();
+  await page.locator('.tilia-waypoint-pin[title="Waypoint A"]').click(); await expect(popup(page)).toBeVisible();
   await page.locator('.leaflet-popup-close-button').click(); await expect(popup(page)).toHaveCount(0);
   await page.evaluate(() => { window.phase4h.navigation = []; });
   await waypoints.uncheck();
@@ -170,7 +170,7 @@ test('real modal interaction consumes object and empty map clicks before backgro
   });
   await clickEmpty(page); expect((await selected(page)).ref.kind).toBe('route-point');
   await page.locator('.leaflet-popup-close-button').click(); await expect(popup(page)).toHaveCount(0);
-  await page.locator('img.leaflet-marker-icon[title="Waypoint A"]').click(); expect((await selected(page)).ref.kind).toBe('route-point');
+  await page.locator('.tilia-waypoint-pin[title="Waypoint A"]').click(); expect((await selected(page)).ref.kind).toBe('route-point');
   await page.evaluate(() => window.phase4h.app.unuse('x-phase-a-modal')); await clickEmpty(page); await expect.poll(() => selected(page)).toBeNull();
   await page.locator('.tilia-route-point-marker').first().click(); await expect(popup(page)).toBeVisible();
   await page.evaluate(() => window.phase4h.app.unuse('tilia-map-selection-presenter'));

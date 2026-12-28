@@ -1064,13 +1064,13 @@ describe("Issue 55 per-route visibility", () => {
   it("hides complete multi/single/empty routes, composes category/entry gates and preserves colors across rebuilds", async () => {
     const f = await fixture(["tilia-gpx-renderer"]), gpx = f.app.domains.gpx, entry = await gpx.create(routeVisibilityData()); await settle();
     const lines = () => [...f.map.layers].filter((l) => l instanceof Polyline);
-    const routeMarkers = () => [...f.map.layers].filter((l) => l instanceof Marker && l.options.icon);
+    const routeMarkers = () => [...f.map.layers].filter((l) => l instanceof Marker && l.options.icon?.options.className === "tilia-route-point-marker");
     const colors = () => routeMarkers().map((m) => [m.options.icon.options.html, m.options.icon.options.routeColor]);
     expect(lines()).toHaveLength(2); expect(colors()).toEqual([["1", "#0099cc"], ["2", "#0099cc"], ["1", "#0099cc"]]);
     const oldMarker = routeMarkers()[0];
     const hide = async (index, visible) => { await gpx.setRouteVisibility(entry.id, { routeIndex: index, visible }, { expectedRevision: gpx.get(entry.id).revision }); await settle(); };
     await hide(0, false); expect(lines()).toHaveLength(1); expect(colors()).toEqual([["1", "#0099cc"]]);
-    expect([...f.map.layers].filter((l) => l instanceof Marker && !l.options.icon)).toHaveLength(1);
+    expect([...f.map.layers].filter((l) => l instanceof Marker && l.options.icon?.options.className === "tilia-waypoint-pin")).toHaveLength(1);
     oldMarker.fire("click"); await settle(); expect(f.app.selection.getCurrent()).toBeNull();
     const hiddenPresentation = f.context.presentation.resolve(entry.id, { kind: "route", routeIndex: 0, revision: 2 });
     expect(hiddenPresentation.anchor).toBeNull(); expect(hiddenPresentation.highlightDescriptor).toBeNull();

@@ -39,3 +39,16 @@
   border-left: 4px solid transparent;
   transform: translateX(-50%);
 }
+
+.tilia-waypoint-pin {
+  background: url("./waypoint-pin.svg") center / 25px 46px no-repeat;
+}
+
+.tilia-waypoint-pin > .tilia-waypoint-symbol {
+  position: absolute;
+  left: 4.5px;
+  top: 5.5px;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
