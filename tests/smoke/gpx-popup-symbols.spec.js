@@ -168,7 +168,7 @@ test("Layers, map, popup and editor share artwork without reopening or editing",
   await page.getByRole("tab", { name: "Waypoints" }).click();
   await button(page, "Select waypoint 1: Stop 1").click();
   await button(page, "Edit").click();
-  const input = page.locator(".tilia-waypoint-dialog").getByLabel("Symbol");
+  const input = page.locator(".tilia-waypoint-dialog").getByLabel("Symbol", { exact: true });
   const preview = page.locator(".tilia-symbol-preview");
   const artwork = () => preview.evaluate(el => decodeURIComponent(getComputedStyle(el).maskImage));
   expect(await artwork()).toContain(custom);

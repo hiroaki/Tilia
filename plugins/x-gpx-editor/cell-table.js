@@ -45,7 +45,7 @@ export function createCellTable({ container, scope }, {
   const header = document.createElement("thead");
   const headings = document.createElement("tr");
   header.append(headings);
-  for (const label of [...(rowSelector ? ["#"] : []), ...fields.map(field => field.heading ?? field.label)]) {
+  for (const label of [...(rowSelector ? ["#", "Sym"] : []), ...fields.map(field => field.heading ?? field.label)]) {
     const heading = document.createElement("th");
     heading.scope = "col";
     heading.textContent = label;
@@ -172,6 +172,9 @@ export function createCellTable({ container, scope }, {
       heading.append(button);
       row.append(heading);
       record.select = button;
+      const symbolCell = document.createElement("td");
+      row.append(symbolCell);
+      record.symbol = rowSelector.mountSymbol(symbolCell, rowScope, id);
       listen(rowScope, button, "click", () => rowSelector.select(id), report);
       listen(rowScope, button, "dblclick", () => rowSelector.edit(id), report);
     } else {
@@ -204,9 +207,14 @@ export function createCellTable({ container, scope }, {
     list,
     errorMessage,
     showError,
+    closeSymbolPicker: () => rows.get(selected)?.symbol?.close(),
+    refreshSymbols(resolve) {
+      for (const record of rows.values()) record.symbol?.paint(resolve);
+    },
     focusFirst: () => body.querySelector(".tilia-gpx-editor-cell")?.focus(),
     update({ points, selected: nextSelected, cell, enabled: nextEnabled, positions, key = label, emptyMessage,
       resetScroll = false }) {
+      if (rowSelector) list.style.setProperty("--point-digits", Math.max(3, String(points.length).length));
       const switchList = scrollPositions !== positions || listKey !== key;
       if (switchList) {
         scrollPositions = positions;
@@ -241,6 +249,7 @@ export function createCellTable({ container, scope }, {
           button.setAttribute("aria-label", rowSelector.label(point, index));
           button.setAttribute("aria-pressed", String(point.id === selected));
           button.disabled = !enabled;
+          record.symbol.update(point, index, enabled, selected === point.id && !cell);
         } else {
           record.row.classList.toggle("tilia-gpx-editor-inspector-row-focused", point.id === selected);
         }

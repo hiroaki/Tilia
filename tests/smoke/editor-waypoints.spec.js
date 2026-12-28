@@ -260,7 +260,7 @@ for (const renderer of ["svg", "canvas"]) {
     await form.getByLabel("Longitude", { exact: true }).fill("139.7571234567");
     await form.getByLabel("Elevation").fill("");
     await form.getByLabel("Description").fill("First line\nSecond line");
-    await form.getByLabel("Symbol").fill("Crossing");
+    await form.getByLabel("Symbol", { exact: true }).fill("Crossing");
     await form.getByRole("button", { name: "OK" }).click();
     await expect(redo).toBeDisabled();
     await undo.click();

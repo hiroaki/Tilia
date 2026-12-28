@@ -312,7 +312,7 @@ test("session actions keep the tab position and empty tables reserve three data 
   const addGeometry = await verticalGeometry(add);
   const footerGeometry = await verticalGeometry(footer);
   const emptyFrame = await verticalGeometry(tableFrame);
-  await expect(waypoints.getByRole("columnheader")).toHaveText(["#", "Name", "Lat", "Lon"]);
+  await expect(waypoints.getByRole("columnheader")).toHaveText(["#", "Sym", "Name", "Lat", "Lon"]);
   await expect(waypoints.getByText("This GPX has no waypoints.")).toBeVisible();
 
   for (let count = 1; count <= 3; count++) {
@@ -339,7 +339,7 @@ test("session actions keep the tab position and empty tables reserve three data 
 
   await tab(page, "Routes").click();
   const routePoints = page.getByRole("table", { name: "Route points" });
-  await expect(routePoints.getByRole("columnheader")).toHaveText(["#", "Name", "Lat", "Lon"]);
+  await expect(routePoints.getByRole("columnheader")).toHaveText(["#", "Sym", "Name", "Lat", "Lon"]);
   await expect(routePoints.getByText("This GPX has no routes.")).toBeVisible();
   const addPoint = button(page, "Add Point");
   const addPointGeometry = await verticalGeometry(addPoint);
@@ -407,6 +407,8 @@ test("row number focus and selection are independent for keyboard and mouse", as
   await expect(last).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("Space");
   await expect(last).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Tab");
+  await expect(button(route, /Symbol for route point 2/)).toBeFocused();
   for (let index = 0; index < 7; index++) await page.keyboard.press("Tab");
   await expect(button(page, "Move Up")).toBeFocused();
   await expect(last).toHaveAttribute("aria-pressed", "true");

@@ -54,6 +54,7 @@ export function createRoutePanel({ container, scope }, callbacks, report) {
   return {
     root,
     showError: list.showError,
+    closeSymbolPicker: list.closeSymbolPicker,
     focusEdit: point => (point ? editPoint : editRoute).focus({ preventScroll: true }),
     update({ routes, selected, pointId, cell, enabled, routeError, pointError, positions }) {
       selectedId = selected;

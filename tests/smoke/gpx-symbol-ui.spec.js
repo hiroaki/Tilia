@@ -175,7 +175,7 @@ test("drafts stay local and provider changes do not affect another app or render
   await page.locator(".tilia-waypoint-marker").first().click();
   await button(page, "Edit").click();
   const dialog = page.locator(".tilia-waypoint-dialog");
-  await dialog.getByLabel("Symbol").fill("Bridge");
+  await dialog.getByLabel("Symbol", { exact: true }).fill("Bridge");
   await button(dialog, "OK").click();
   await swap(page, false);
   await button(page, "Layers").click();

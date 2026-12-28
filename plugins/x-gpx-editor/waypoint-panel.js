@@ -1,3 +1,4 @@
+import { openSymbolPicker } from "./symbol-picker.js";
 import { paintSymbolMask } from "../../src/gpx/symbols/mask.js";
 import { createButton } from "../../src/map/controls.js";
 import { listen } from "../../src/ui/scoped-dom.js";
@@ -74,6 +75,7 @@ export function createWaypointPanel({ container, scope }, callbacks, report) {
   return {
     root,
     showError: list.showError,
+    closeSymbolPicker: list.closeSymbolPicker,
     focusAdd: () => add.focus(),
     focusEdit: () => edit.focus(),
     update(state) {
@@ -90,7 +92,66 @@ export function createPointRows(mount, callbacks, report, { routePoints = false 
   const valueFor = (point, property) => property === "name"
     ? (routePoints ? point.name || "—" : getDraftDisplayName(point))
     : formatPointProperty(point, property);
-  return createCellTable(mount, {
+  let resolve;
+
+  function mountSymbol(cell, owner, id) {
+    const button = createButton("", "tilia-gpx-editor-cell tilia-symbol-cell");
+    const icon = cell.ownerDocument.createElement("span");
+    icon.className = "tilia-editor-symbol";
+    button.append(icon);
+    cell.append(button);
+    button.setAttribute("aria-keyshortcuts", "F2");
+    button.setAttribute("aria-expanded", "false");
+    let value, selected, close, painted;
+    const open = () => {
+      if (button.disabled || !callbacks.select(id) || !owner.alive || !selected) return;
+      const session = callbacks.getSession();
+      close?.();
+      close = openSymbolPicker({
+        trigger: button, owner, bindPreview: callbacks.bindPreview, value, report,
+        onClose() { close = undefined; },
+        accept(next) {
+          if (selected && session && callbacks.getSession() === session) {
+            callbacks.applySymbol(id, readField("symbol", next).value);
+          }
+        },
+      });
+    };
+    listen(owner, button, "click", event => {
+      if (selected && (event.pointerType === "touch" || event.detail === 0)) open();
+      else callbacks.select(id);
+    }, report);
+    listen(owner, button, "dblclick", () => {
+      if (button.getAttribute("aria-expanded") !== "true") open();
+    }, report);
+    listen(owner, button, "keydown", event => {
+      if (event.key !== "F2" || event.repeat) return;
+      event.preventDefault();
+      open();
+    }, report);
+    const paint = resolver => {
+      const symbol = resolver(value);
+      if (painted !== symbol) paintSymbolMask(icon, symbol);
+      painted = symbol;
+    };
+    return {
+      paint,
+      close: () => close?.(),
+      update(point, index, enabled, active) {
+        const next = point.symbol ?? "";
+        if (!active || !enabled || value !== next) close?.();
+        value = next;
+        selected = active;
+        button.disabled = !enabled;
+        button.setAttribute("aria-pressed", String(active));
+        button.setAttribute("aria-label", `Symbol for ${routePoints ? "route point" : "waypoint"} ${index + 1}: ${value || "Not set"}`);
+        button.title = `${value || "Not set"} · Double-click or press F2 to edit`;
+        paint(resolve);
+      },
+    };
+  }
+
+  const list = createCellTable(mount, {
     label: routePoints ? "Route points" : "Waypoints",
     className: "tilia-waypoint-list",
     rowClass: routePoints ? "tilia-route-point-row" : "tilia-waypoint-row",
@@ -99,6 +160,7 @@ export function createPointRows(mount, callbacks, report, { routePoints = false 
     valueFor,
     createInput: (document, field, cell) => fieldInput(document, field, cell.value),
     rowSelector: {
+      mountSymbol,
       select: callbacks.select,
       edit: routePoints ? callbacks.edit : callbacks.selectAndEdit,
       label: (point, index) => routePoints
@@ -115,6 +177,12 @@ export function createPointRows(mount, callbacks, report, { routePoints = false 
     },
     report,
   });
+  const refresh = callbacks.bindPreview(mount.scope, resolver => {
+    resolve = resolver;
+    list.refreshSymbols(resolve);
+  });
+  refresh();
+  return list;
 }
 
 export function makeWaypointCell(point, property, keyboard) {
@@ -142,21 +210,37 @@ export function openWaypointDialog({ container, scope, bindPreview, point, onClo
     label.textContent = field.label;
     const input = fieldInput(document, field, fieldValue(point, field.property));
     if (field.property === "symbol") {
+      const row = document.createElement("div");
+      row.className = "tilia-symbol-field";
+      input.id = `${title.id}-symbol`;
+      label.htmlFor = input.id;
+      const trigger = createButton("", "tilia-symbol-trigger");
+      trigger.setAttribute("aria-label", "Choose symbol");
+      trigger.setAttribute("aria-expanded", "false");
       const preview = document.createElement("span");
       preview.className = "tilia-symbol-preview";
       preview.setAttribute("aria-hidden", "true");
-      label.className = "tilia-symbol-field";
-      label.append(preview);
+      trigger.append(preview);
+      row.append(label, trigger, input);
+      form.append(row);
       const refresh = bindPreview(scope, resolve => {
         const symbol = resolve(input.value);
         paintSymbolMask(preview, symbol);
         input.setAttribute("aria-description", symbol.name ?? "Default flag");
       });
+      listen(scope, trigger, "click", () => {
+        if (trigger.getAttribute("aria-expanded") === "true") return;
+        openSymbolPicker({
+          trigger, dialog, owner: scope, bindPreview, value: input.value, report,
+          accept(next) { input.value = next; refresh(); },
+        });
+      }, report);
       listen(scope, input, "input", refresh, report);
       refresh();
+    } else {
+      label.append(input);
+      form.append(label);
     }
-    label.append(input);
-    form.append(label);
     if (field.property === "name") input.autofocus = true;
     return { field, input, initial: input.value };
   });

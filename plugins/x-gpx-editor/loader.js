@@ -112,16 +112,16 @@ export const gpxEditorPlugin = {
     let selectedEntryId = null;
     let session = null;
     let resolveSymbol;
-    let refreshPreview;
+    const previews = new Set();
     function bindPreview(scope, paint) {
       const refresh = () => { if (scope.alive) paint(resolveSymbol); };
-      refreshPreview = refresh;
-      scope.defer(() => { if (refreshPreview === refresh) refreshPreview = undefined; });
+      previews.add(refresh);
+      scope.defer(() => previews.delete(refresh));
       return refresh;
     }
     await watchGpxSymbols(context, resolve => {
       resolveSymbol = resolve;
-      refreshPreview?.();
+      for (const refresh of previews) refresh();
       if (!isCurrentSession(session)) return;
       session.routeLayers?.refreshSymbols();
       session.waypointLayers?.refreshSymbols();
@@ -217,6 +217,8 @@ export const gpxEditorPlugin = {
       if (session?.buildingTracks) return false;
       if (!commitActiveInput()) return false;
 
+      if (activeTab === "waypoints") waypointPanel.closeSymbolPicker();
+      if (activeTab === "routes") routePanel.closeSymbolPicker();
       activeTab = tab;
       if (session) {
         const current = session;
@@ -626,6 +628,9 @@ export const gpxEditorPlugin = {
           isCurrent,
           getRoute: id => initialized.draft.routes.find(route => route.id === id),
           onSelect: (routeId, pointId) => selectRoutePoint(initialized, routeId, pointId),
+          onEdit(routeId, pointId, invoker) {
+            if (selectRoutePoint(initialized, routeId, pointId)) editRouteItem(true, invoker);
+          },
           onMove(routeId, pointId, patch) {
             if (canSelectRoute(initialized) && !initialized.routeCell &&
                 initialized.selectedRouteId === routeId && initialized.selectedRoutePointId === pointId) {
@@ -997,10 +1002,13 @@ export const gpxEditorPlugin = {
       syncRouteMode(current);
       if (!canSelectRoute(current)) return;
       renderPanel();
-      if (restoreFocus && canSelectRoute(current)) routePanel.focusEdit(dialog.asPoint);
+      if (restoreFocus && canSelectRoute(current)) {
+        if (dialog.invoker?.isConnected) dialog.invoker.focus({ preventScroll: true });
+        else routePanel.focusEdit(dialog.asPoint);
+      }
     }
 
-    function editRouteItem(asPoint) {
+    function editRouteItem(asPoint, invoker) {
       const current = beginRouteAction();
       if (!current) return;
       const route = selectedRoute(current);
@@ -1009,7 +1017,7 @@ export const gpxEditorPlugin = {
       const panelMount = mount;
       const dialog = current.routeDialog = {
         scope: current.scope.child({ label: asPoint ? "route-point-details" : "route-details" }),
-        asPoint,
+        asPoint, invoker,
       };
       syncRouteMode(current);
       if (!isCurrentSession(current) || mount !== panelMount || !scopeIsOperational(panelMount.scope) ||
@@ -1093,6 +1101,7 @@ export const gpxEditorPlugin = {
       session.selectedWaypointId = id;
       syncWaypointMode();
       renderPanel();
+      return true;
     }
 
     function addWaypoint() {
@@ -1725,6 +1734,12 @@ export const gpxEditorPlugin = {
             edit(id) {
               if (selectRoutePoint(session, session?.selectedRouteId, id)) editRouteItem(true);
             },
+            bindPreview,
+            applySymbol(id, symbol) {
+              const current = session;
+              if (!canSelectRoute(current) || current.routeCell || current.selectedRoutePointId !== id) return;
+              current.editRoute({ type: "route-point-patch", routeId: current.selectedRouteId, pointId: id, patch: { symbol } });
+            },
             commit: commitRouteCell,
             getSession: () => canSelectRoute(session) ? session : null,
             updateInputState: () => commonControls.updateInputState(),
@@ -1750,6 +1765,11 @@ export const gpxEditorPlugin = {
             edit: () => editWaypoint(),
             remove: deleteWaypoint,
             select: selectWaypoint,
+            bindPreview,
+            applySymbol(id, symbol) {
+              if (!canEditWaypoints() || session.waypointDialog || session.waypointCell || session.selectedWaypointId !== id) return;
+              changeWaypoint(createWaypointPatchOperation(session.draft, id, { symbol }));
+            },
             commit: commitWaypointCell,
             selectAndEdit: editWaypoint,
             getSession: () => canEditWaypoints() ? session : null,

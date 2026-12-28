@@ -8,7 +8,7 @@ import { waypointPosition } from "./waypoint-placement.js";
 const position = point => [point.lat, point.lon];
 const matchesPosition = (latlng, point) => latlng.lat === point.lat && latlng.lng === point.lon;
 
-export function createRouteLayers({ map, pane, scope, getRoute, resolveSymbol, isCurrent, onSelect, onMove, report }) {
+export function createRouteLayers({ map, pane, scope, getRoute, resolveSymbol, isCurrent, onSelect, onEdit, onMove, report }) {
   const records = new Map();
   const { color, weight, opacity } = getTrackStylePreset(0);
   const lineWeight = Math.max(1, weight - 2);
@@ -144,6 +144,11 @@ export function createRouteLayers({ map, pane, scope, getRoute, resolveSymbol, i
     });
     const handlers = {
       click: select, keydown: select, add: () => presentMarker(route, item),
+      dblclick: owner.guard(event => {
+        if (!alive(owner) || route.id !== activeRouteId || dragging || pointer) return;
+        event.originalEvent?.preventDefault();
+        onEdit(route.id, item.id, marker.getElement());
+      }),
       dragstart: owner.guard(() => {
         if (canDrag(route, item)) dragging = { route, item, pointer: pointer?.item === item ? pointer : null };
       }),
