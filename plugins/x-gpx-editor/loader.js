@@ -112,8 +112,16 @@ export const gpxEditorPlugin = {
     let selectedEntryId = null;
     let session = null;
     let resolveSymbol;
+    let refreshPreview;
+    function bindPreview(scope, paint) {
+      const refresh = () => { if (scope.alive) paint(resolveSymbol); };
+      refreshPreview = refresh;
+      scope.defer(() => { if (refreshPreview === refresh) refreshPreview = undefined; });
+      return refresh;
+    }
     await watchGpxSymbols(context, resolve => {
       resolveSymbol = resolve;
+      refreshPreview?.();
       if (isCurrentSession(session)) session.routeLayers?.refreshSymbols();
     });
     if (!scopeIsOperational(context.scope)) return;
@@ -1008,7 +1016,7 @@ export const gpxEditorPlugin = {
       };
       try {
         openWaypointDialog({
-          container: panelMount.container, scope: dialog.scope, point: record, report,
+          container: panelMount.container, scope: dialog.scope, bindPreview, point: record, report,
           recordType: asPoint ? "Route Point" : "Route", onClose: close,
           onCommit(patch) {
             close();
@@ -1131,7 +1139,7 @@ export const gpxEditorPlugin = {
       const close = () => closeWaypointDialog(current, { restoreFocus: true });
       try {
         openWaypointDialog({
-          container: panelMount.container, scope: dialogScope, point, report, onClose: close,
+          container: panelMount.container, scope: dialogScope, bindPreview, point, report, onClose: close,
           onCommit(patch) {
             close();
             if (session === current && canEditWaypoints()) {

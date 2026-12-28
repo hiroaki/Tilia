@@ -656,3 +656,22 @@
 .tilia-waypoint-dialog::backdrop {
   overscroll-behavior: contain;
 }
+
+.tilia-waypoint-dialog .tilia-symbol-field {
+  grid-template-columns: calc(5.5rem - 16px) 16px minmax(0, 1fr);
+}
+
+.tilia-symbol-preview {
+  width: 16px;
+  height: 16px;
+  background: var(--gpx-symbol-color);
+  mask: var(--gpx-symbol-mask) center / contain no-repeat;
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .tilia-symbol-preview {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}

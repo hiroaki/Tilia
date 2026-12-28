@@ -1,3 +1,4 @@
+import { paintSymbolMask } from "../../src/gpx/symbols/mask.js";
 import { createButton } from "../../src/map/controls.js";
 import { listen } from "../../src/ui/scoped-dom.js";
 import { getDraftDisplayName } from "./display-name.js";
@@ -123,7 +124,7 @@ export function makeWaypointCell(point, property, keyboard) {
 
 let nextDialogId = 0;
 
-export function openWaypointDialog({ container, scope, point, onClose, onCommit, report, recordType = "Waypoint" }) {
+export function openWaypointDialog({ container, scope, bindPreview, point, onClose, onCommit, report, recordType = "Waypoint" }) {
   const document = container.ownerDocument;
   const dialog = document.createElement("dialog");
   dialog.className = "tilia-waypoint-dialog";
@@ -140,6 +141,20 @@ export function openWaypointDialog({ container, scope, point, onClose, onCommit,
     const label = document.createElement("label");
     label.textContent = field.label;
     const input = fieldInput(document, field, fieldValue(point, field.property));
+    if (field.property === "symbol") {
+      const preview = document.createElement("span");
+      preview.className = "tilia-symbol-preview";
+      preview.setAttribute("aria-hidden", "true");
+      label.className = "tilia-symbol-field";
+      label.append(preview);
+      const refresh = bindPreview(scope, resolve => {
+        const symbol = resolve(input.value);
+        paintSymbolMask(preview, symbol);
+        input.setAttribute("aria-description", symbol.name ?? "Default flag");
+      });
+      listen(scope, input, "input", refresh, report);
+      refresh();
+    }
     label.append(input);
     form.append(label);
     if (field.property === "name") input.autofocus = true;

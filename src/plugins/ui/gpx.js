@@ -1,3 +1,4 @@
+import { watchGpxSymbols } from "../contracts/gpx-symbol-set.js";
 import { gpxDomainKey } from "../../domains/keys.js";
 import { gpxRouteLineVisibilityKey } from "../contracts/gpx-route-line-visibility.js";
 import { gpxLayerColorKey } from "../contracts/gpx-layer-color.js";
@@ -5,7 +6,16 @@ import { createGpxTreeState, resetGpxTreeState, mountGpxRow, mountGpxPopup } fro
 import { reportError } from "../../ui/scoped-dom.js";
 export default Object.freeze({
   id: "tilia-gpx-ui", requires: ["tilia-gpx-domain"],
-  setup(context) {
+  async setup(context) {
+    let resolveSymbol;
+    const rows = new Set();
+    await watchGpxSymbols(context, resolve => {
+      resolveSymbol = resolve;
+      for (const refresh of rows) {
+        try { refresh(); } catch (error) { reportError(context, error); }
+      }
+    });
+    if (!context.scope.alive) return;
     const gpx = context.domains.require(gpxDomainKey);
     const report = (error) => reportError(context, error);
     context.styles.use({ id: "tilia-gpx", href: new URL("../../gpx/styles.css", import.meta.url).href });
@@ -43,6 +53,11 @@ export default Object.freeze({
       treeState: input.getViewStateScope && getTreeState(input.getViewStateScope(), input.entry.id),
       routeLines: context.services.require(gpxRouteLineVisibilityKey),
       colorService: () => context.services.optional(gpxLayerColorKey),
+      resolveSymbol: value => resolveSymbol(value),
+      subscribeSymbols(refresh) {
+        rows.add(refresh);
+        input.scope.defer(() => rows.delete(refresh));
+      },
       subscribeColors(refresh) {
         const subscriptions = [
           context.services.subscribe(gpxLayerColorKey, refresh, { emitCurrent: false }),
