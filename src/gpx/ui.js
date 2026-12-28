@@ -313,12 +313,21 @@ export function mountGpxRow(input) {
   subscribeColors?.(() => model.update(renderColors));
   model.update(render);
 }
-export function mountGpxPopup({ container, selection, gpx }) {
+export function mountGpxPopup({ container, selection, gpx, resolveSymbol, subscribeSymbols }) {
+  function bindSymbol(element, raw) {
+    const refresh = () => {
+      const symbol = resolveSymbol(raw);
+      paintSymbolMask(element, symbol);
+      if (!symbol.name) element.setAttribute("aria-description", "Default flag");
+    };
+    refresh();
+    subscribeSymbols(refresh);
+  }
   const view = gpx.get(selection.entryId), document = view.snapshot.data;
   const ref = selection.ref;
   const value = resolveGpxTarget(document, ref);
-  if (ref.kind === "waypoint") container.appendChild(createWaypointPopupContent(document.name, value));
-  else if (ref.kind === "route-point") container.appendChild(createRoutePointPopupContent(document, value, ref));
+  if (ref.kind === "waypoint") container.appendChild(createWaypointPopupContent(document.name, value, bindSymbol));
+  else if (ref.kind === "route-point") container.appendChild(createRoutePointPopupContent(document, value, ref, bindSymbol));
   else if (ref.kind === "track-point") {
     const samples = gpx.getPresentationProfile(selection.entryId, { target: { kind: "track", trackIndex: ref.trackIndex } }).profiles[0].samples;
     const sample = samples.find((s) => s.locator.segmentIndex === ref.segmentIndex && s.locator.pointIndex === ref.pointIndex);

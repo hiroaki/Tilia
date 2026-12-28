@@ -8,10 +8,10 @@ export default Object.freeze({
   id: "tilia-gpx-ui", requires: ["tilia-gpx-domain"],
   async setup(context) {
     let resolveSymbol;
-    const rows = new Set();
+    const symbolViews = new Set();
     await watchGpxSymbols(context, resolve => {
       resolveSymbol = resolve;
-      for (const refresh of rows) {
+      for (const refresh of symbolViews) {
         try { refresh(); } catch (error) { reportError(context, error); }
       }
     });
@@ -46,18 +46,21 @@ export default Object.freeze({
       input.scope.defer(() => scope.dispose(), { retry: "safe" });
       scope.defer(() => { input.scope.signal.removeEventListener("abort", close); input.container.replaceChildren(); input.leading?.replaceChildren(); input.header?.replaceChildren(); }, { retry: "safe" });
       if (!input.scope.alive) { close(); return; }
-      build({ ...input, scope, gpx, entries: context.entries, map: context.map, selection: input.selection ?? context.selection, report });
+      build({
+        ...input, scope, gpx, entries: context.entries, map: context.map, selection: input.selection ?? context.selection, report,
+        resolveSymbol: value => resolveSymbol(value),
+        subscribeSymbols(refresh) {
+          const update = () => { if (scope.alive) refresh(); };
+          symbolViews.add(update);
+          scope.defer(() => symbolViews.delete(update));
+        },
+      });
     };
     context.contributions.layers.register(gpxDomainKey, { mount: mount((input) => mountGpxRow({
       ...input,
       treeState: input.getViewStateScope && getTreeState(input.getViewStateScope(), input.entry.id),
       routeLines: context.services.require(gpxRouteLineVisibilityKey),
       colorService: () => context.services.optional(gpxLayerColorKey),
-      resolveSymbol: value => resolveSymbol(value),
-      subscribeSymbols(refresh) {
-        rows.add(refresh);
-        input.scope.defer(() => rows.delete(refresh));
-      },
       subscribeColors(refresh) {
         const subscriptions = [
           context.services.subscribe(gpxLayerColorKey, refresh, { emitCurrent: false }),

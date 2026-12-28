@@ -148,3 +148,28 @@
   --layer-checkbox-accent: var(--layer-checkbox-inherited-accent, #7086a5);
   --layer-checkbox-opacity: var(--layer-checkbox-inherited-opacity, 1);
 }
+
+/* Reserve the first line's icon slot before Leaflet measures the popup. */
+.tilia-gpx-popup-symbol {
+  position: relative;
+  padding-inline-start: 21px;
+  white-space: pre-wrap;
+}
+
+.tilia-gpx-popup-symbol::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: calc((1lh - 16px) / 2);
+  width: 16px;
+  height: 16px;
+  background: var(--gpx-symbol-color);
+  mask: var(--gpx-symbol-mask) center / contain no-repeat;
+}
+
+@media (forced-colors: active) {
+  .tilia-gpx-popup-symbol::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}

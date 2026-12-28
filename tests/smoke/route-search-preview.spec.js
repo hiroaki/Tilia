@@ -44,8 +44,12 @@ test("Route Search alone previews numbered instructions and imports without GPX 
         hit: document.elementFromPoint(box.x + box.width / 2, box.y + 9) === el,
       };
     });
-    expect(metrics).toEqual({
-      size: [width, 18], offset: [`-${width / 2}px`, "-24px"],
+    // Leaflet's animated zoom can introduce subpixel rounding in DOMRect.
+    const { size, ...presentation } = metrics;
+    expect(size[0]).toBeCloseTo(width, 3);
+    expect(size[1]).toBeCloseTo(18, 3);
+    expect(presentation).toEqual({
+      offset: [`-${width / 2}px`, "-24px"],
       tip: ["-6px", "6px solid rgb(91, 33, 182)"], tabIndex: -1, hit: false,
     });
   }
