@@ -132,7 +132,7 @@ test("same-position edits keep the draft pin and restore current artwork after s
   async function change(value, action = "OK") {
     await button(page, "Edit").click();
     const dialog = page.getByRole("dialog", { name: "Edit Waypoint" });
-    await dialog.getByLabel("Symbol").fill(value);
+    await dialog.getByLabel("Symbol", { exact: true }).fill(value);
     await button(dialog, action).click();
   }
   await change("Bridge", "Cancel");

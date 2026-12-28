@@ -85,26 +85,35 @@ Choose **Draft track** and **Draft segment** to select a segment, including an e
 
 ## Editing waypoints
 
-In **Waypoints**, select a waypoint using its row number or marker. Click the Name, Lat, or Lon cell to edit it. Press **Enter** or move focus away to apply the value. Press **Escape** to cancel. Correct or cancel an invalid cell before using other editing or history controls.
+In **Waypoints**, click a row number, a **Sym** cell, or a map marker to select a waypoint. Click the Name, Lat, or Lon cell to edit it. Press **Enter** or move focus away to apply the value. Press **Escape** to cancel. Correct or cancel an invalid cell before using other editing or history controls.
 
 - **Add Waypoint** places and selects a new marker at the map center. The actual name is `Waypoint #n`, where `n` is the current waypoint count plus one. Other optional fields start empty. Near the antimeridian the marker is placed on the visible edge of the base world if needed. If that edge is out of view, the editor moves to the equivalent base-world view.
 - Drag the selected marker to move it. Releasing it records one history operation. Switching tabs or closing the panel cancels an unfinished drag.
-- **Edit** or double-clicking a marker opens the details dialog. Edit the name, latitude, longitude, elevation, local date and time, multiline description, and symbol. **OK** records all changes as one operation. **Cancel**, **Escape**, and closing the panel discard the dialog's pending changes.
+- Choose **Edit** or double-click the row number or map marker to open the details dialog. Edit the name, latitude, longitude, elevation, local date and time, multiline description, and symbol. **OK** records all changes as one operation. **Cancel**, **Escape**, and closing the panel discard the dialog's pending changes.
 - **Delete** removes the selected waypoint. Undo restores its position in the list and all its attributes. The session stays open after the last waypoint is deleted.
 
 Waypoint coordinate edits accept finite values, with latitude from −90 to 90 and longitude from −180 up to, but excluding, 180. The date/time input uses the browser’s local timezone at one-second resolution. Existing timestamps keep their millisecond precision when the time field is left unchanged.
 
 ## Editing routes
 
-Choose a route in **Draft route**, then select a point from the list or its numbered marker on the map. The list and map share the same point selection. Empty routes remain available in the selector.
+Choose a route in **Draft route**, then click a row number, a **Sym** cell, or a numbered marker on the map to select a point. The list and map share the same point selection. Empty routes remain available in the selector.
 
 - **Add Route** creates and selects a route with one point near the map center. **Add Point** appends and selects a point in the current route. New names use the current count plus one. Elevation, time and other optional fields start unset.
-- **Edit Route** opens the name and description. **Edit Point** opens the same fields as the waypoint details dialog. **OK** records the changes as one operation. **Cancel**, **Escape**, and closing the editor panel discard pending dialog values.
+- **Edit Route** opens the name and description. Choose **Edit Point** or double-click a row number or a map marker on the active route to open the same fields as the waypoint details dialog. **OK** records the changes as one operation. **Cancel**, **Escape**, and closing the editor panel discard pending dialog values.
 - Click a Name, Lat, or Lon cell to edit it. **Enter** or moving focus applies a valid value. **Escape** cancels the cell edit. Correct or cancel invalid input before switching routes or performing another edit. Closing the panel preserves the pending cell.
 - Drag the selected point marker to move it. The dashed line follows during the gesture. Releasing the marker records one coordinate change. Changing routes or tabs, closing the panel, or starting a pinch cancels the preview.
 - **Move Up** and **Move Down** change the point order, keeping the point selected. **Delete Point** leaves its route available even when the last point is removed. **Delete Route** removes the selected route and all its points. Use the shared **Undo** and **Redo** controls to replay these edits.
 
 The GPX domain's Advisory Limits determine when **Add Route** and **Add Point** are disabled. Existing data can still be edited, reordered, deleted, restored with Undo/Redo, and saved.
+
+## Editing waypoint and route point symbols
+
+In **Waypoints** and **Routes**, search the symbol picker by official English name or Japanese usage label. Choose a symbol to use its official English name, type a custom value, or choose **Clear** to remove the symbol.
+
+- **In the details dialog**, click the preview button beside **Symbol** to open the picker, or type directly in the field. Choosing a symbol or clearing it updates the field and preview. Choose **OK** to apply all changes together or **Cancel** to discard them.
+- **In the list**, double-click the **Sym** cell or focus it and press **F2**. On a touchscreen, tap the symbol to select the point, then tap it again. Choose **Apply** or press **Enter** in the value field to apply just the symbol change. Press **Escape** to discard the pending change.
+
+Missing and unrecognized symbols use a display-only default flag. Editing other fields leaves the original symbol value intact, including its capitalization and any embedded line breaks.
 
 ## Editing individual points
 
