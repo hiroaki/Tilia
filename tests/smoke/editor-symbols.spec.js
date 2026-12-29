@@ -76,7 +76,7 @@ for (const route of [false, true]) {
       await expect(input).toHaveValue("flag, BLUE");
       const trigger = button(dialog, "Choose symbol");
       await trigger.press("Enter");
-      await expect(picker.locator(".tilia-symbol-results button")).toHaveCount(197);
+      await expect(picker.locator(".tilia-symbol-results button")).toHaveCount(310);
       if (!route) await page.screenshot({ path: test.info().outputPath("desktop-form.png") });
       await picker.getByRole("searchbox").press("Escape");
       await expect(trigger).toBeFocused();
@@ -86,7 +86,7 @@ for (const route of [false, true]) {
       const search = picker.getByRole("searchbox");
       await search.fill("山頂");
       await expect(picker.getByText("No matching symbols")).toBeVisible();
-      await expect(picker.getByRole("status")).toHaveText("0 / 197");
+      await expect(picker.getByRole("status")).toHaveText("0 / 310");
       await search.fill(" SuMm ");
       await search.press("ArrowDown");
       await page.keyboard.press("Enter");
@@ -411,7 +411,7 @@ test("category and search intersect without changing the selected symbol or draf
   const raw = picker.getByLabel("Symbol value");
   const results = picker.locator(".tilia-symbol-results");
   await expect(category.locator("option")).toHaveCount(14);
-  await expect(category.locator("option:disabled")).toHaveCount(5);
+  await expect(category.locator("option:disabled")).toHaveCount(0);
   await expect(results).not.toContainText(/[ぁ-んァ-ヶ一-龠]/);
   await expect(button(results, "Null")).toHaveCount(1);
   await search.press("Tab");
@@ -424,12 +424,12 @@ test("category and search intersect without changing the selected symbol or draf
   await expect(raw).toBeFocused();
   await category.selectOption("Services");
   await search.fill("water");
-  await expect(picker.getByRole("status")).toHaveText("2 / 197");
+  await expect(picker.getByRole("status")).toHaveText("2 / 310");
   await expect(button(results, "Drinking Water")).toBeVisible();
   await expect(button(results, "Water Hydrant")).toBeVisible();
   await expect(raw).toHaveValue("flag, BLUE");
   await category.selectOption("Nature");
-  await expect(picker.getByRole("status")).toHaveText("2 / 197");
+  await expect(picker.getByRole("status")).toHaveText("2 / 310");
   await expect(button(results, "Geographic place name, water")).toBeVisible();
   await expect(button(results, "Water Source")).toBeVisible();
   await search.fill("flag");
@@ -455,7 +455,7 @@ test("search and Enter follow the fixed table across categories and within a cat
   const matches = picker.locator(".tilia-symbol-results button:not([hidden])");
   const raw = picker.getByLabel("Symbol value");
   await search.fill("WaTeR");
-  await expect(matches).toHaveText(["Drinking Water", "Geographic place name, water", "Water Hydrant", "Water Source"]);
+  await expect(matches).toHaveText(["Drinking Water", "Geographic place name, water", "Water Hydrant", "Water Source", "Waterfowl"]);
   await search.press("Enter");
   await expect(raw).toHaveValue("Drinking Water");
   await category.selectOption("Nature");
@@ -465,6 +465,34 @@ test("search and Enter follow the fixed table across categories and within a cat
   await search.press("Escape");
   await expect(undo).toBeDisabled();
   await expect(symbol).toHaveAttribute("aria-label", /flag, BLUE$/);
+});
+
+test("Navaid choices keep the two colors in order and commit only on Apply", async ({ page }) => {
+  const { symbol, marker, picker, undo } = await start(page, false);
+  await symbol.dblclick();
+  const search = picker.getByRole("searchbox");
+  await search.fill("navaid");
+  await expect(picker.getByRole("status")).toHaveText("14 / 310");
+  for (const [pair, top, bottom] of [
+    ["Green/Red", "#008564", "#CC2941"], ["Red/Green", "#CC2941", "#008564"],
+    ["Green/White", "#008564", "#FFFFFF"], ["White/Green", "#FFFFFF", "#008564"],
+    ["Red/White", "#CC2941", "#FFFFFF"], ["White/Red", "#FFFFFF", "#CC2941"],
+  ]) {
+    const candidate = button(picker, "Navaid, " + pair);
+    await candidate.click();
+    const svg = await candidate.locator(".tilia-editor-symbol").evaluate(el =>
+      decodeURIComponent(getComputedStyle(el).backgroundImage));
+    expect(svg).toContain('stroke="#263B50"');
+    expect([...svg.matchAll(/fill="(#[0-9A-F]+)"/g)].map(m => m[1])).toEqual([top, bottom]);
+  }
+  await picker.screenshot({ path: test.info().outputPath("navaid.png") });
+  await expect(undo).toBeDisabled();
+  await button(picker, "Apply").click();
+  await expect(marker).toHaveAttribute("aria-description", "Navaid, White/Red");
+  expect(await marker.locator("svg path").evaluateAll(paths => paths.map(p => p.getAttribute("fill"))))
+    .toEqual(["#FFFFFF", "#CC2941", "none"]);
+  await undo.click();
+  await expect(marker).toHaveAttribute("aria-description", "Flag, Blue");
 });
 
 test("all registered candidates set their literal name locally, including Null", async ({ page }) => {
@@ -481,14 +509,14 @@ test("all registered candidates set their literal name locally, including Null",
   const category = picker.getByRole("combobox");
   const groups = new Map([
     ["Nature", 17], ["Services", 37], ["Food & Sights", 18], ["Outdoors", 12], ["Transport", 34],
+    ["Aviation & Radio", 19], ["Marine", 37], ["Hunting & Fishing", 22], ["Contacts", 24], ["Geocaching", 11],
     ["Markers", 14], ["Shapes", 23], ["Letters & Numbers", 42],
   ]);
-  const expected = reference.filter(s => groups.has(s.category));
-  expect(chosen).toEqual(expected.map(s => [s.name, "true"]));
+  expect(chosen).toEqual(reference.map(s => [s.name, "true"]));
   for (const [group, count] of groups) {
     await category.selectOption(group);
     expect(await results.locator("button:not([hidden])").allTextContents())
-      .toEqual(expected.filter(s => s.category === group).map(s => s.name));
+      .toEqual(reference.filter(s => s.category === group).map(s => s.name));
     await expect(results.getByRole("button")).toHaveCount(count);
     await picker.screenshot({ path: test.info().outputPath(group.split(" ")[0] + ".png") });
   }
@@ -501,30 +529,12 @@ test("all registered candidates set their literal name locally, including Null",
   await expect(symbol).toHaveAttribute("aria-label", /flag, BLUE$/);
 });
 
-// Supply names to the browser only. Never register unfinished artwork in the app.
-async function useFullList(page) {
-  await page.route("**/src/gpx/symbols/catalog.js", route => route.fulfill({
-    contentType: "text/javascript",
-    body: `
-      import * as standard from "./catalog.js?standard";
-      export * from "./catalog.js?standard";
-      const list = await (await fetch("/tests/fixtures/gpx-symbols.json")).json();
-      const registered = new Map(standard.symbols.map(s => [s.name, s]));
-      export const symbols = list.map(({ name, category }, i) =>
-        registered.get(name) ?? { ...standard.defaultFlag, id: "test-" + i, name, category });
-      export const resolveSymbol = value => symbols.find(s =>
-        s.name.toLowerCase() === value?.trim().toLowerCase()) ?? standard.defaultFlag;
-    `,
-  }));
-}
-
 for (const mobile of [false, true]) {
   test.describe(mobile ? "narrow picker" : "desktop picker", () => {
     test.use({ viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
       isMobile: mobile, hasTouch: mobile });
     for (const direct of [false, true]) {
       test(`bounded ${direct ? "direct" : "form"} picker with 310 names`, async ({ page }) => {
-        await useFullList(page);
         const { symbol, number, picker, dialog, undo } = await start(page, direct);
         if (direct) await symbol.dblclick();
         else {

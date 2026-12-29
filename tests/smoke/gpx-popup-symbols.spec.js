@@ -70,11 +70,11 @@ const mask = element => element.evaluate(el => {
   return { svg: decodeURIComponent(style.maskImage === "none" ? style.backgroundImage : style.maskImage), color: style.backgroundColor, width: style.width, height: style.height };
 });
 
-test("overlapping GPX points show all catalog symbols, literal unknown text and unset values", async ({ page }) => {
-  const names = [...symbols.map(item => item.name), unknown, null, "flag, BLUE"];
-  await setup(page, names);
-  const text = page.locator(field);
-  for (const kind of ["waypoint", "route-point"]) {
+for (const kind of ["waypoint", "route-point"]) {
+  test(`overlapping ${kind} popups show all catalog symbols, literal unknown text and unset values`, async ({ page }) => {
+    const names = [...symbols.map(item => item.name), unknown, null, "flag, BLUE"];
+    await setup(page, names);
+    const text = page.locator(field);
     for (const [i, name] of names.entries()) {
       await page.evaluate(([k, i]) => window.selectPoint(k, i), [kind, i]);
       await expect(text).toHaveText(name ?? "Not set");
@@ -89,11 +89,11 @@ test("overlapping GPX points show all catalog symbols, literal unknown text and 
         await page.locator(popup).screenshot({ path: test.info().outputPath(kind + "-" + i + ".png") });
       }
     }
-  }
-  await page.evaluate(() => window.selectPoint("track-point", 0));
-  await expect(page.locator(popup)).toContainText("Bridge");
-  await expect(text).toHaveCount(0);
-});
+    await page.evaluate(() => window.selectPoint("track-point", 0));
+    await expect(page.locator(popup)).toContainText("Bridge");
+    await expect(text).toHaveCount(0);
+  });
+}
 
 async function waitForPlacement(page) {
   // Let the initial Layers placement complete before observing artwork changes.

@@ -1,4 +1,5 @@
 import { generalSymbols } from "./general.js";
+import { specialistSymbols } from "./specialist.js";
 import { createArtwork } from "./artwork.js";
 
 // Tilia originals, in a 24 × 24 viewBox.
@@ -131,7 +132,7 @@ export const symbols = Object.freeze([
   symbol("tracback-point", "TracBack Point", "Markers", outline("back", "#007EA6")),
   ...variants("Triangle", { d: "M12 3L22 20H2Z", strokeWidth: 2.2 }),
   symbol("waypoint", "Waypoint", "Markers", outline("waypoint", "#7051A4")),
-  ...generalSymbols.map(item => symbol(item.id, item.name, item.category, item)),
+  ...generalSymbols.concat(specialistSymbols).map(item => symbol(item.id, item.name, item.category, item)),
 ].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
 const byName = new Map(symbols.map(item => [item.name.toLowerCase(), item]));

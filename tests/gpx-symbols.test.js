@@ -34,9 +34,7 @@ it("matches the fixed English names and category assignments as artwork is regis
   expect(symbolCategories).toHaveLength(13);
   expect(new Set(list.map(item => item.category))).toEqual(new Set(symbolCategories));
   const registered = symbols.map(({ name, category }) => ({ name, category }));
-  const categories = new Set(["Markers", "Shapes", "Letters & Numbers", "Nature", "Services",
-    "Food & Sights", "Outdoors", "Transport"]);
-  expect(registered).toEqual(list.filter(s => categories.has(s.category)));
+  expect(registered).toEqual(list);
 });
 
 it("keeps the original 24 IDs and 21 outlines and resolves every registered name", () => {
@@ -53,7 +51,8 @@ it("keeps the original 24 IDs and 21 outlines and resolves every registered name
     expect(item.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, "")).toBe(item.id);
     expect(item.color).toMatch(/^#[0-9A-F]{6}$/);
     expect(item.paths.every(path => validPath(path.d))).toBe(true);
-    expect(item.singleColor).toBe(item.id === "dot-white" ? null : item.color);
+    const paint = new Set(item.paths.map(path => path.color));
+    expect(item.singleColor).toBe(paint.size === 1 ? item.color : null);
     expect(Object.isFrozen(item.paths[0])).toBe(true);
   }
   expect(defaultFlag).not.toHaveProperty("id");
@@ -64,12 +63,13 @@ it("keeps the original 24 IDs and 21 outlines and resolves every registered name
   }
 });
 
-it("registers all marker, shape, alphanumeric and general symbols with distinct IDs and visible paint", () => {
-  expect(symbols).toHaveLength(197);
+it("registers all 310 symbols with distinct IDs and visible paint", () => {
+  expect(symbols).toHaveLength(310);
   expect(new Set(symbols.map(s => s.id)).size).toBe(symbols.length);
   const colors = { Blue: "#1864BD", Red: "#CC3942", Green: "#008564", White: "#FFFFFF" };
   for (const [group, count] of [
     ["Markers", 14], ["Shapes", 23], ["Letters & Numbers", 42],
+    ["Aviation & Radio", 19], ["Marine", 37], ["Hunting & Fishing", 22], ["Contacts", 24], ["Geocaching", 11],
     ["Nature", 17], ["Services", 37], ["Food & Sights", 18], ["Outdoors", 12], ["Transport", 34],
   ]) {
     expect(symbols.filter(s => s.category === group)).toHaveLength(count);
@@ -77,7 +77,7 @@ it("registers all marker, shape, alphanumeric and general symbols with distinct 
   const unique = new Set();
   for (const item of symbols) {
     const suffix = item.name.split(", ")[1];
-    if (Object.hasOwn(colors, suffix)) expect(item.color).toBe(colors[suffix]);
+    if (!item.id.startsWith("navaid-") && Object.hasOwn(colors, suffix)) expect(item.color).toBe(colors[suffix]);
     unique.add(JSON.stringify(item.paths));
   }
   expect(unique.size).toBe(symbols.length);
@@ -86,6 +86,27 @@ it("registers all marker, shape, alphanumeric and general symbols with distinct 
   ]);
   expect(resolveSymbol("Null").id).toBe("null");
   expect(resolveSymbol(null)).toBe(defaultFlag);
+});
+
+it("paints Navaid colors in name order, with opaque white and reversed diagonals", () => {
+  const palette = {
+    Amber: "#A66900", Black: "#182435", Blue: "#1864BD", Green: "#008564",
+    Orange: "#BE4C09", Red: "#CC2941", Violet: "#7051A4", White: "#FFFFFF",
+  };
+  const aids = symbols.filter(s => s.id.startsWith("navaid-"));
+  expect(aids).toHaveLength(14);
+  for (const aid of aids) {
+    const colors = aid.name.slice("Navaid, ".length).split("/");
+    const fills = aid.paths.filter(path => path.fill);
+    expect(fills.map(p => p.color)).toEqual(colors.map(c => palette[c]));
+    if (colors.length === 2 || colors[0] === "White") {
+      expect(aid.paths.at(-1)).toMatchObject({ color: "#263B50", strokeWidth: colors.length === 2 ? 1.7 : 2.2 });
+    }
+    if (colors.length === 2) {
+      const reverse = resolveSymbol("Navaid, " + colors.reverse().join("/"));
+      expect(fills[1].d).not.toBe(reverse.paths[1].d);
+    }
+  }
 });
 
 it("validates every standard artwork through v1 and allows independent overrides and fallback", () => {

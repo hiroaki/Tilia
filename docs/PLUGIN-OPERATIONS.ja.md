@@ -414,7 +414,7 @@ Scope終了時はまずツリー全体の権限を取り消し、signalをabort�
 
 [付録　GPX地点記号の英名と日本語用途](GPX-SYMBOLS.ja.md)
 
-この任意サービスで、標準辞書にある197種類のGPX地点記号の図柄を差し替えられます。地図のWaypointピンとRoute Pointの立て札、両地点のLayers表示、ポップアップ、編集一覧、記号選択の候補、編集ダイアログの `Symbol` 入力欄のプレビューで同じ図柄を使います。Track Pointのポップアップでは従来どおり記号をテキストで表示します。
+この任意サービスで、標準辞書にある310種類のGPX地点記号の図柄を差し替えられます。地図のWaypointピンとRoute Pointの立て札、両地点のLayers表示、ポップアップ、編集一覧、記号選択の候補、編集ダイアログの `Symbol` 入力欄のプレビューで同じ図柄を使います。Track Pointのポップアップでは従来どおり記号をテキストで表示します。
 
 外部セットで図柄が欠落または不正な場合は、該当する記号の標準図柄を使います。提供者を解除すると標準図柄に戻ります。GPXの `sym` が未設定または未知の場合は、表示専用の既定旗を使います。図柄の変更は表示だけに適用され、GPXの値、正規化、保存内容、選択、編集履歴には影響しません。
 
@@ -461,11 +461,18 @@ await app.use({
 
 分類と検索で絞り込んだ場合も、候補は下表と同じ[GPSBabel 固定原表の順序](GPX-SYMBOLS.ja.md)で表示します。初期24種の優先表示は廃止しました。
 
+標準の航路標識（Navaid）は名称の最初の色を上、次の色を下に配置します。白は不透明で、濃紺の輪郭は境界を示します。これはTiliaの表示規則です。実航海や地域別のIALA標識の判定には使用できません。外部セットはこの配色も変更できます。
+
 | GPX名 | 記号ID | 標準図案の基本色 |
 |---|---|---|
 | ATV | `atv` | #33475B |
+| Airport | `airport` | #245786 |
 | Amusement Park | `amusement-park` | #7051A4 |
+| Anchor | `anchor` | #007EA6 |
+| Anchor Prohibited | `anchor-prohibited` | #C33629 |
+| Animal Tracks | `animal-tracks` | #8C5637 |
 | Asian Food | `asian-food` | #B45016 |
+| Bait and Tackle | `bait-and-tackle` | #197452 |
 | Ball Park | `ball-park` | #197452 |
 | Bank | `bank` | #33475B |
 | Bank, Euro | `bank-euro` | #33475B |
@@ -473,14 +480,22 @@ await app.use({
 | Bank, Yen | `bank-yen` | #33475B |
 | Bar | `bar` | #B45016 |
 | Beach | `beach` | #007EA6 |
+| Beacon | `beacon` | #007EA6 |
+| Bell | `bell` | #007EA6 |
+| Big Game | `big-game` | #8C5637 |
 | Bike Trail | `bike-trail` | #1864BD |
+| Blind | `blind` | #197452 |
 | Block, Blue | `block-blue` | #1864BD |
 | Block, Green | `block-green` | #008564 |
 | Block, Red | `block-red` | #CC3942 |
+| Blood Trail | `blood-trail` | #C33629 |
+| Boat Ramp | `boat-ramp` | #007EA6 |
 | Border Crossing (Port Of Entry) | `border-crossing-port-of-entry` | #1864BD |
+| Bottom Conditions | `bottom-conditions` | #007EA6 |
 | Bowling | `bowling` | #197452 |
 | Bridge | `bridge` | #33475B |
 | Building | `building` | #33475B |
+| Buoy, White | `buoy-white` | #FFFFFF |
 | Campground | `campground` | #197452 |
 | Car | `car` | #1864BD |
 | Car Rental | `car-rental` | #1864BD |
@@ -497,7 +512,35 @@ await app.use({
 | City (Small) | `city-small` | #33475B |
 | City Hall | `city-hall` | #7051A4 |
 | Civil | `civil` | #7051A4 |
+| Coast Guard | `coast-guard` | #007EA6 |
+| Contact, Afro | `contact-afro` | #7051A4 |
+| Contact, Alien | `contact-alien` | #7051A4 |
+| Contact, Ball Cap | `contact-ball-cap` | #7051A4 |
+| Contact, Big Ears | `contact-big-ears` | #7051A4 |
+| Contact, Biker | `contact-biker` | #7051A4 |
+| Contact, Blonde | `contact-blonde` | #A66900 |
+| Contact, Bug | `contact-bug` | #7051A4 |
+| Contact, Cat | `contact-cat` | #7051A4 |
+| Contact, Clown | `contact-clown` | #7051A4 |
+| Contact, Dog | `contact-dog` | #7051A4 |
+| Contact, Dreadlocks | `contact-dreadlocks` | #7051A4 |
+| Contact, Female1 | `contact-female1` | #7051A4 |
+| Contact, Female2 | `contact-female2` | #7051A4 |
+| Contact, Female3 | `contact-female3` | #7051A4 |
+| Contact, Glasses | `contact-glasses` | #7051A4 |
+| Contact, Goatee | `contact-goatee` | #7051A4 |
+| Contact, Kung-Fu | `contact-kung-fu` | #7051A4 |
+| Contact, Panda | `contact-panda` | #7051A4 |
+| Contact, Pig | `contact-pig` | #7051A4 |
+| Contact, Pirate | `contact-pirate` | #7051A4 |
+| Contact, Ranger | `contact-ranger` | #7051A4 |
+| Contact, Smiley | `contact-smiley` | #7051A4 |
+| Contact, Spike | `contact-spike` | #7051A4 |
+| Contact, Sumo | `contact-sumo` | #7051A4 |
+| Controlled Area | `controlled-area` | #A66900 |
 | Convenience Store | `convenience-store` | #B45016 |
+| Cover | `cover` | #197452 |
+| Covey | `covey` | #8C5637 |
 | Crossing | `crossing` | #33475B |
 | Dam | `dam` | #007EA6 |
 | Danger Area | `danger-area` | #C33629 |
@@ -506,14 +549,27 @@ await app.use({
 | Diamond, Blue | `diamond-blue` | #1864BD |
 | Diamond, Green | `diamond-green` | #008564 |
 | Diamond, Red | `diamond-red` | #CC3942 |
+| Diver Down Flag 1 | `diver-down-flag-1` | #C33629 |
+| Diver Down Flag 2 | `diver-down-flag-2` | #245786 |
+| Dock | `dock` | #007EA6 |
+| Dog Pointing | `dog-pointing` | #8C5637 |
+| Dog Running | `dog-running` | #8C5637 |
+| Dog Sitting | `dog-sitting` | #8C5637 |
+| Dog Treed | `dog-treed` | #8C5637 |
+| Dog Unknown | `dog-unknown` | #8C5637 |
 | Dot, White | `dot-white` | #FFFFFF |
 | Drinking Water | `drinking-water` | #007EA6 |
+| Dropoff | `dropoff` | #007EA6 |
 | Elevation point | `elevation-point` | #8C5637 |
+| Event Cache | `event-cache` | #8C5637 |
 | Exit | `exit` | #1864BD |
 | Exit without services | `exit-without-services` | #33475B |
 | Fast Food | `fast-food` | #B45016 |
 | Favorite | `favorite` | #CC3942 |
 | Ferry | `ferry` | #007EA6 |
+| First approach fix | `first-approach-fix` | #245786 |
+| Fishing Area | `fishing-area` | #007EA6 |
+| Fishing Hot Spot Facility | `fishing-hot-spot-facility` | #007EA6 |
 | Fitness Center | `fitness-center` | #197452 |
 | Flag | `flag` | #33475B |
 | Flag, Blue | `flag-blue` | #1864BD |
@@ -522,17 +578,24 @@ await app.use({
 | Food Source | `food-source` | #B45016 |
 | Forest | `forest` | #197452 |
 | Funicular | `funicular` | #1864BD |
+| Furbearer | `furbearer` | #8C5637 |
 | Gambling/casino | `gambling-casino` | #7051A4 |
 | Gas Station | `gas-station` | #33475B |
+| Geocache | `geocache` | #8C5637 |
+| Geocache Found | `geocache-found` | #197452 |
 | Geographic place name, Man-made | `geographic-place-name-man-made` | #33475B |
 | Geographic place name, land | `geographic-place-name-land` | #8C5637 |
 | Geographic place name, water | `geographic-place-name-water` | #007EA6 |
 | Ghost Town | `ghost-town` | #8C5637 |
+| Glider Area | `glider-area` | #245786 |
 | Golf Course | `golf-course` | #197452 |
 | Ground Transportation | `ground-transportation` | #1864BD |
+| Heliport | `heliport` | #245786 |
+| Horn | `horn` | #A66900 |
 | Hospital, Euro | `hospital-euro` | #C33629 |
 | Hotel | `hotel` | #7051A4 |
 | House | `house` | #8C5637 |
+| Hunting Area | `hunting-area` | #8C5637 |
 | Ice Skating | `ice-skating` | #007EA6 |
 | Information | `information` | #1864BD |
 | Intersection | `intersection` | #33475B |
@@ -553,17 +616,41 @@ await app.use({
 | Letter D, Blue | `letter-d-blue` | #1864BD |
 | Letter D, Green | `letter-d-green` | #008564 |
 | Letter D, Red | `letter-d-red` | #CC3942 |
+| Letterbox Cache | `letterbox-cache` | #8C5637 |
 | Levee | `levee` | #007EA6 |
 | Library | `library` | #7051A4 |
+| Light | `light` | #A66900 |
 | Live Theater | `live-theater` | #7051A4 |
+| Localizer Outer Marker | `localizer-outer-marker` | #245786 |
+| Locationless (Reverse) Cache | `locationless-reverse-cache` | #8C5637 |
 | Lodge | `lodge` | #8C5637 |
 | Lodging | `lodging` | #7051A4 |
+| Man Overboard | `man-overboard` | #C33629 |
+| Marina | `marina` | #007EA6 |
 | Medical Facility | `medical-facility` | #C33629 |
+| Micro-Cache | `micro-cache` | #8C5637 |
 | Mile Marker | `mile-marker` | #33475B |
 | Military | `military` | #33475B |
 | Mine | `mine` | #8C5637 |
+| Missed approach point | `missed-approach-point` | #245786 |
 | Movie Theater | `movie-theater` | #7051A4 |
+| Multi-Cache | `multi-cache` | #8C5637 |
 | Museum | `museum` | #7051A4 |
+| Navaid, Amber | `navaid-amber` | #A66900 |
+| Navaid, Black | `navaid-black` | #182435 |
+| Navaid, Blue | `navaid-blue` | #1864BD |
+| Navaid, Green | `navaid-green` | #008564 |
+| Navaid, Green/Red | `navaid-green-red` | #008564 |
+| Navaid, Green/White | `navaid-green-white` | #008564 |
+| Navaid, Orange | `navaid-orange` | #BE4C09 |
+| Navaid, Red | `navaid-red` | #CC2941 |
+| Navaid, Red/Green | `navaid-red-green` | #CC2941 |
+| Navaid, Red/White | `navaid-red-white` | #CC2941 |
+| Navaid, Violet | `navaid-violet` | #7051A4 |
+| Navaid, White | `navaid-white` | #FFFFFF |
+| Navaid, White/Green | `navaid-white-green` | #FFFFFF |
+| Navaid, White/Red | `navaid-white-red` | #FFFFFF |
+| Non-directional beacon | `non-directional-beacon` | #245786 |
 | Null | `null` | #576B80 |
 | Number 0, Blue | `number-0-blue` | #1864BD |
 | Number 0, Green | `number-0-green` | #008564 |
@@ -600,6 +687,7 @@ await app.use({
 | Oval, Blue | `oval-blue` | #1864BD |
 | Oval, Green | `oval-green` | #008564 |
 | Oval, Red | `oval-red` | #CC3942 |
+| Parachute Area | `parachute-area` | #245786 |
 | Park | `park` | #197452 |
 | Parking Area | `parking-area` | #1864BD |
 | Parking, Euro | `parking-euro` | #1864BD |
@@ -613,26 +701,36 @@ await app.use({
 | Pizza | `pizza` | #B45016 |
 | Police Station | `police-station` | #1864BD |
 | Post Office | `post-office` | #B45016 |
+| Private Field | `private-field` | #245786 |
+| Puzzle Cache | `puzzle-cache` | #8C5637 |
 | RV Park | `rv-park` | #197452 |
+| Radio Beacon | `radio-beacon` | #245786 |
 | Railway | `railway` | #245786 |
 | Ramp intersection | `ramp-intersection` | #1864BD |
 | Rectangle, Blue | `rectangle-blue` | #1864BD |
 | Rectangle, Green | `rectangle-green` | #008564 |
 | Rectangle, Red | `rectangle-red` | #CC3942 |
+| Reef | `reef` | #007EA6 |
 | Residence | `residence` | #7051A4 |
 | Restaurant | `restaurant` | #B45016 |
+| Restricted Area | `restricted-area` | #C33629 |
 | Restroom | `restroom` | #7051A4 |
 | Sad Face | `sad-face` | #33475B |
 | Scales | `scales` | #33475B |
 | Scenic Area | `scenic-area` | #197452 |
 | School | `school` | #7051A4 |
 | Seafood | `seafood` | #007EA6 |
+| Seaplane Base | `seaplane-base` | #007EA6 |
+| Shipwreck | `shipwreck` | #33475B |
 | Shopping Center | `shopping-center` | #B45016 |
+| Short Tower | `short-tower` | #33475B |
 | Shower | `shower` | #007EA6 |
 | Ski Resort | `ski-resort` | #1864BD |
 | Skiing Area | `skiing-area` | #1864BD |
 | Skull and Crossbones | `skull-and-crossbones` | #33475B |
 | Small City | `small-city` | #8C5637 |
+| Small Game | `small-game` | #8C5637 |
+| Soft Field | `soft-field` | #197452 |
 | Square, Blue | `square-blue` | #1864BD |
 | Square, Green | `square-green` | #008564 |
 | Square, Red | `square-red` | #CC3942 |
@@ -643,20 +741,37 @@ await app.use({
 | Stump | `stump` | #8C5637 |
 | Summit | `summit` | #8C5637 |
 | Swimming Area | `swimming-area` | #007EA6 |
+| TACAN | `tacan` | #245786 |
+| Tall Tower | `tall-tower` | #33475B |
 | Telephone | `telephone` | #33475B |
+| Tide/Current Prediction Station | `tide-current-prediction-station` | #007EA6 |
 | Toll Booth | `toll-booth` | #1864BD |
 | TracBack Point | `tracback-point` | #007EA6 |
 | Trail Head | `trail-head` | #197452 |
+| Tree Stand | `tree-stand` | #197452 |
+| Treed Quarry | `treed-quarry` | #197452 |
 | Triangle, Blue | `triangle-blue` | #1864BD |
 | Triangle, Green | `triangle-green` | #008564 |
 | Triangle, Red | `triangle-red` | #CC3942 |
 | Truck | `truck` | #33475B |
 | Truck Stop | `truck-stop` | #1864BD |
 | Tunnel | `tunnel` | #33475B |
+| U Marina | `u-marina` | #007EA6 |
+| U stump | `u-stump` | #007EA6 |
 | US hwy | `us-hwy` | #1864BD |
+| Ultralight Area | `ultralight-area` | #245786 |
+| Unknown Cache | `unknown-cache` | #8C5637 |
+| Upland Game | `upland-game` | #8C5637 |
+| VHF Omni-range | `vhf-omni-range` | #245786 |
+| VOR-DME | `vor-dme` | #245786 |
+| VOR/TACAN | `vor-tacan` | #245786 |
+| Virtual cache | `virtual-cache` | #8C5637 |
 | Water Hydrant | `water-hydrant` | #C33629 |
 | Water Source | `water-source` | #007EA6 |
+| Waterfowl | `waterfowl` | #007EA6 |
 | Waypoint | `waypoint` | #7051A4 |
+| Webcam Cache | `webcam-cache` | #8C5637 |
+| Weed Bed | `weed-bed` | #197452 |
 | Winery | `winery` | #7051A4 |
 | Wrecker | `wrecker` | #33475B |
 | Zoo | `zoo` | #8C5637 |
