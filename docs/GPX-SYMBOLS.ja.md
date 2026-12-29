@@ -2,20 +2,22 @@
 
 Waypoint と Route Point の記号選択では英語の正式名を検索し、分類で絞り込みます。日本語は用途を調べるための参考訳です。GPX に保存する値や検索の別名には使いません。未設定にする操作は `Clear` です。文字列 `Null` は独立した名称です。
 
-[GPSBabel Garmin Icons](https://www.gpsbabel.org/htmldoc-development/GarminIcons.html)（2026年12月28日 UTC 取得）を[固定版の名称表](https://github.com/GPSBabel/gpsbabel/blob/6b0822b81ac054c1b7792e8adbcb955d93baa662/garmin_icon_tables.h#L38-L376)と照合しました。312件のうち `Multi-Cache` と `Post Office` の重複をまとめた310名称を掲載します。これは図案追加の対象を含む対応表です。現在の登録数は97種類です。候補に出るのは[標準図案が登録された名称](PLUGIN-OPERATIONS.ja.md#gpx-symbol-set)だけです。Garmin 実機での表示は未検証です。
+[GPSBabel Garmin Icons](https://www.gpsbabel.org/htmldoc-development/GarminIcons.html)（2026年12月28日 UTC 取得）を[固定版の名称表](https://github.com/GPSBabel/gpsbabel/blob/6b0822b81ac054c1b7792e8adbcb955d93baa662/garmin_icon_tables.h#L38-L376)と照合しました。312件のうち `Multi-Cache` と `Post Office` の重複をまとめた310名称を掲載します。これは図案追加の対象を含む対応表です。現在の登録数は197種類です。候補に出るのは[標準図案が登録された名称](PLUGIN-OPERATIONS.ja.md#gpx-symbol-set)だけです。Garmin 実機での表示は未検証です。
+
+記号の表示順は初期24種を先頭に置く従来案から変更しました。取得時の表を左の列から順に上から下へ読み、重複は初出だけを残します。全分類・分類別・検索結果とも、この順で登録済みの名称を表示します。下記の分類別対応表も各分類内で同じ順序です。
 
 ## Markers（基本・目印）
 
 | 正式名 | 日本語用途 |
 | --- | --- |
-| Flag | 旗 |
-| Flag, Blue | 青い旗 |
-| Flag, Red | 赤い旗 |
-| Flag, Green | 緑の旗 |
-| Pin, Blue | 青いピン |
 | Danger Area | 危険箇所 |
 | Favorite | お気に入り |
+| Flag | 旗 |
+| Flag, Blue | 青い旗 |
+| Flag, Green | 緑の旗 |
+| Flag, Red | 赤い旗 |
 | Null | 文字列「Null」 |
+| Pin, Blue | 青いピン |
 | Pin, Green | 緑のピン |
 | Pin, Red | 赤いピン |
 | Sad Face | 悲しい顔 |
@@ -27,10 +29,6 @@ Waypoint と Route Point の記号選択では英語の正式名を検索し、�
 
 | 正式名 | 日本語用途 |
 | --- | --- |
-| Water Source | 水場 |
-| Summit | 山頂 |
-| Scenic Area | 景勝地 |
-| Trail Head | 登山口 |
 | Beach | 砂浜 |
 | Dam | ダム |
 | Elevation point | 標高点 |
@@ -43,16 +41,16 @@ Waypoint と Route Point の記号選択では英語の正式名を検索し、�
 | Mine | 鉱山 |
 | Oil Field | 油田 |
 | Park | 公園 |
+| Scenic Area | 景勝地 |
 | Stump | 切り株 |
+| Summit | 山頂 |
+| Trail Head | 登山口 |
+| Water Source | 水場 |
 
 ## Services（生活・公共）
 
 | 正式名 | 日本語用途 |
 | --- | --- |
-| Drinking Water | 飲料水 |
-| Convenience Store | コンビニ |
-| Lodging | 宿泊施設 |
-| Restroom | トイレ |
 | Bank | 銀行 |
 | Bank, Euro | 銀行・ユーロ |
 | Bank, Pound | 銀行・ポンド |
@@ -66,13 +64,16 @@ Waypoint と Route Point の記号選択では英語の正式名を検索し、�
 | City (Small) | 小都市 |
 | City Hall | 市役所 |
 | Civil | 行政区域 |
+| Convenience Store | コンビニ |
 | Department Store | 百貨店 |
+| Drinking Water | 飲料水 |
 | Hospital, Euro | 病院・欧州 |
 | Hotel | ホテル |
 | House | 家 |
 | Information | 案内所 |
 | Library | 図書館 |
 | Lodge | 山荘 |
+| Lodging | 宿泊施設 |
 | Medical Facility | 医療施設 |
 | Military | 軍事施設 |
 | Open 24 Hours | 24時間営業 |
@@ -80,6 +81,7 @@ Waypoint と Route Point の記号選択では英語の正式名を検索し、�
 | Police Station | 警察署 |
 | Post Office | 郵便局 |
 | Residence | 住居 |
+| Restroom | トイレ |
 | School | 学校 |
 | Shopping Center | 商業施設 |
 | Shower | シャワー |
@@ -91,20 +93,20 @@ Waypoint と Route Point の記号選択では英語の正式名を検索し、�
 
 | 正式名 | 日本語用途 |
 | --- | --- |
-| Food Source | 食料補給 |
-| Restaurant | 食事処 |
-| Picnic Area | 休憩所 |
 | Amusement Park | 遊園地 |
 | Asian Food | アジア料理 |
 | Bar | バー |
 | Deli | 総菜店 |
 | Fast Food | ファストフード |
+| Food Source | 食料補給 |
 | Gambling/casino | カジノ |
 | Italian food | イタリア料理 |
 | Live Theater | 劇場 |
 | Movie Theater | 映画館 |
 | Museum | 博物館 |
+| Picnic Area | 休憩所 |
 | Pizza | ピザ |
+| Restaurant | 食事処 |
 | Seafood | 魚介料理 |
 | Steak | ステーキ |
 | Winery | ワイナリー |
@@ -114,10 +116,10 @@ Waypoint と Route Point の記号選択では英語の正式名を検索し、�
 
 | 正式名 | 日本語用途 |
 | --- | --- |
-| Campground | キャンプ場 |
-| Bike Trail | 自転車道 |
 | Ball Park | 野球場 |
+| Bike Trail | 自転車道 |
 | Bowling | ボウリング |
+| Campground | キャンプ場 |
 | Fitness Center | ジム |
 | Golf Course | ゴルフ場 |
 | Ice Skating | アイススケート |
@@ -131,20 +133,18 @@ Waypoint と Route Point の記号選択では英語の正式名を検索し、�
 
 | 正式名 | 日本語用途 |
 | --- | --- |
-| Parking Area | 駐車場 |
-| Gas Station | 給油所 |
-| Bridge | 橋 |
-| Tunnel | トンネル |
-| Crossing | 交差点 |
 | ATV | 四輪バギー |
 | Border Crossing (Port Of Entry) | 国境検問所・入国港 |
+| Bridge | 橋 |
 | Car | 自動車 |
 | Car Rental | レンタカー |
 | Car Repair | 自動車修理 |
+| Crossing | 交差点 |
 | Exit | 出口 |
 | Exit without services | 施設なし出口 |
 | Ferry | フェリー |
 | Funicular | ケーブルカー |
+| Gas Station | 給油所 |
 | Ground Transportation | 地上交通 |
 | Intersection | 交差部 |
 | Intl freeway hwy | 国際高速道路 |
@@ -152,6 +152,7 @@ Waypoint と Route Point の記号選択では英語の正式名を検索し、�
 | Large Ramp intersection | 大型ランプ分岐 |
 | Large exit without services | 大型出口・施設なし |
 | Mile Marker | 距離標 |
+| Parking Area | 駐車場 |
 | Parking, Euro | 欧州式駐車場 |
 | Parking, Euro Pay | 欧州式有料駐車場 |
 | Parking, Pay | 有料駐車場 |
@@ -163,6 +164,7 @@ Waypoint と Route Point の記号選択では英語の正式名を検索し、�
 | Toll Booth | 料金所 |
 | Truck | トラック |
 | Truck Stop | トラック休憩所 |
+| Tunnel | トンネル |
 | US hwy | 米国道 |
 | Wrecker | レッカー車 |
 

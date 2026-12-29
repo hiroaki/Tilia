@@ -370,7 +370,7 @@ See [development workflows](DEVELOPMENT.md) for test/server commands. The [runti
 
 ## GPX symbol sets v1
 
-This optional service lets you replace artwork for any of the 97 symbols in the built-in GPX catalog. Waypoint pins and route point signs on the map use the same artwork as the corresponding Layers rows, popups, editor lists, symbol choices, and previews beside the `Symbol` field in the edit dialogs. Track point popups continue to display symbols as text.
+This optional service lets you replace artwork for any of the 197 symbols in the built-in GPX catalog. Waypoint pins and route point signs on the map use the same artwork as the corresponding Layers rows, popups, editor lists, symbol choices, and previews beside the `Symbol` field in the edit dialogs. Track point popups continue to display symbols as text.
 
 Missing or invalid artwork in an external set falls back to the built-in artwork for that symbol. Removing the provider restores the built-in artwork. Missing or unrecognized GPX `sym` values use a display-only default flag. Artwork changes affect presentation only and leave GPX values, normalization, saved data, selection, and edit history unchanged.
 
@@ -415,44 +415,88 @@ await app.use({
 - d accepts up to 1024 printable ASCII characters and 128 explicit commands. Start with M/m. Use M L H V C S Q T A Z or lowercase relative forms, with at least one drawing command. Separate decimal numbers with spaces (optional before a sign). No commas, exponents or implicit repeats. Endpoints and controls must remain within 0–24 after relative offsets and reflections. Arc radii are 0–24, rotation within ±360 degrees and flags 0 or 1.
 - Validation covers artwork data. Install only trusted executable plugins.
 
+The picker and this table follow the [GPSBabel Garmin Icons](https://www.gpsbabel.org/htmldoc-development/GarminIcons.html) order captured on 2026-12-28 UTC. Read each column from top to bottom, keeping the first occurrence of each name. Category and search filters preserve that order. The initial 24 symbols have no special priority.
+
 | GPX name | Symbol ID | Built-in base color |
 |---|---|---|
-| Flag | `flag` | #33475B |
-| Flag, Blue | `flag-blue` | #1864BD |
-| Flag, Red | `flag-red` | #CC3942 |
-| Flag, Green | `flag-green` | #008564 |
-| Pin, Blue | `pin-blue` | #1864BD |
-| Danger Area | `danger-area` | #C33629 |
-| Water Source | `water-source` | #007EA6 |
-| Drinking Water | `drinking-water` | #007EA6 |
-| Food Source | `food-source` | #B45016 |
-| Restaurant | `restaurant` | #B45016 |
-| Convenience Store | `convenience-store` | #B45016 |
-| Picnic Area | `picnic-area` | #197452 |
-| Campground | `campground` | #197452 |
-| Lodging | `lodging` | #7051A4 |
-| Restroom | `restroom` | #7051A4 |
-| Parking Area | `parking-area` | #1864BD |
-| Gas Station | `gas-station` | #33475B |
+| ATV | `atv` | #33475B |
+| Amusement Park | `amusement-park` | #7051A4 |
+| Asian Food | `asian-food` | #B45016 |
+| Ball Park | `ball-park` | #197452 |
+| Bank | `bank` | #33475B |
+| Bank, Euro | `bank-euro` | #33475B |
+| Bank, Pound | `bank-pound` | #33475B |
+| Bank, Yen | `bank-yen` | #33475B |
+| Bar | `bar` | #B45016 |
+| Beach | `beach` | #007EA6 |
 | Bike Trail | `bike-trail` | #1864BD |
-| Summit | `summit` | #8C5637 |
-| Scenic Area | `scenic-area` | #197452 |
-| Trail Head | `trail-head` | #197452 |
-| Bridge | `bridge` | #33475B |
-| Tunnel | `tunnel` | #33475B |
-| Crossing | `crossing` | #33475B |
 | Block, Blue | `block-blue` | #1864BD |
 | Block, Green | `block-green` | #008564 |
 | Block, Red | `block-red` | #CC3942 |
+| Border Crossing (Port Of Entry) | `border-crossing-port-of-entry` | #1864BD |
+| Bowling | `bowling` | #197452 |
+| Bridge | `bridge` | #33475B |
+| Building | `building` | #33475B |
+| Campground | `campground` | #197452 |
+| Car | `car` | #1864BD |
+| Car Rental | `car-rental` | #1864BD |
+| Car Repair | `car-repair` | #33475B |
+| Cemetery | `cemetery` | #33475B |
+| Church | `church` | #33475B |
 | Circle with X | `circle-with-x` | #33475B |
 | Circle, Blue | `circle-blue` | #1864BD |
 | Circle, Green | `circle-green` | #008564 |
 | Circle, Red | `circle-red` | #CC3942 |
+| City (Capitol) | `city-capitol` | #7051A4 |
+| City (Large) | `city-large` | #33475B |
+| City (Medium) | `city-medium` | #33475B |
+| City (Small) | `city-small` | #33475B |
+| City Hall | `city-hall` | #7051A4 |
+| Civil | `civil` | #7051A4 |
+| Convenience Store | `convenience-store` | #B45016 |
+| Crossing | `crossing` | #33475B |
+| Dam | `dam` | #007EA6 |
+| Danger Area | `danger-area` | #C33629 |
+| Deli | `deli` | #B45016 |
+| Department Store | `department-store` | #B45016 |
 | Diamond, Blue | `diamond-blue` | #1864BD |
 | Diamond, Green | `diamond-green` | #008564 |
 | Diamond, Red | `diamond-red` | #CC3942 |
 | Dot, White | `dot-white` | #FFFFFF |
+| Drinking Water | `drinking-water` | #007EA6 |
+| Elevation point | `elevation-point` | #8C5637 |
+| Exit | `exit` | #1864BD |
+| Exit without services | `exit-without-services` | #33475B |
+| Fast Food | `fast-food` | #B45016 |
 | Favorite | `favorite` | #CC3942 |
+| Ferry | `ferry` | #007EA6 |
+| Fitness Center | `fitness-center` | #197452 |
+| Flag | `flag` | #33475B |
+| Flag, Blue | `flag-blue` | #1864BD |
+| Flag, Green | `flag-green` | #008564 |
+| Flag, Red | `flag-red` | #CC3942 |
+| Food Source | `food-source` | #B45016 |
+| Forest | `forest` | #197452 |
+| Funicular | `funicular` | #1864BD |
+| Gambling/casino | `gambling-casino` | #7051A4 |
+| Gas Station | `gas-station` | #33475B |
+| Geographic place name, Man-made | `geographic-place-name-man-made` | #33475B |
+| Geographic place name, land | `geographic-place-name-land` | #8C5637 |
+| Geographic place name, water | `geographic-place-name-water` | #007EA6 |
+| Ghost Town | `ghost-town` | #8C5637 |
+| Golf Course | `golf-course` | #197452 |
+| Ground Transportation | `ground-transportation` | #1864BD |
+| Hospital, Euro | `hospital-euro` | #C33629 |
+| Hotel | `hotel` | #7051A4 |
+| House | `house` | #8C5637 |
+| Ice Skating | `ice-skating` | #007EA6 |
+| Information | `information` | #1864BD |
+| Intersection | `intersection` | #33475B |
+| Intl freeway hwy | `intl-freeway-hwy` | #1864BD |
+| Intl national hwy | `intl-national-hwy` | #197452 |
+| Italian food | `italian-food` | #B45016 |
+| Large Ramp intersection | `large-ramp-intersection` | #1864BD |
+| Large exit without services | `large-exit-without-services` | #33475B |
 | Letter A, Blue | `letter-a-blue` | #1864BD |
 | Letter A, Green | `letter-a-green` | #008564 |
 | Letter A, Red | `letter-a-red` | #CC3942 |
@@ -465,6 +509,17 @@ await app.use({
 | Letter D, Blue | `letter-d-blue` | #1864BD |
 | Letter D, Green | `letter-d-green` | #008564 |
 | Letter D, Red | `letter-d-red` | #CC3942 |
+| Levee | `levee` | #007EA6 |
+| Library | `library` | #7051A4 |
+| Live Theater | `live-theater` | #7051A4 |
+| Lodge | `lodge` | #8C5637 |
+| Lodging | `lodging` | #7051A4 |
+| Medical Facility | `medical-facility` | #C33629 |
+| Mile Marker | `mile-marker` | #33475B |
+| Military | `military` | #33475B |
+| Mine | `mine` | #8C5637 |
+| Movie Theater | `movie-theater` | #7051A4 |
+| Museum | `museum` | #7051A4 |
 | Null | `null` | #576B80 |
 | Number 0, Blue | `number-0-blue` | #1864BD |
 | Number 0, Green | `number-0-green` | #008564 |
@@ -496,21 +551,68 @@ await app.use({
 | Number 9, Blue | `number-9-blue` | #1864BD |
 | Number 9, Green | `number-9-green` | #008564 |
 | Number 9, Red | `number-9-red` | #CC3942 |
+| Oil Field | `oil-field` | #33475B |
+| Open 24 Hours | `open-24-hours` | #1864BD |
 | Oval, Blue | `oval-blue` | #1864BD |
 | Oval, Green | `oval-green` | #008564 |
 | Oval, Red | `oval-red` | #CC3942 |
+| Park | `park` | #197452 |
+| Parking Area | `parking-area` | #1864BD |
+| Parking, Euro | `parking-euro` | #1864BD |
+| Parking, Euro Pay | `parking-euro-pay` | #245786 |
+| Parking, Pay | `parking-pay` | #1864BD |
+| Pharmacy | `pharmacy` | #008564 |
+| Picnic Area | `picnic-area` | #197452 |
+| Pin, Blue | `pin-blue` | #1864BD |
 | Pin, Green | `pin-green` | #008564 |
 | Pin, Red | `pin-red` | #CC3942 |
+| Pizza | `pizza` | #B45016 |
+| Police Station | `police-station` | #1864BD |
+| Post Office | `post-office` | #B45016 |
+| RV Park | `rv-park` | #197452 |
+| Railway | `railway` | #245786 |
+| Ramp intersection | `ramp-intersection` | #1864BD |
 | Rectangle, Blue | `rectangle-blue` | #1864BD |
 | Rectangle, Green | `rectangle-green` | #008564 |
 | Rectangle, Red | `rectangle-red` | #CC3942 |
+| Residence | `residence` | #7051A4 |
+| Restaurant | `restaurant` | #B45016 |
+| Restroom | `restroom` | #7051A4 |
 | Sad Face | `sad-face` | #33475B |
+| Scales | `scales` | #33475B |
+| Scenic Area | `scenic-area` | #197452 |
+| School | `school` | #7051A4 |
+| Seafood | `seafood` | #007EA6 |
+| Shopping Center | `shopping-center` | #B45016 |
+| Shower | `shower` | #007EA6 |
+| Ski Resort | `ski-resort` | #1864BD |
+| Skiing Area | `skiing-area` | #1864BD |
 | Skull and Crossbones | `skull-and-crossbones` | #33475B |
+| Small City | `small-city` | #8C5637 |
 | Square, Blue | `square-blue` | #1864BD |
 | Square, Green | `square-green` | #008564 |
 | Square, Red | `square-red` | #CC3942 |
+| Stadium | `stadium` | #197452 |
+| State Hwy | `state-hwy` | #1864BD |
+| Steak | `steak` | #B45016 |
+| Street Intersection | `street-intersection` | #33475B |
+| Stump | `stump` | #8C5637 |
+| Summit | `summit` | #8C5637 |
+| Swimming Area | `swimming-area` | #007EA6 |
+| Telephone | `telephone` | #33475B |
+| Toll Booth | `toll-booth` | #1864BD |
 | TracBack Point | `tracback-point` | #007EA6 |
+| Trail Head | `trail-head` | #197452 |
 | Triangle, Blue | `triangle-blue` | #1864BD |
 | Triangle, Green | `triangle-green` | #008564 |
 | Triangle, Red | `triangle-red` | #CC3942 |
+| Truck | `truck` | #33475B |
+| Truck Stop | `truck-stop` | #1864BD |
+| Tunnel | `tunnel` | #33475B |
+| US hwy | `us-hwy` | #1864BD |
+| Water Hydrant | `water-hydrant` | #C33629 |
+| Water Source | `water-source` | #007EA6 |
 | Waypoint | `waypoint` | #7051A4 |
+| Winery | `winery` | #7051A4 |
+| Wrecker | `wrecker` | #33475B |
+| Zoo | `zoo` | #8C5637 |

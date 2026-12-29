@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { symbols } from "../../src/gpx/symbols/catalog.js";
+import { readFileSync } from "node:fs";
+
+const reference = JSON.parse(readFileSync(new URL("../fixtures/gpx-symbols.json", import.meta.url), "utf8"));
 
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const chooser = page => page.getByRole("group", { name: "Choose symbol" });
@@ -74,7 +76,7 @@ for (const route of [false, true]) {
       await expect(input).toHaveValue("flag, BLUE");
       const trigger = button(dialog, "Choose symbol");
       await trigger.press("Enter");
-      await expect(picker.locator(".tilia-symbol-results button")).toHaveCount(97);
+      await expect(picker.locator(".tilia-symbol-results button")).toHaveCount(197);
       if (!route) await page.screenshot({ path: test.info().outputPath("desktop-form.png") });
       await picker.getByRole("searchbox").press("Escape");
       await expect(trigger).toBeFocused();
@@ -84,7 +86,7 @@ for (const route of [false, true]) {
       const search = picker.getByRole("searchbox");
       await search.fill("山頂");
       await expect(picker.getByText("No matching symbols")).toBeVisible();
-      await expect(picker.getByRole("status")).toHaveText("0 / 97");
+      await expect(picker.getByRole("status")).toHaveText("0 / 197");
       await search.fill(" SuMm ");
       await search.press("ArrowDown");
       await page.keyboard.press("Enter");
@@ -417,15 +419,18 @@ test("category and search intersect without changing the selected symbol or draf
   await category.press("Tab");
   await expect(button(results, "Flag, Blue")).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(button(results, "Flag, Green")).toBeFocused();
+  await expect(button(results, "Flag, Red")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(raw).toBeFocused();
   await category.selectOption("Services");
   await search.fill("water");
-  await expect(picker.getByRole("status")).toHaveText("1 / 97");
+  await expect(picker.getByRole("status")).toHaveText("2 / 197");
   await expect(button(results, "Drinking Water")).toBeVisible();
+  await expect(button(results, "Water Hydrant")).toBeVisible();
   await expect(raw).toHaveValue("flag, BLUE");
   await category.selectOption("Nature");
+  await expect(picker.getByRole("status")).toHaveText("2 / 197");
+  await expect(button(results, "Geographic place name, water")).toBeVisible();
   await expect(button(results, "Water Source")).toBeVisible();
   await search.fill("flag");
   await search.press("Enter");
@@ -442,6 +447,26 @@ test("category and search intersect without changing the selected symbol or draf
   await expect(undo).toBeDisabled();
 });
 
+test("search and Enter follow the fixed table across categories and within a category", async ({ page }) => {
+  const { symbol, picker, undo } = await start(page, false);
+  await symbol.dblclick();
+  const search = picker.getByRole("searchbox");
+  const category = picker.getByRole("combobox");
+  const matches = picker.locator(".tilia-symbol-results button:not([hidden])");
+  const raw = picker.getByLabel("Symbol value");
+  await search.fill("WaTeR");
+  await expect(matches).toHaveText(["Drinking Water", "Geographic place name, water", "Water Hydrant", "Water Source"]);
+  await search.press("Enter");
+  await expect(raw).toHaveValue("Drinking Water");
+  await category.selectOption("Nature");
+  await expect(matches).toHaveText(["Geographic place name, water", "Water Source"]);
+  await search.press("Enter");
+  await expect(raw).toHaveValue("Geographic place name, water");
+  await search.press("Escape");
+  await expect(undo).toBeDisabled();
+  await expect(symbol).toHaveAttribute("aria-label", /flag, BLUE$/);
+});
+
 test("all registered candidates set their literal name locally, including Null", async ({ page }) => {
   const { symbol, picker, undo } = await start(page, true);
   await symbol.dblclick();
@@ -453,10 +478,17 @@ test("all registered candidates set their literal name locally, including Null",
       return [raw.value, candidate.getAttribute("aria-pressed")];
     });
   });
-  expect(chosen).toEqual(symbols.map(s => [s.name, "true"]));
   const category = picker.getByRole("combobox");
-  for (const [group, count] of [["Markers", 14], ["Shapes", 23], ["Letters & Numbers", 42]]) {
+  const groups = new Map([
+    ["Nature", 17], ["Services", 37], ["Food & Sights", 18], ["Outdoors", 12], ["Transport", 34],
+    ["Markers", 14], ["Shapes", 23], ["Letters & Numbers", 42],
+  ]);
+  const expected = reference.filter(s => groups.has(s.category));
+  expect(chosen).toEqual(expected.map(s => [s.name, "true"]));
+  for (const [group, count] of groups) {
     await category.selectOption(group);
+    expect(await results.locator("button:not([hidden])").allTextContents())
+      .toEqual(expected.filter(s => s.category === group).map(s => s.name));
     await expect(results.getByRole("button")).toHaveCount(count);
     await picker.screenshot({ path: test.info().outputPath(group.split(" ")[0] + ".png") });
   }

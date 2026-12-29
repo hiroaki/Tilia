@@ -84,7 +84,7 @@ test("overlapping GPX points show all catalog symbols, literal unknown text and 
       const symbol = symbols[i] ?? (i === names.length - 1 ? blue : defaultFlag);
       for (const path of symbol.paths) expect(icon.svg).toContain(path.d);
       await expect(page.locator(".tilia-selection-crosshair")).toHaveCount(1);
-      if (i === 1 || name === unknown || name === null) {
+      if (name === blue.name || name === unknown || name === null) {
         await expect(page.locator(popup)).toHaveCSS("opacity", "1");
         await page.locator(popup).screenshot({ path: test.info().outputPath(kind + "-" + i + ".png") });
       }

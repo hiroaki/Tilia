@@ -1,3 +1,4 @@
+import { generalSymbols } from "./general.js";
 import { createArtwork } from "./artwork.js";
 
 // Tilia originals, in a 24 × 24 viewBox.
@@ -81,6 +82,8 @@ export const symbolCategories = Object.freeze([
   "Contacts", "Geocaching", "Letters & Numbers",
 ]);
 
+// The pinned GPSBabel table is in case-sensitive ASCII order, independent
+// of locale and of the order in which artwork is registered.
 export const symbols = Object.freeze([
   symbol("flag", "Flag", "Markers", outline("flag", "#33475B")),
   symbol("flag-blue", "Flag, Blue", "Markers", outline("flag", "#1864BD")),
@@ -128,7 +131,8 @@ export const symbols = Object.freeze([
   symbol("tracback-point", "TracBack Point", "Markers", outline("back", "#007EA6")),
   ...variants("Triangle", { d: "M12 3L22 20H2Z", strokeWidth: 2.2 }),
   symbol("waypoint", "Waypoint", "Markers", outline("waypoint", "#7051A4")),
-]);
+  ...generalSymbols.map(item => symbol(item.id, item.name, item.category, item)),
+].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
 const byName = new Map(symbols.map(item => [item.name.toLowerCase(), item]));
 

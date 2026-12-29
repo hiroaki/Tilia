@@ -4,7 +4,8 @@ import { symbols, defaultFlag } from "../../src/gpx/symbols/catalog.js";
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const external = "M3 21V3H19V12H3";
 const blue = "rgb(24, 100, 189)";
-const items = [symbols[1], defaultFlag, ...symbols.filter(s => s !== symbols[1]), defaultFlag];
+const blueFlag = symbols.find(s => s.id === "flag-blue");
+const items = [blueFlag, defaultFlag, ...symbols.filter(s => s !== blueFlag), defaultFlag];
 
 async function start(page, plugins) {
   await page.goto("/tests/fixtures/application-lifecycle.html");
@@ -103,7 +104,7 @@ for (const route of [false, true]) {
     const dialog = page.locator(".tilia-waypoint-dialog");
     const input = dialog.getByLabel("Symbol", { exact: true });
     const icon = dialog.locator(".tilia-symbol-preview");
-    for (const item of [...items, symbols[1]]) {
+    for (const item of [...items, blueFlag]) {
       await input.fill(item.name ?? "");
       const actual = await mask(icon);
       for (const path of item.paths) expect(actual.svg).toContain(path.d);
