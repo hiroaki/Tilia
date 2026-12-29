@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-// Production behavior/cleanup now lives in phase-4g-production.test.js. GPX
-// category controls/styles are explicitly restored through domain adapters in 4H/4I.
+// See layers-panel-lifecycle.test.js for adapter cleanup and gpx-layers-hierarchy.test.js
+// and layers-settings-reconciliation.test.js for GPX controls and styles.
 describe("target generic layers host boundary", () => {
   it("contains no Photo/GPX policy or legacy mutable entries", () => {
     const source = readFileSync(new URL("../src/plugins/ui/layers-control.js", import.meta.url), "utf8");
