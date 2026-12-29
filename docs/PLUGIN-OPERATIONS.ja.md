@@ -414,7 +414,7 @@ Scope終了時はまずツリー全体の権限を取り消し、signalをabort�
 
 [付録　GPX地点記号の英名と日本語用途](GPX-SYMBOLS.ja.md)
 
-この任意サービスで、標準辞書にある24種類のGPX地点記号の図柄を差し替えられます。地図のWaypointピンとRoute Pointの立て札、両地点のLayers表示、ポップアップ、編集一覧、記号選択の候補、編集ダイアログの `Symbol` 入力欄のプレビューで同じ図柄を使います。Track Pointのポップアップでは従来どおり記号をテキストで表示します。
+この任意サービスで、標準辞書にある97種類のGPX地点記号の図柄を差し替えられます。地図のWaypointピンとRoute Pointの立て札、両地点のLayers表示、ポップアップ、編集一覧、記号選択の候補、編集ダイアログの `Symbol` 入力欄のプレビューで同じ図柄を使います。Track Pointのポップアップでは従来どおり記号をテキストで表示します。
 
 外部セットで図柄が欠落または不正な場合は、該当する記号の標準図柄を使います。提供者を解除すると標準図柄に戻ります。GPXの `sym` が未設定または未知の場合は、表示専用の既定旗を使います。図柄の変更は表示だけに適用され、GPXの値、正規化、保存内容、選択、編集履歴には影響しません。
 
@@ -485,3 +485,76 @@ await app.use({
 | Bridge | `bridge` | #33475B |
 | Tunnel | `tunnel` | #33475B |
 | Crossing | `crossing` | #33475B |
+| Block, Blue | `block-blue` | #1864BD |
+| Block, Green | `block-green` | #008564 |
+| Block, Red | `block-red` | #CC3942 |
+| Circle with X | `circle-with-x` | #33475B |
+| Circle, Blue | `circle-blue` | #1864BD |
+| Circle, Green | `circle-green` | #008564 |
+| Circle, Red | `circle-red` | #CC3942 |
+| Diamond, Blue | `diamond-blue` | #1864BD |
+| Diamond, Green | `diamond-green` | #008564 |
+| Diamond, Red | `diamond-red` | #CC3942 |
+| Dot, White | `dot-white` | #FFFFFF |
+| Favorite | `favorite` | #CC3942 |
+| Letter A, Blue | `letter-a-blue` | #1864BD |
+| Letter A, Green | `letter-a-green` | #008564 |
+| Letter A, Red | `letter-a-red` | #CC3942 |
+| Letter B, Blue | `letter-b-blue` | #1864BD |
+| Letter B, Green | `letter-b-green` | #008564 |
+| Letter B, Red | `letter-b-red` | #CC3942 |
+| Letter C, Blue | `letter-c-blue` | #1864BD |
+| Letter C, Green | `letter-c-green` | #008564 |
+| Letter C, Red | `letter-c-red` | #CC3942 |
+| Letter D, Blue | `letter-d-blue` | #1864BD |
+| Letter D, Green | `letter-d-green` | #008564 |
+| Letter D, Red | `letter-d-red` | #CC3942 |
+| Null | `null` | #576B80 |
+| Number 0, Blue | `number-0-blue` | #1864BD |
+| Number 0, Green | `number-0-green` | #008564 |
+| Number 0, Red | `number-0-red` | #CC3942 |
+| Number 1, Blue | `number-1-blue` | #1864BD |
+| Number 1, Green | `number-1-green` | #008564 |
+| Number 1, Red | `number-1-red` | #CC3942 |
+| Number 2, Blue | `number-2-blue` | #1864BD |
+| Number 2, Green | `number-2-green` | #008564 |
+| Number 2, Red | `number-2-red` | #CC3942 |
+| Number 3, Blue | `number-3-blue` | #1864BD |
+| Number 3, Green | `number-3-green` | #008564 |
+| Number 3, Red | `number-3-red` | #CC3942 |
+| Number 4, Blue | `number-4-blue` | #1864BD |
+| Number 4, Green | `number-4-green` | #008564 |
+| Number 4, Red | `number-4-red` | #CC3942 |
+| Number 5, Blue | `number-5-blue` | #1864BD |
+| Number 5, Green | `number-5-green` | #008564 |
+| Number 5, Red | `number-5-red` | #CC3942 |
+| Number 6, Blue | `number-6-blue` | #1864BD |
+| Number 6, Green | `number-6-green` | #008564 |
+| Number 6, Red | `number-6-red` | #CC3942 |
+| Number 7, Blue | `number-7-blue` | #1864BD |
+| Number 7, Green | `number-7-green` | #008564 |
+| Number 7, Red | `number-7-red` | #CC3942 |
+| Number 8, Blue | `number-8-blue` | #1864BD |
+| Number 8, Green | `number-8-green` | #008564 |
+| Number 8, Red | `number-8-red` | #CC3942 |
+| Number 9, Blue | `number-9-blue` | #1864BD |
+| Number 9, Green | `number-9-green` | #008564 |
+| Number 9, Red | `number-9-red` | #CC3942 |
+| Oval, Blue | `oval-blue` | #1864BD |
+| Oval, Green | `oval-green` | #008564 |
+| Oval, Red | `oval-red` | #CC3942 |
+| Pin, Green | `pin-green` | #008564 |
+| Pin, Red | `pin-red` | #CC3942 |
+| Rectangle, Blue | `rectangle-blue` | #1864BD |
+| Rectangle, Green | `rectangle-green` | #008564 |
+| Rectangle, Red | `rectangle-red` | #CC3942 |
+| Sad Face | `sad-face` | #33475B |
+| Skull and Crossbones | `skull-and-crossbones` | #33475B |
+| Square, Blue | `square-blue` | #1864BD |
+| Square, Green | `square-green` | #008564 |
+| Square, Red | `square-red` | #CC3942 |
+| TracBack Point | `tracback-point` | #007EA6 |
+| Triangle, Blue | `triangle-blue` | #1864BD |
+| Triangle, Green | `triangle-green` | #008564 |
+| Triangle, Red | `triangle-red` | #CC3942 |
+| Waypoint | `waypoint` | #7051A4 |

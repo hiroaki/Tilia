@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { symbols } from "../../src/gpx/symbols/catalog.js";
 
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const chooser = page => page.getByRole("group", { name: "Choose symbol" });
@@ -73,7 +74,7 @@ for (const route of [false, true]) {
       await expect(input).toHaveValue("flag, BLUE");
       const trigger = button(dialog, "Choose symbol");
       await trigger.press("Enter");
-      await expect(picker.locator(".tilia-symbol-results button")).toHaveCount(24);
+      await expect(picker.locator(".tilia-symbol-results button")).toHaveCount(97);
       if (!route) await page.screenshot({ path: test.info().outputPath("desktop-form.png") });
       await picker.getByRole("searchbox").press("Escape");
       await expect(trigger).toBeFocused();
@@ -83,7 +84,7 @@ for (const route of [false, true]) {
       const search = picker.getByRole("searchbox");
       await search.fill("山頂");
       await expect(picker.getByText("No matching symbols")).toBeVisible();
-      await expect(picker.getByRole("status")).toHaveText("0 / 24");
+      await expect(picker.getByRole("status")).toHaveText("0 / 97");
       await search.fill(" SuMm ");
       await search.press("ArrowDown");
       await page.keyboard.press("Enter");
@@ -351,6 +352,14 @@ for (const route of [false, true]) {
     await expect(undo).toBeDisabled();
     for (let i = 0; i < (route ? 7 : 6); i++) await redo.click();
     await expect(redo).toBeDisabled();
+    await cell(1).press("F2");
+    await picker.getByRole("combobox").selectOption("Markers");
+    await button(picker, "Null").click();
+    await expect(raw).toHaveValue("Null");
+    await button(picker, "Apply").click();
+    points[1].symbol = "Null";
+    await expect(cell(1)).toHaveAttribute("aria-label", /: Null$/);
+    await expect(cell(3)).toHaveAttribute("aria-label", /: Not set$/);
     expect(await documents(page)).toEqual([original]);
     await button(page, "Save Copy").click();
     await expect(button(page, "Start Edit")).toBeEnabled();
@@ -400,9 +409,9 @@ test("category and search intersect without changing the selected symbol or draf
   const raw = picker.getByLabel("Symbol value");
   const results = picker.locator(".tilia-symbol-results");
   await expect(category.locator("option")).toHaveCount(14);
-  await expect(category.locator("option:disabled")).toHaveCount(7);
+  await expect(category.locator("option:disabled")).toHaveCount(5);
   await expect(results).not.toContainText(/[ぁ-んァ-ヶ一-龠]/);
-  await expect(button(results, "Null")).toHaveCount(0);
+  await expect(button(results, "Null")).toHaveCount(1);
   await search.press("Tab");
   await expect(category).toBeFocused();
   await category.press("Tab");
@@ -413,7 +422,7 @@ test("category and search intersect without changing the selected symbol or draf
   await expect(raw).toBeFocused();
   await category.selectOption("Services");
   await search.fill("water");
-  await expect(picker.getByRole("status")).toHaveText("1 / 24");
+  await expect(picker.getByRole("status")).toHaveText("1 / 97");
   await expect(button(results, "Drinking Water")).toBeVisible();
   await expect(raw).toHaveValue("flag, BLUE");
   await category.selectOption("Nature");
@@ -431,6 +440,33 @@ test("category and search intersect without changing the selected symbol or draf
   await expect(search).toHaveValue("flag");
   await search.press("Escape");
   await expect(undo).toBeDisabled();
+});
+
+test("all registered candidates set their literal name locally, including Null", async ({ page }) => {
+  const { symbol, picker, undo } = await start(page, true);
+  await symbol.dblclick();
+  const results = picker.locator(".tilia-symbol-results");
+  const chosen = await results.locator("button").evaluateAll(buttons => {
+    const raw = document.querySelector('.tilia-symbol-actions input');
+    return buttons.map(candidate => {
+      candidate.click();
+      return [raw.value, candidate.getAttribute("aria-pressed")];
+    });
+  });
+  expect(chosen).toEqual(symbols.map(s => [s.name, "true"]));
+  const category = picker.getByRole("combobox");
+  for (const [group, count] of [["Markers", 14], ["Shapes", 23], ["Letters & Numbers", 42]]) {
+    await category.selectOption(group);
+    await expect(results.getByRole("button")).toHaveCount(count);
+    await picker.screenshot({ path: test.info().outputPath(group.split(" ")[0] + ".png") });
+  }
+  await picker.getByRole("searchbox").fill("Number 7");
+  await button(results, "Number 7, Green").click();
+  await button(picker, "Apply").click();
+  await expect(symbol).toHaveAttribute("aria-label", /: Number 7, Green$/);
+  await undo.click();
+  await expect(undo).toBeDisabled();
+  await expect(symbol).toHaveAttribute("aria-label", /flag, BLUE$/);
 });
 
 // Supply names to the browser only. Never register unfinished artwork in the app.

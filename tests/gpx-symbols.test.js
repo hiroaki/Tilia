@@ -38,19 +38,20 @@ it("matches the fixed English names and category assignments as artwork is regis
   expect(registered).toEqual(list.filter(item => names.has(item.name)));
 });
 
-it("maps all standard names to stable IDs and 21 original outlines", () => {
-  expect(symbols.map(item => item.id)).toEqual([
+it("keeps the first 24 IDs and 21 original outlines and resolves every registered name", () => {
+  const original = symbols.slice(0, 24);
+  expect(original.map(item => item.id)).toEqual([
     "flag", "flag-blue", "flag-red", "flag-green", "pin-blue", "danger-area", "water-source", "drinking-water",
     "food-source", "restaurant", "convenience-store", "picnic-area", "campground", "lodging", "restroom",
     "parking-area", "gas-station", "bike-trail", "summit", "scenic-area", "trail-head", "bridge", "tunnel", "crossing",
   ]);
-  expect(new Set(symbols.map(item => item.paths[0].d)).size).toBe(21);
+  expect(new Set(original.map(item => item.paths[0].d)).size).toBe(21);
   for (const item of symbols) {
     expect(resolveSymbol(" " + item.name.toUpperCase() + "\n")).toBe(item);
     expect(item.name.toLowerCase().replaceAll(", ", "-").replaceAll(" ", "-")).toBe(item.id);
     expect(item.color).toMatch(/^#[0-9A-F]{6}$/);
     expect(item.paths.every(path => validPath(path.d))).toBe(true);
-    expect(item.singleColor).toBe(item.color);
+    expect(item.singleColor).toBe(item.id === "dot-white" ? null : item.color);
     expect(Object.isFrozen(item.paths[0])).toBe(true);
   }
   expect(defaultFlag).not.toHaveProperty("id");
@@ -58,6 +59,54 @@ it("maps all standard names to stable IDs and 21 original outlines", () => {
   expect(defaultFlag.paths.every(p => validPath(p.d))).toBe(true);
   for (const value of [null, undefined, 1, {}, ["Flag"], "", " ", "Unknown", "__proto__", "<svg>"]) {
     expect(resolveSymbol(value)).toBe(defaultFlag);
+  }
+});
+
+it("registers all marker, shape and alphanumeric variants with distinct IDs and visible paint", () => {
+  expect(symbols).toHaveLength(97);
+  expect(new Set(symbols.map(s => s.id)).size).toBe(symbols.length);
+  const colors = { Blue: "#1864BD", Red: "#CC3942", Green: "#008564", White: "#FFFFFF" };
+  for (const [group, count] of [["Markers", 14], ["Shapes", 23], ["Letters & Numbers", 42]]) {
+    expect(symbols.filter(s => s.category === group)).toHaveLength(count);
+  }
+  const unique = new Set();
+  for (const item of symbols) {
+    const suffix = item.name.split(", ")[1];
+    if (suffix) expect(item.color).toBe(colors[suffix]);
+    unique.add(JSON.stringify(item.paths));
+  }
+  expect(unique.size).toBe(symbols.length);
+  expect(resolveSymbol("Dot, White").paths).toMatchObject([
+    { fill: true, color: "#FFFFFF" }, { strokeWidth: 2.2, color: "#33475B" },
+  ]);
+  expect(resolveSymbol("Null").id).toBe("null");
+  expect(resolveSymbol(null)).toBe(defaultFlag);
+});
+
+it("validates every standard artwork through v1 and allows independent overrides and fallback", () => {
+  const icons = symbols.map(({ id, color, paths }) => ({ id, color, paths }));
+  const report = vi.fn();
+  const same = createSymbolResolver(provider(icons), report);
+  const changed = createSymbolResolver(provider(icons.map(({ id }) => ({ ...flag, id }))), report);
+  expect(report).not.toHaveBeenCalled();
+  const invalid = createSymbolResolver(provider(icons.map(icon => ({ ...icon, color: "none" }))), report);
+  expect(report).toHaveBeenCalledTimes(1);
+  for (const item of symbols) {
+    expect(same(item.name)).toEqual(item);
+    expect(same(item.name)).not.toBe(item);
+    expect(changed(item.name)).toMatchObject({ id: item.id, name: item.name, singleColor: flag.color });
+    expect(invalid(item.name)).toBe(item);
+  }
+});
+
+it("round-trips every literal symbol and a missing value on both GPX point types", () => {
+  const points = tag => [...symbols, defaultFlag].map(s =>
+    `<${tag} lat="35" lon="139">${s.name ? "<sym>" + s.name + "</sym>" : ""}</${tag}>`).join("");
+  const parse = xml => parseGpxText(xml, { createDomParser: () => new DOMParser() });
+  const data = parse(`<gpx>${points("wpt")}<rte>${points("rtept")}</rte></gpx>`);
+  const copy = parse(serializeGpxSource(data));
+  for (const list of [copy.waypoints, copy.routes[0].points]) {
+    expect(list.map(p => p.symbol)).toEqual([...symbols.map(s => s.name), undefined]);
   }
 });
 

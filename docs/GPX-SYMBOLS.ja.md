@@ -2,7 +2,7 @@
 
 Waypoint と Route Point の記号選択では英語の正式名を検索し、分類で絞り込みます。日本語は用途を調べるための参考訳です。GPX に保存する値や検索の別名には使いません。未設定にする操作は `Clear` です。文字列 `Null` は独立した名称です。
 
-[GPSBabel Garmin Icons](https://www.gpsbabel.org/htmldoc-development/GarminIcons.html)（2026年12月28日 UTC 取得）を[固定版の名称表](https://github.com/GPSBabel/gpsbabel/blob/6b0822b81ac054c1b7792e8adbcb955d93baa662/garmin_icon_tables.h#L38-L376)と照合しました。312件のうち `Multi-Cache` と `Post Office` の重複をまとめた310名称を掲載します。これは図案追加の対象を含む対応表です。候補に出るのは標準図案が登録された名称だけです。Garmin 実機での表示は未検証です。
+[GPSBabel Garmin Icons](https://www.gpsbabel.org/htmldoc-development/GarminIcons.html)（2026年12月28日 UTC 取得）を[固定版の名称表](https://github.com/GPSBabel/gpsbabel/blob/6b0822b81ac054c1b7792e8adbcb955d93baa662/garmin_icon_tables.h#L38-L376)と照合しました。312件のうち `Multi-Cache` と `Post Office` の重複をまとめた310名称を掲載します。これは図案追加の対象を含む対応表です。現在の登録数は97種類です。候補に出るのは[標準図案が登録された名称](PLUGIN-OPERATIONS.ja.md#gpx-symbol-set)だけです。Garmin 実機での表示は未検証です。
 
 ## Markers（基本・目印）
 

@@ -39,7 +39,7 @@ const swap = (page, on) => page.evaluate(async on => {
 
 const mask = locator => locator.evaluate(el => {
   const style = getComputedStyle(el, el.tagName === "BUTTON" ? "::before" : null);
-  return { svg: decodeURIComponent(style.maskImage), color: style.backgroundColor, width: style.width };
+  return { svg: decodeURIComponent(style.maskImage === "none" ? style.backgroundImage : style.maskImage), color: style.backgroundColor, width: style.width };
 });
 
 test("Layers alone keeps point artwork, selection and focus across provider changes", async ({ page }) => {
@@ -54,7 +54,9 @@ test("Layers alone keeps point artwork, selection and focus across provider chan
       const icon = await mask(row);
       expect(icon.width).toBe("16px");
       for (const path of item.paths) expect(icon.svg).toContain(path.d);
-      expect(icon.color).toBe("rgb(" + item.color.slice(1).match(/../g).map(x => parseInt(x, 16)).join(", ") + ")");
+      if (!item.singleColor) {
+        for (const path of item.paths) expect(icon.svg).toContain(path.color);
+      } else expect(icon.color).toBe("rgb(" + item.color.slice(1).match(/../g).map(x => parseInt(x, 16)).join(", ") + ")");
     }
   }
   const row = button(page, "Place 1");

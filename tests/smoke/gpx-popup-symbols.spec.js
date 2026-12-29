@@ -67,7 +67,7 @@ const swap = (page, on) => page.evaluate(async on => {
 
 const mask = element => element.evaluate(el => {
   const style = getComputedStyle(el, "::before");
-  return { svg: decodeURIComponent(style.maskImage), color: style.backgroundColor, width: style.width, height: style.height };
+  return { svg: decodeURIComponent(style.maskImage === "none" ? style.backgroundImage : style.maskImage), color: style.backgroundColor, width: style.width, height: style.height };
 });
 
 test("overlapping GPX points show all catalog symbols, literal unknown text and unset values", async ({ page }) => {
