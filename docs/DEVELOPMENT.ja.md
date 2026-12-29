@@ -99,7 +99,7 @@ npm test -- tests/application-destroy.test.js -t "destroy"
 npx vitest tests/plugin-runtime.test.js
 ```
 
-[ランタイムテスト](../tests/plugin-runtime.test.js)、[Scopeテスト](../tests/ownership-scope.test.js)、[ドメイン基盤テスト](../tests/phase-4d-a-semantic-foundation.test.js)には、対象を絞った契約検証用の構成例があります。そこで使う内部コンストラクターはテスト用の仕組みであり、公開アプリケーションAPIの代替ではありません。
+[ランタイムテスト](../tests/plugin-runtime.test.js)、[Scopeテスト](../tests/ownership-scope.test.js)、[ドメイン基盤テスト](../tests/domain-foundation.test.js)には、対象を絞った契約検証用の構成例があります。そこで使う内部コンストラクターはテスト用の仕組みであり、公開アプリケーションAPIの代替ではありません。
 
 <a id="smoke-tests"></a>
 

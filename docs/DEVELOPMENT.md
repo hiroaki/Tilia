@@ -89,7 +89,7 @@ npm test -- tests/application-destroy.test.js -t "destroy"
 npx vitest tests/plugin-runtime.test.js
 ```
 
-The [runtime tests](../tests/plugin-runtime.test.js), [Scope tests](../tests/ownership-scope.test.js), and [domain foundation tests](../tests/phase-4d-a-semantic-foundation.test.js) demonstrate focused contract fixtures. Internal constructors used there are test machinery, not alternative public application APIs.
+The [runtime tests](../tests/plugin-runtime.test.js), [Scope tests](../tests/ownership-scope.test.js), and [domain foundation tests](../tests/domain-foundation.test.js) demonstrate focused contract fixtures. Internal constructors used there are test machinery, not alternative public application APIs.
 
 ## Smoke tests
 
