@@ -8,7 +8,7 @@ Tilia uses browser ES modules directly. There is no build step for running the s
 
 ## Set up the repository
 
-Run the commands below from the repository root. Use **Node.js 24.22.1 with npm 11.19.1**, pinned by `volta` and `engines` in `package.json` and matched by the [CI workflow](../.github/workflows/test.yml).
+Run the commands below from the repository root with **Node.js 24.22.1 and npm 11.19.1**. The `volta` settings in [package.json](../package.json) pin both versions. The `engines.node` range is `>=24.22.1 <25`. The [CI workflow](../.github/workflows/test.yml) selects Node.js 24.22.1 without separately pinning npm.
 
 Install the locked dependencies and the browser needed by the smoke tests:
 

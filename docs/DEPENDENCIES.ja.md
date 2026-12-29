@@ -2,21 +2,23 @@
 
 # 同梱するブラウザ依存ライブラリ
 
-Tiliaは、コンポーネントが所有するLeaflet JS/CSSとexifrを、ブラウザネイティブの
-ESモジュールとして配信します。ブラウザ向けの配信に、ビルド、バンドラー、
-パッケージ配信サーバー、npmインストールは不要です。npmでバージョンを固定した
+Tiliaは、各コンポーネントやプラグインに同梱したJavaScriptとCSSを直接配信します。
+ブラウザ向けの配信に、ビルド、バンドラー、パッケージ配信サーバー、npmインストールは不要です。npmでバージョンを固定した
 LeafletはNodeテスト用であり、ブラウザのサンプルとfixtureはリポジトリに同梱した
 配布物を読み込みます。
 
 | ライブラリ | バージョン | 上流の配布元 | 同梱ファイル | ライセンス |
 | --- | --- | --- | --- | --- |
 | Leaflet | 2.0.0-beta.6 | [公式リリースZIP](https://github.com/Leaflet/Leaflet/releases/download/v2.0.0-beta.6/leaflet.zip) | `leaflet.js`（ESM）、`leaflet.js.map`、`leaflet.css`、`LICENSE` | BSD-2-Clause |
-| leaflet-partially-editable-polyline | 0.4.0 | [公式タグのソースアーカイブ](https://api.github.com/repos/hiroaki/leaflet-partially-editable-polyline/tarball/v0.4.0) | `plugins/x-gpx-editor/vendor/`内のJS、CSS、`LICENSE` | 0BSD |
+| leaflet-partially-editable-polyline | 0.4.0 | [公式タグのソースアーカイブ](https://api.github.com/repos/hiroaki/leaflet-partially-editable-polyline/tarball/v0.4.0) | `leaflet-partially-editable-polyline.js`、`leaflet-partially-editable-polyline.css`、`LICENSE` | 0BSD |
 | exifr | 7.1.3 | [公式npm tarball](https://registry.npmjs.org/exifr/-/exifr-7.1.3.tgz) | `dist/lite.esm.js`を`lite.esm.js`として配置、`LICENSE` | MIT |
+| fflate | 0.8.4 | [101arrowz/fflate](https://github.com/101arrowz/fflate/tree/v0.8.4) | `esm/browser.js` → `browser.js`、`LICENSE` | MIT |
+| pbf | 4.0.2 | [mapbox/pbf](https://github.com/mapbox/pbf/tree/v4.0.2) | `index.js`、`LICENSE` | BSD-3-Clause |
+| leaflet-pan-direction | `091aacb` | [hiroaki/leaflet-pan-direction](https://github.com/hiroaki/leaflet-pan-direction/tree/091aacbe3a866059b7d2e142ef07069923d68a33) | `src/bearing.js`、`src/headingAlgorithms.js`、`src/panDirectionTracker.js`、`LICENSE` | 0BSD |
 
-同梱ファイルはすべて、上流配布物とバイト単位で一致する未改変のコピーです。
-Leaflet ZIPのSHA-256はGitHubが公開するダイジェストと一致します。exifrのバンドルも、
-従来のバージョン固定の実パーサー用テストfixtureと一致します。アーカイブと各ファイルの
+[サンプル用CSS](../samples/markdown.css)は [github-markdown-css](https://github.com/sindresorhus/github-markdown-css) を変更したものです。元のバージョンは記録されていません。[MITライセンス](../LICENSES/github-markdown-css-MIT.txt)を同梱しています。
+
+Leafletとexifrのアーカイブと各ファイルの
 SHA-256は、[Leafletのmanifest](../src/map/vendor/leaflet/2.0.0-beta.6/manifest.json)と
 [exifrのmanifest](../src/photo/vendor/exifr/7.1.3/manifest.json)に記録しています。
 `npm test`でファイルの完全性、Node用Leafletのバージョンと配布物の一致、
@@ -27,7 +29,7 @@ LeafletのグローバルビルドはTiliaでは不要なため、同梱して�
 inline SVGを使うため、配信する`images/`ディレクトリはありません。同梱のソースマップは、
 未改変のESMファイルと同じディレクトリに配置します。
 
-エディタープラグインは、従来のプラグイン所有・バージョンなしのvendorパスを維持します。
+GPXエディターは`plugins/x-gpx-editor/vendor/`を所有します。
 [manifest](../plugins/x-gpx-editor/vendor/manifest.json)にv0.4.0の取得元、タグオブジェクト、
 リリースコミット、アーカイブと同梱ファイルのSHA-256を記録し、`version`にリリース番号を記録しています。
 正式版のJavaScriptは、`startEditing()`のゼロ始まりインデックス指定と同期的な編集終了に対応します。
@@ -43,6 +45,15 @@ Photo Domain・Renderer・UIはexifrに依存しません。JPEG入力プラグ�
 パーサーは読み込まず、最初のJPEG処理時にアダプターとバンドルをimportします。
 プラグインを取り外すと、そのプラグインが所有する副作用は解放されますが、ブラウザの
 ESモジュールキャッシュは解放されません。
+
+ライブ交通プラグインは`plugins/x-live-transit/vendor/`を所有します。
+[gtfs.js](../plugins/x-live-transit/gtfs.js)は`fflate/browser.js`で静的GTFSのZIPを展開し、
+[snapshot.js](../plugins/x-live-transit/snapshot.js)は`pbf/index.js`でGTFS-RTの車両位置を読み取ります。
+バージョンは[導入時のREADME](https://github.com/hiroaki/Tilia/blob/afb58b19d6701cf8c69a2b9013d36385af7e2ffc/plugins/x-live-transit/README.md)に基づきます。
+
+Street Viewプラグインは`plugins/x-street-view/vendor/leaflet-pan-direction/`を所有し、
+[loader.js](../plugins/x-street-view/loader.js)で地図のドラッグ方向を検出します。
+表のコミットは同梱ファイルと照合した上流のリビジョンです。
 
 Tiliaとプラグインはすべて、bare specifierの`leaflet`を使ってimportします。
 ホストはimport mapの各スコープで同一のモジュールURLへ解決させる必要があり、
@@ -62,7 +73,7 @@ Tiliaとプラグインはすべて、bare specifierの`leaflet`を使ってimpo
 - HTTP(S)で配信し、JavaScriptとCSSに適切なMIME typeを設定します。ホストページのCSPでは
   同一オリジンのスクリプトを許可する必要があります。ホスト側のインラインスクリプトと
   import mapに必要なポリシーも引き続き必要であり、ローカル同梱だけでCSPが完成するわけではありません。
-- 地図タイル、ルーティング、リモートGPX、ナビゲーションの各サービスのネットワーク要件は
+- 地図タイル、ルーティング、交通データ配信、リモートGPX、ナビゲーションの各サービスのネットワーク要件は
   従来どおりです。この変更でなくなるのは、ライブラリのCDNへのリクエストだけです。
 - バージョン付きパスは長期キャッシュに対応します。依存物の更新時は、HTMLの参照を切り替える前に
   新しいvendorディレクトリを配信し、古いHTMLがキャッシュされている間は旧ファイルも残します。
@@ -116,14 +127,12 @@ SVGとCanvasでテストし、ドラッグの中断や編集終了時の後処�
 ## 更新
 
 タグで固定した上流の配布物を取得し、公開された完全性情報がある場合はそれを検証してから、
-必要なファイルを未改変でコピーします。所有コンポーネントのバージョン付きディレクトリと
-manifest、npmの固定バージョンとlockfile（Leafletの場合）、import map、CSSリンク、文書を
+必要なファイルを未改変でコピーします。所有コンポーネントの同梱ファイルと既存のmanifest（ある場合）、npmの固定バージョンとlockfile（Leafletの場合）、import map、CSSリンク、文書を
 まとめて更新します。`npm test`と`npm run test:smoke`を実行し、SVG/Canvasのエディター、
 プラグイン、EXIFのライフサイクル、ネストした静的配信を検証してください。
-アーキテクチャ監査はTilia自身のモジュールを走査し、manifestに列挙した正確な上流ファイルだけを
-依存境界として扱います。別の完全性検証で、上流の全ファイルとその一覧、npm配布物との一致、
-ブラウザでのアセットのパス解決を確認します。未登録ファイルがvendorディレクトリ全体の除外によって
-監査を免れることはありません。
+上記のmanifestによるハッシュ検証の対象はLeaflet、exifr、leaflet-partially-editable-polylineです。
+fflate、pbf、leaflet-pan-directionには同梱のmanifestがないため、更新時に上流の配布物と
+同梱ファイル（ライセンスを含む）を照合してください。
 
 プラグインの`vendor/`ディレクトリにある独立ライブラリも、Tilia内で直接パッチを当てず、
 各ライブラリの上流プロジェクトから更新してください。
