@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 
 test("4J-A exports rich immutable GPX and reimports its supported values", async ({ page }) => {
   const errors = []; page.on("pageerror", error => errors.push(error.message));
-  await page.goto("/tests/fixtures/phase-4j/");
+  await page.goto("/tests/fixtures/gpx-editor-export-route-search/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
   await page.evaluate(async () => {
     const data = { name: "Rich.GPX", metadata: { name: "Rich", description: "<&>", timestamp: 0 },
@@ -203,7 +203,7 @@ test("GPX Export filters a real download and retains keyboard state across revis
 test("creates, cancels, saves, exports and reimports an empty GPX from the editor", async ({ page }) => {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto("/tests/fixtures/phase-4j/");
+  await page.goto("/tests/fixtures/gpx-editor-export-route-search/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
   const editor = page.getByRole("button", { name: "GPX Editor", exact: true });
   const create = page.getByRole("button", { name: "Create new GPX", exact: true });
@@ -278,7 +278,7 @@ test("creates, cancels, saves, exports and reimports an empty GPX from the edito
 });
 
 test("uses normal GPX selection as the source and keeps the active draft when selection changes", async ({ page }) => {
-  await page.goto("/tests/fixtures/phase-4j/");
+  await page.goto("/tests/fixtures/gpx-editor-export-route-search/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
   const cases = await page.evaluate(async () => {
     const { app } = window.phase4j;
@@ -352,7 +352,7 @@ test("Save Copy exports and reimports the full GPX document after editing a Rout
       export { captureSession as createEditorSession };
     ` });
   });
-  await page.goto("/tests/fixtures/phase-4j/");
+  await page.goto("/tests/fixtures/gpx-editor-export-route-search/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
   const { source, sourceId, sourceView } = await page.evaluate(async () => {
     const { app } = window.phase4j;
@@ -475,7 +475,7 @@ test("4J-B form, draggable markers and context menu support explicit GPX import"
       geometry: { type: "LineString", coordinates: [[139.76,35.68],[139.77,35.69]] }, distance_meters: 1000, duration_seconds: 100, provider: "controlled"
     } }) });
   });
-  await page.goto("/tests/fixtures/phase-4j/"); await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
+  await page.goto("/tests/fixtures/gpx-editor-export-route-search/"); await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
   await page.getByRole("button", { name: "Route search", exact: true }).click();
   await page.getByRole("textbox", { name: "Start coordinates" }).fill("35.68,139.76");
   await page.getByRole("textbox", { name: "Goal coordinates" }).fill("35.69,139.77");
@@ -523,7 +523,7 @@ test("4J-B Route Search uses the shared panel and restores the search result and
     json: { route: { geometry: { type: "LineString", coordinates: [[139.76, 35.68], [139.77, 35.69]] } } },
     headers: { "access-control-allow-origin": "*" },
   }));
-  await page.goto("/tests/fixtures/phase-4j/");
+  await page.goto("/tests/fixtures/gpx-editor-export-route-search/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
   const launch = page.getByRole("button", { name: "Route search", exact: true });
   const dialog = page.getByRole("dialog", { name: "Route Search", exact: true });
@@ -606,7 +606,7 @@ test("Route Search previews detailed candidates and imports only the chosen data
       headers: { "access-control-allow-origin": "*" },
     });
   });
-  await page.goto("/tests/fixtures/phase-4j/");
+  await page.goto("/tests/fixtures/gpx-editor-export-route-search/");
   await page.getByRole("button", { name: "Route search", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "Route Search" });
   const preview = page.locator(".tilia-route-preview-line");
@@ -733,7 +733,7 @@ test("5-B1 round-trips all Route Search GPX types through the browser without Ed
 });
 
 test("4J-B detached route menu buttons are inert during plugin uninstall", async ({ page }) => {
-  await page.goto("/tests/fixtures/phase-4j/");
+  await page.goto("/tests/fixtures/gpx-editor-export-route-search/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
   await page.getByRole("button", { name: "Route search", exact: true }).click();
   await page.getByRole("textbox", { name: "Start coordinates" }).fill("35.68,139.76");
@@ -785,7 +785,7 @@ test("4J-B detached route menu buttons are inert during plugin uninstall", async
 });
 
 test("4J-B only the current route menu can set Start, Via and Goal", async ({ page }) => {
-  await page.goto("/tests/fixtures/phase-4j/");
+  await page.goto("/tests/fixtures/gpx-editor-export-route-search/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
   await page.getByRole("button", { name: "Route search", exact: true }).click();
 
@@ -847,7 +847,7 @@ async function clickDraft(page) {
   await page.mouse.click(p.x, p.y);
 }
 async function editorSession(page, { overlap = false } = {}) {
-  await page.goto("/tests/fixtures/phase-4j/"); await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready","true");
+  await page.goto("/tests/fixtures/gpx-editor-export-route-search/"); await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready","true");
   const id = await page.evaluate(async overlap => {
     const track = { segments: [{ points: [{lat:35.68,lon:139.76,elevation:0},{lat:35.682,lon:139.765},{lat:35.684,lon:139.77}] }] };
     const entry = await window.phase4j.app.domains.gpx.create({name:"initial.gpx",tracks:overlap?[track,track]:[track],routes:[{points:[{lat:35.67,lon:139.75}]}],waypoints:[{lat:35.67,lon:139.75}]});
@@ -1053,7 +1053,7 @@ test("4J-C overlapping draft geometry preserves popup and shell-control interact
 });
 
 async function milestoneSource(page) {
-  await page.goto("/tests/fixtures/phase-4j/");
+  await page.goto("/tests/fixtures/gpx-editor-export-route-search/");
   await page.waitForFunction(()=>document.body.dataset.phase4jReady==="true");
   return page.evaluate(async()=>{
     const {app,map}=window.phase4j;map.setMaxZoom(20);map.setView([35.68,139.761],20);

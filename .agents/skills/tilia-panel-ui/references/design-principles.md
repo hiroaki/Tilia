@@ -25,7 +25,7 @@ Apply these decisions to the panel's job and its existing design. A dense tree, 
 
 Use the panel's own source for internal conventions. For GPX Editor, start with `plugins/x-gpx-editor/panel.js` and `plugins/x-gpx-editor/styles.css`. Its editing surfaces and local density variables are distinct from Layers. For Route Search, check `plugins/x-route-search/loader.js`, `plugins/x-route-search/result-panel.js`, and `plugins/x-route-search/styles.css`. For GPX Export, check `plugins/x-gpx-export/loader.js` and `plugins/x-gpx-export/styles.css`.
 
-For a Route Search layout check, `tests/fixtures/phase-4j/index.html` and `tests/smoke/phase-4j.spec.js` provide the local panel and intercepted route responses. For an offline run, also block remote tile requests.
+For a Route Search layout check, `tests/fixtures/gpx-editor-export-route-search/index.html` and `tests/smoke/phase-4j.spec.js` provide the local panel and intercepted route responses. For an offline run, also block remote tile requests.
 
 ## Review the affected surface
 

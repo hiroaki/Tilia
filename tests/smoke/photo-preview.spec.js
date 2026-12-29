@@ -5,7 +5,7 @@ test("late Photo images update Layers and the open popup in place", async ({ pag
     const url = new URL(route.request().url());
     return url.hostname === "127.0.0.1" ? route.continue() : route.abort();
   });
-  await page.goto("/tests/fixtures/phase-4h/");
+  await page.goto("/tests/fixtures/gpx-photo-layers/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true");
   const ids = await page.evaluate(async () => {
     const { app, map } = window.phase4h;

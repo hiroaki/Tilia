@@ -131,7 +131,7 @@ for (const renderer of ["svg", "canvas"]) {
 
 async function domainFixture(page) {
   await page.route(/^https?:\/\/(?!127\.0\.0\.1:4173\/)/, route => route.abort());
-  await page.goto("/tests/fixtures/phase-4h/");
+  await page.goto("/tests/fixtures/gpx-photo-layers/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true");
   await page.evaluate(async () => {
     const f = window.phase4h;

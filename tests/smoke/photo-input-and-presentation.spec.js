@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => mockPhotoExif(page));
 test("Phase 4G GPS Photo production lifecycle, popup/highlight independence and rendering termination", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/tests/fixtures/phase-4g/");
+  await page.goto("/tests/fixtures/photo-input-and-presentation/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4g-ready", "true");
   await page.locator('input[type="file"]').setInputFiles(gpsPhoto);
   await expect(page.locator(".tilia-status-text")).toContainText("IMG_2889.JPG (exif-gps)");
@@ -72,7 +72,7 @@ test("Phase 4G GPS Photo production lifecycle, popup/highlight independence and 
 test("Phase 4G timestamp-only Photo tree selection, time interpretation and UI lifetimes", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/tests/fixtures/phase-4g/");
+  await page.goto("/tests/fixtures/photo-input-and-presentation/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4g-ready", "true");
   await page.locator('input[type="file"]').setInputFiles(timestampPhoto);
   await expect(page.locator(".tilia-status-text")).toContainText("IMG_2892.JPG");
@@ -107,7 +107,7 @@ test("Phase 4G timestamp-only Photo tree selection, time interpretation and UI l
 test("Phase 4G optional Photo/JPEG roles load EXIF only for first handled JPEG and accept native cross-realm signals", async ({ page }) => {
   const requested = [];
   page.on("request", (request) => requested.push(request.url()));
-  await page.goto("/tests/fixtures/phase-4g/?optional");
+  await page.goto("/tests/fixtures/photo-input-and-presentation/?optional");
   await expect(page.locator("body")).toHaveAttribute("data-phase4g-ready", "true");
   const install = await page.evaluate(async () => {
     const app = window.phase4g.app;

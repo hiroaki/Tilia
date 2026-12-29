@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 async function ready(page, many = false) {
-  await page.goto('/tests/fixtures/phase-4h/');
+  await page.goto('/tests/fixtures/gpx-photo-layers/');
   await expect(page.locator('body')).toHaveAttribute('data-phase4h-ready', 'true');
   await page.evaluate(async (many) => {
     const { app } = window.phase4h;

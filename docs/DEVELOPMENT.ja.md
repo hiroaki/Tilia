@@ -140,7 +140,7 @@ npm run test:smoke -- tests/smoke/application-lifecycle.spec.js --workers=1
 ### テスト用ページと依存関係の規則
 
 - `tests/*.test.js`は通常の単体・契約テスト、`tests/smoke/*.spec.js`はブラウザの結合・回帰テストです。fixtureやhelperを経由する場合も、`samples/`への読み込み・import・fetch・画面遷移は禁止です。
-- `tests/fixtures/`にはテスト専用HTML、起動処理、素材を配置します。Phase 4B〜4Hと4Jもここに配置します。Viewer・Editorの回帰用ページは専用の構成を持ち、実際の`src/`・`plugins/`を読み込みます。本番実装をテストへコピーしません。
+- `tests/fixtures/`にはテスト専用HTML、起動処理、素材を配置します。テスト用ページのディレクトリ名は、`gpx-photo-layers/`や`rendering-recovery/`のように検証対象を表します。Viewer・Editorの回帰用ページは専用の構成を持ち、実際の`src/`・`plugins/`を読み込みます。本番実装をテストへコピーしません。
 - `tests/samples/`は実サンプルの検証です。Viewer・Embed・Editorの起動、複数タイムゾーンでのEmbedの時差検証、サンプルの静的監査だけが意図的に`samples/`へ依存します。回帰テストの代用にはしません。
 
 fixtureは必要最小限で、結果が決定的になり、検証対象に合わせて作られたものにしてください。対象の本番動作を検証するために必要なデータ、DOM要素、初期化処理だけを含めます。サンプルページ全体のコピーや大きなバイナリ素材の追加は、その特性が検証に不可欠な場合に限ります。小さな合成データで十分ならそれを使い、意味のあるエッジケースと回帰カバレッジを維持し、自明でないfixture要件は文書化してください。HTMLのテスト用ページは実際の本番モジュール・プラグインを読み込み、動作を再実装しません。大きなGPXや実データを使う場合は、その複雑さを必要とする検証目的が必要です。

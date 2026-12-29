@@ -840,7 +840,7 @@ for (const canvas of [false, true]) {
 }
 
 test("document suppression withdraws both distance overlays and the elevation map hover", async ({ page }) => {
-  await page.goto("/tests/fixtures/phase-4j/");
+  await page.goto("/tests/fixtures/gpx-editor-export-route-search/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4j-ready", "true");
   await page.evaluate(async () => {
     const { app, map } = window.phase4j;

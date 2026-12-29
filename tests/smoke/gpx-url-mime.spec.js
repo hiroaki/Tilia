@@ -13,7 +13,7 @@ for (const contentType of [
     await page.route("**/api/gpx/probe-id", (route) => route.fulfill({
       headers: { "content-type": contentType }, body: gpx,
     }));
-    await page.goto("/tests/fixtures/phase-4h/");
+    await page.goto("/tests/fixtures/gpx-photo-layers/");
     await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true");
     await page.evaluate(() => window.phase4h.app.use("tilia-url-import"));
     await page.getByRole("button", { name: "Load URL", exact: true }).click();

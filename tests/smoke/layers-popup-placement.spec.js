@@ -4,7 +4,7 @@ async function fixture(page, kind, x, width = 1280) {
   await page.setViewportSize({ width, height: 800 });
   await page.route(/^https?:/, route => new URL(route.request().url()).hostname === "127.0.0.1"
     ? route.continue() : route.abort());
-  await page.goto("/tests/fixtures/phase-4h/");
+  await page.goto("/tests/fixtures/gpx-photo-layers/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true");
   await page.evaluate(async ({ kind, x }) => {
     const { app, map } = window.phase4h;
