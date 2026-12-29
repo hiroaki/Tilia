@@ -1,5 +1,5 @@
-import { symbols } from "../../src/gpx/symbols/catalog.js";
-import { paintSymbolMask } from "../../src/gpx/symbols/mask.js";
+import { symbolCategories, symbols } from "../../src/gpx/symbols/catalog.js";
+import { paintSymbolArtwork } from "../../src/gpx/symbols/mask.js";
 import { listen, node } from "../../src/ui/scoped-dom.js";
 import { createButton } from "../../src/map/controls.js";
 
@@ -58,16 +58,26 @@ export function openSymbolPicker({ trigger, owner, bindPreview, value, accept, r
   const dismiss = createButton("×");
   dismiss.setAttribute("aria-label", "Close symbols");
   bar.append(dismiss);
-  const search = node(picker, "input", "tilia-symbol-search");
+  const filters = node(picker, "div", "tilia-symbol-filters");
+  const search = node(filters, "input", "tilia-symbol-search");
   search.type = "search";
-  search.placeholder = "Search symbols · 英名 / 用途名";
+  search.placeholder = "Search symbols";
   search.setAttribute("aria-label", "Search symbols");
+  const category = node(filters, "select", "");
+  category.setAttribute("aria-label", "Symbol category");
+  node(category, "option", "", "All categories").value = "";
+  for (const group of symbolCategories) {
+    node(category, "option", "", group).disabled = !symbols.some(item => item.category === group);
+  }
   const results = node(picker, "div", "tilia-symbol-results");
+  results.setAttribute("role", "group");
+  results.setAttribute("aria-label", "Symbols");
+  results.tabIndex = -1;
   const options = symbols.map(symbol => {
     const button = createButton("");
+    button.tabIndex = -1;
     const icon = node(button, "span", "tilia-editor-symbol");
-    const text = node(button, "span", "", symbol.name);
-    node(text, "small", "", symbol.label);
+    node(button, "span", "", symbol.name);
     results.append(button);
     listen(scope, button, "click", () => choose(symbol.name), report);
     return { symbol, button, icon };
@@ -97,22 +107,37 @@ export function openSymbolPicker({ trigger, owner, bindPreview, value, accept, r
     raw.value = next;
     refresh();
   }
+  // One Tab stop for the whole grid. Arrows move between its two columns.
+  let tabStop;
+  function setTabStop(button) {
+    if (tabStop) tabStop.tabIndex = -1;
+    tabStop = button;
+    if (tabStop) tabStop.tabIndex = 0;
+  }
+  listen(scope, results, "focusin", event => {
+    if (event.target.matches("button")) setTabStop(event.target);
+  }, report);
+  let previousResolver;
   const refresh = bindPreview(scope, resolve => {
     const selected = resolve(draft);
     name.textContent = draft.trim() || "Not set";
-    paintSymbolMask(current, selected);
+    paintSymbolArtwork(current, selected);
     for (const { symbol, button, icon } of options) {
       button.setAttribute("aria-pressed", String(symbol.id === selected.id));
-      paintSymbolMask(icon, resolve(symbol.name));
+      if (resolve !== previousResolver) paintSymbolArtwork(icon, resolve(symbol.name));
     }
+    previousResolver = resolve;
   });
   function filter() {
     const query = search.value.trim().toLowerCase();
+    const group = category.value;
     let matches = 0;
     for (const { symbol, button } of options) {
-      button.hidden = !symbol.name.toLowerCase().includes(query) && !symbol.label.includes(query);
+      button.hidden = (group !== "" && symbol.category !== group) ||
+        !symbol.name.toLowerCase().includes(query);
       if (!button.hidden) matches++;
     }
+    setTabStop(results.querySelector("button:not([hidden])"));
     empty.hidden = matches > 0;
     count.textContent = `${matches} / ${symbols.length}`;
     results.scrollTop = 0;
@@ -129,6 +154,7 @@ export function openSymbolPicker({ trigger, owner, bindPreview, value, accept, r
   listen(scope, dismiss, "click", () => close(true), report);
   listen(scope, clear, "click", () => choose(""), report);
   listen(scope, search, "input", filter, report);
+  listen(scope, category, "change", filter, report);
   listen(scope, picker, "keydown", event => {
     if (event.isComposing) return;
     if (event.key === "Escape") {
@@ -137,6 +163,7 @@ export function openSymbolPicker({ trigger, owner, bindPreview, value, accept, r
       close(true);
       return;
     }
+    if (event.target === category) return;
     const visible = options.filter(item => !item.button.hidden);
     const index = visible.findIndex(item => item.button === event.target);
     if (event.key === "Enter" && (event.target === search || event.target === raw)) {
@@ -169,7 +196,11 @@ export function openSymbolPicker({ trigger, owner, bindPreview, value, accept, r
   // Keep the search field and actions stationary as the result count changes.
   picker.style.height = picker.offsetHeight + "px";
   position();
-  results.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
+  const selected = results.querySelector('[aria-pressed="true"]');
+  if (selected) {
+    setTabStop(selected);
+    selected.scrollIntoView({ block: "nearest" });
+  }
   search.focus({ preventScroll: true });
   return close;
 }

@@ -67,14 +67,14 @@ const swap = (page, on) => page.evaluate(async on => {
 
 const mask = element => element.evaluate(el => {
   const style = getComputedStyle(el, "::before");
-  return { svg: decodeURIComponent(style.maskImage), color: style.backgroundColor, width: style.width, height: style.height };
+  return { svg: decodeURIComponent(style.maskImage === "none" ? style.backgroundImage : style.maskImage), color: style.backgroundColor, width: style.width, height: style.height };
 });
 
-test("overlapping GPX points show all catalog symbols, literal unknown text and unset values", async ({ page }) => {
-  const names = [...symbols.map(item => item.name), unknown, null, "flag, BLUE"];
-  await setup(page, names);
-  const text = page.locator(field);
-  for (const kind of ["waypoint", "route-point"]) {
+for (const kind of ["waypoint", "route-point"]) {
+  test(`overlapping ${kind} popups show all catalog symbols, literal unknown text and unset values`, async ({ page }) => {
+    const names = [...symbols.map(item => item.name), unknown, null, "flag, BLUE"];
+    await setup(page, names);
+    const text = page.locator(field);
     for (const [i, name] of names.entries()) {
       await page.evaluate(([k, i]) => window.selectPoint(k, i), [kind, i]);
       await expect(text).toHaveText(name ?? "Not set");
@@ -84,16 +84,24 @@ test("overlapping GPX points show all catalog symbols, literal unknown text and 
       const symbol = symbols[i] ?? (i === names.length - 1 ? blue : defaultFlag);
       for (const path of symbol.paths) expect(icon.svg).toContain(path.d);
       await expect(page.locator(".tilia-selection-crosshair")).toHaveCount(1);
-      if (i === 1 || name === unknown || name === null) {
+      if (name === blue.name || name === unknown || name === null) {
         await expect(page.locator(popup)).toHaveCSS("opacity", "1");
         await page.locator(popup).screenshot({ path: test.info().outputPath(kind + "-" + i + ".png") });
       }
     }
-  }
-  await page.evaluate(() => window.selectPoint("track-point", 0));
-  await expect(page.locator(popup)).toContainText("Bridge");
-  await expect(text).toHaveCount(0);
-});
+    await page.evaluate(() => window.selectPoint("track-point", 0));
+    await expect(page.locator(popup)).toContainText("Bridge");
+    await expect(text).toHaveCount(0);
+  });
+}
+
+async function waitForPlacement(page) {
+  // Let the initial Layers placement complete before observing artwork changes.
+  await expect.poll(() => page.evaluate(() =>
+    document.querySelector(".tilia-side-panel").getBoundingClientRect().left -
+    document.querySelector(".leaflet-popup").getBoundingClientRect().right)).toBeCloseTo(5, 0);
+  await expect(page.locator(popup)).toHaveCSS("opacity", "1");
+}
 
 test("Layers, map, popup and editor share artwork without reopening or editing", async ({ page }) => {
   await setup(page, [blue.name, "Bridge"], [...standard, "tilia-layers", "x-gpx-editor"]);
@@ -104,10 +112,7 @@ test("Layers, map, popup and editor share artwork without reopening or editing",
   await row.click();
   const text = page.locator(field);
   await expect(text).toBeVisible();
-  // Let the initial Layers placement complete before observing artwork changes.
-  await expect.poll(() => page.evaluate(() =>
-    document.querySelector(".tilia-side-panel").getBoundingClientRect().left -
-    document.querySelector(".leaflet-popup").getBoundingClientRect().right)).toBeCloseTo(5, 0);
+  await waitForPlacement(page);
   const original = await mask(text);
   await expect(row).toHaveAttribute("aria-pressed", "true");
   const close = page.locator(".leaflet-popup-close-button");
@@ -142,7 +147,7 @@ test("Layers, map, popup and editor share artwork without reopening or editing",
     const path = on ? custom : blue.paths[0].d;
     expect(await mask(text)).toEqual(await mask(row));
     expect((await mask(text)).svg).toContain(path);
-    expect((await mask(text)).color).toBe(original.color);
+    expect((await mask(text)).color).toBe(on ? "rgb(255, 0, 0)" : original.color);
     for (const item of [pin, sign]) await expect(item.locator("path")).toHaveAttribute("d", path);
     await expect(close).toBeFocused();
     expect(await page.evaluate(() => window.unchanged())).toEqual({
@@ -203,3 +208,140 @@ test("separate apps and provider-first popup remounts preserve their own sets", 
   expect((await mask(other)).svg).toContain(blue.paths[0].d);
   await page.evaluate(() => window.other.destroy());
 });
+
+async function provideColors(page, same = false) {
+  await page.evaluate(async same => {
+    const { gpxSymbolSetKey } = await import("/src/index.js");
+    const json = JSON.stringify({
+      version: 1, id: "split", name: "Split", author: "Example", license: "MIT",
+      icons: [{ id: "flag-blue", color: same ? "#000000" : "#008564", paths: [
+        { d: "M2 12L12 2L22 12Z", fill: true, color: same ? "#cc2941" : undefined },
+        { d: "M2 12L12 22L22 12Z", fill: true, color: "#CC2941" },
+      ] }],
+    });
+    const id = same ? "x-same-color" : "x-split";
+    if (window.artwork.id !== id) {
+      window.artwork = {
+        id,
+        setup(context) { context.services.provide(gpxSymbolSetKey, { getSet: () => json }); },
+      };
+    }
+  }, same);
+  await swap(page, true);
+}
+
+async function expectSplit(item, forced = false) {
+  const actual = await item.evaluate(el => {
+    const pseudo = el.matches("button, .tilia-gpx-popup-symbol") ? "::before" : null;
+    const style = getComputedStyle(el, pseudo);
+    return {
+      image: decodeURIComponent(style.backgroundImage), mask: decodeURIComponent(style.maskImage),
+      color: style.backgroundColor, stale: ["--gpx-symbol-color", "--gpx-symbol-mask"].some(k => el.style.getPropertyValue(k)),
+    };
+  });
+  expect(actual.stale).toBe(false);
+  expect(forced ? actual.image : actual.mask).toBe("none");
+  const svg = forced ? actual.mask : actual.image;
+  expect(svg).toContain('fill="#008564"');
+  expect(svg).toContain('fill="#CC2941"');
+  if (forced) expect(actual.color).not.toBe("rgba(0, 0, 0, 0)");
+}
+
+async function expectMapColors(marker, colors) {
+  await expect(marker).toHaveAttribute("aria-description", blue.name);
+  await expect.poll(() => marker.locator("svg path").evaluateAll(paths =>
+    paths.map(p => getComputedStyle(p).fill))).toEqual(colors);
+}
+
+const splitColors = ["rgb(0, 133, 100)", "rgb(204, 41, 65)"];
+
+test("mixed path colors and forced colors agree across map, Layers and open Popup", async ({ page }) => {
+  await setup(page, [blue.name], [...standard, "tilia-layers"]);
+  for (const name of ["Layers", "Toggle Waypoints", "Toggle Routes", "Toggle Trail"]) await button(page, name).click();
+  const rows = page.locator(".tilia-gpx-node").filter({ hasText: /^Stop 1$/ });
+  await expect(rows).toHaveCount(2);
+  await rows.first().click();
+  const text = page.locator(field);
+  await expect(text).toHaveText(blue.name);
+  const markers = [page.locator(".tilia-waypoint-pin"), page.locator(".tilia-route-point-marker")];
+  const targets = [rows.first(), rows.last(), text];
+  await waitForPlacement(page);
+  const original = await mask(text);
+  await page.screenshot({ path: test.info().outputPath("before.png") });
+  await provideColors(page);
+  for (const target of targets) await expectSplit(target);
+  for (const marker of markers) await expectMapColors(marker, splitColors);
+  await expect(rows.first()).toHaveAccessibleDescription(blue.name);
+  await expect(rows.first()).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: test.info().outputPath("split.png") });
+  await page.emulateMedia({ forcedColors: "active" });
+  for (const target of targets) await expectSplit(target, true);
+  for (const marker of markers) {
+    const paint = await marker.locator("svg path").first().evaluate(el => getComputedStyle(el).fill);
+    expect(["none", ...splitColors]).not.toContain(paint);
+    await expectMapColors(marker, [paint, paint]);
+  }
+  await page.screenshot({ path: test.info().outputPath("forced.png") });
+  await page.emulateMedia({ forcedColors: "none" });
+  await swap(page, false);
+  await provideColors(page, true);
+  for (const target of targets) {
+    expect(await mask(target)).toMatchObject({ color: splitColors[1], svg: expect.stringContaining("M2 12L12 22") });
+    expect(await target.evaluate(el => el.style.getPropertyValue("--gpx-symbol-image"))).toBe("");
+  }
+  for (const marker of markers) await expectMapColors(marker, [splitColors[1], splitColors[1]]);
+  await swap(page, false);
+  for (const target of targets) expect(await mask(target)).toEqual(original);
+});
+
+for (const route of [false, true]) {
+  test(`Editor alone switches ${route ? "route point" : "waypoint"} artwork in place during both edits`, async ({ page }) => {
+    await setup(page, [blue.name], ["x-gpx-editor"]);
+    await button(page, "GPX Editor").click();
+    await button(page, "Start Edit").click();
+    await page.getByRole("tab", { name: route ? "Routes" : "Waypoints" }).click();
+    const cell = page.locator(".tilia-symbol-cell:visible");
+    const icon = cell.locator(".tilia-editor-symbol");
+    const marker = page.locator(route ? "[data-route-point-id]" : ".tilia-waypoint-marker");
+    await cell.click();
+    const picker = page.locator(".tilia-symbol-picker");
+    for (const direct of [false, true]) {
+      if (direct) await cell.press("F2");
+      else await button(page, route ? "Edit Point" : "Edit").click();
+      const input = direct ? picker.getByLabel("Symbol value") : page.getByLabel("Symbol", { exact: true });
+      await input.fill(" flag, BLUE ");
+      if (!direct) await button(page, "Choose symbol").click();
+      const search = picker.getByRole("searchbox");
+      await search.fill("flag");
+      const candidate = picker.getByRole("button", { name: /Flag, Blue/ }).locator(".tilia-editor-symbol");
+      const targets = [icon, candidate, picker.locator(".tilia-symbol-bar .tilia-editor-symbol")];
+      if (!direct) targets.push(page.locator(".tilia-symbol-preview"));
+      await provideColors(page);
+      for (const target of targets) await expectSplit(target);
+      await expectMapColors(marker, splitColors);
+      if (direct) {
+        await input.fill("Bridge");
+        const current = picker.locator(".tilia-symbol-bar .tilia-editor-symbol");
+        await expect(current).toHaveCSS("background-image", "none");
+        await expect(current).toHaveCSS("background-color", "rgb(51, 71, 91)");
+        await input.fill(" flag, BLUE ");
+        await expectSplit(current);
+        await search.focus();
+      }
+      await page.emulateMedia({ forcedColors: "active" });
+      for (const target of targets) await expectSplit(target, true);
+      await page.emulateMedia({ forcedColors: "none" });
+      await swap(page, false);
+      await expect(search).toBeFocused();
+      await expect(search).toHaveValue("flag");
+      await expect(input).toHaveValue(" flag, BLUE ");
+      for (const target of targets) {
+        await expect(target).toHaveCSS("background-image", "none");
+        await expect(target).toHaveCSS("background-color", "rgb(24, 100, 189)");
+      }
+      await search.press("Escape");
+      if (!direct) await input.press("Escape");
+      await expect(button(page, "Undo")).toBeDisabled();
+    }
+  });
+}

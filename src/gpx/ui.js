@@ -1,4 +1,4 @@
-import { paintSymbolMask } from "./symbols/mask.js";
+import { paintSymbolArtwork } from "./symbols/mask.js";
 import { domainMount, requestFromLayers } from "../ui/domain-mount.js";
 import { mountLayerDisclosure } from "../ui/layer-disclosure.js";
 import { listen, node } from "../ui/scoped-dom.js";
@@ -118,12 +118,9 @@ export function mountGpxRow(input) {
         const projectSymbol = view => {
           const symbol = input.resolveSymbol(resolveGpxTarget(view.snapshot.data, target).symbol);
           if (previous === symbol) return;
-          paintSymbolMask(button, symbol);
+          paintSymbolArtwork(button, symbol);
           button.title = symbol.name ?? "Default flag";
           button.setAttribute("aria-description", button.title);
-          // The fixed-color GPX names include the color after the comma.
-          if (symbol.fixedColor) button.dataset.symbolColor = symbol.name.split(", ")[1];
-          else delete button.dataset.symbolColor;
           previous = symbol;
         };
         projections.push(projectSymbol);
@@ -317,7 +314,7 @@ export function mountGpxPopup({ container, selection, gpx, resolveSymbol, subscr
   function bindSymbol(element, raw) {
     const refresh = () => {
       const symbol = resolveSymbol(raw);
-      paintSymbolMask(element, symbol);
+      paintSymbolArtwork(element, symbol);
       if (!symbol.name) element.setAttribute("aria-description", "Default flag");
     };
     refresh();

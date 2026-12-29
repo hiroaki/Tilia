@@ -2,12 +2,13 @@ import { DivIcon } from "leaflet";
 
 function paintSymbol(element, symbol) {
   const svg = element.lastElementChild;
-  svg.style.color = symbol.color;
-  svg.replaceChildren(...symbol.paths.map(({ d, fill, strokeWidth }) => {
+  svg.style.color = symbol.singleColor ?? "";
+  svg.replaceChildren(...symbol.paths.map(({ d, fill, strokeWidth, color }) => {
+    const paint = symbol.singleColor ? "currentColor" : color;
     const path = svg.ownerDocument.createElementNS(svg.namespaceURI, "path");
     path.setAttribute("d", d);
-    path.setAttribute("fill", fill ? "currentColor" : "none");
-    path.setAttribute("stroke", strokeWidth ? "currentColor" : "none");
+    path.setAttribute("fill", fill ? paint : "none");
+    path.setAttribute("stroke", strokeWidth ? paint : "none");
     path.setAttribute("stroke-width", String(strokeWidth));
     return path;
   }));

@@ -52,3 +52,12 @@
   height: 16px;
   pointer-events: none;
 }
+
+@media (forced-colors: active) {
+  :is(.tilia-waypoint-pin, .tilia-route-point-marker) > :is(.tilia-waypoint-symbol, .tilia-route-symbol) {
+    forced-color-adjust: none;
+    background-color: Canvas;
+  }
+  :is(.tilia-waypoint-symbol, .tilia-route-symbol) path:not([fill="none"]) { fill: CanvasText; }
+  :is(.tilia-waypoint-symbol, .tilia-route-symbol) path:not([stroke="none"]) { stroke: CanvasText; }
+}

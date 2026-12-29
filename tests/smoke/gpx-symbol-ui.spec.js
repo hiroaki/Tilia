@@ -4,7 +4,8 @@ import { symbols, defaultFlag } from "../../src/gpx/symbols/catalog.js";
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const external = "M3 21V3H19V12H3";
 const blue = "rgb(24, 100, 189)";
-const items = [symbols[1], defaultFlag, ...symbols.filter(s => s !== symbols[1]), defaultFlag];
+const blueFlag = symbols.find(s => s.id === "flag-blue");
+const items = [blueFlag, defaultFlag, ...symbols.filter(s => s !== blueFlag), defaultFlag];
 
 async function start(page, plugins) {
   await page.goto("/tests/fixtures/application-lifecycle.html");
@@ -39,7 +40,7 @@ const swap = (page, on) => page.evaluate(async on => {
 
 const mask = locator => locator.evaluate(el => {
   const style = getComputedStyle(el, el.tagName === "BUTTON" ? "::before" : null);
-  return { svg: decodeURIComponent(style.maskImage), color: style.backgroundColor, width: style.width };
+  return { svg: decodeURIComponent(style.maskImage === "none" ? style.backgroundImage : style.maskImage), color: style.backgroundColor, width: style.width };
 });
 
 test("Layers alone keeps point artwork, selection and focus across provider changes", async ({ page }) => {
@@ -54,19 +55,17 @@ test("Layers alone keeps point artwork, selection and focus across provider chan
       const icon = await mask(row);
       expect(icon.width).toBe("16px");
       for (const path of item.paths) expect(icon.svg).toContain(path.d);
-      expect(icon.color).toBe("rgb(" + item.color.slice(1).match(/../g).map(x => parseInt(x, 16)).join(", ") + ")");
+      if (!item.singleColor) {
+        for (const path of item.paths) expect(icon.svg).toContain(path.color);
+      } else expect(icon.color).toBe("rgb(" + item.color.slice(1).match(/../g).map(x => parseInt(x, 16)).join(", ") + ")");
     }
   }
   const row = button(page, "Place 1");
   await row.focus();
   await row.press("Enter");
   await expect(row).toHaveAttribute("aria-pressed", "true");
-  const cue = await row.evaluate(el => {
-    const style = getComputedStyle(el, "::after");
-    return { content: style.content, height: style.height, line: style.lineHeight };
-  });
-  expect(cue.content).toContain("Blue");
-  expect(cue.height).toBe(cue.line);
+  await expect(row).toHaveAttribute("title", "Flag, Blue");
+  expect(await row.evaluate(el => getComputedStyle(el, "::after").content)).toBe("none");
   const original = await mask(row);
   expect(original.color).toBe(blue);
   const old = await row.elementHandle();
@@ -83,7 +82,7 @@ test("Layers alone keeps point artwork, selection and focus across provider chan
     await expect(row).toBeFocused();
     await expect(row).toHaveAttribute("aria-pressed", "true");
     expect(await row.evaluate((el, old) => old === el, old)).toBe(true);
-    if (on) expect(await mask(row)).toMatchObject({ color: blue, svg: expect.stringContaining(external) });
+    if (on) expect(await mask(row)).toMatchObject({ color: "rgb(255, 0, 0)", svg: expect.stringContaining(external) });
     else expect(await mask(row)).toEqual(original);
     expect(await mask(button(page, "Stop 1"))).toEqual(await mask(row));
   }
@@ -105,7 +104,7 @@ for (const route of [false, true]) {
     const dialog = page.locator(".tilia-waypoint-dialog");
     const input = dialog.getByLabel("Symbol", { exact: true });
     const icon = dialog.locator(".tilia-symbol-preview");
-    for (const item of [...items, symbols[1]]) {
+    for (const item of [...items, blueFlag]) {
       await input.fill(item.name ?? "");
       const actual = await mask(icon);
       for (const path of item.paths) expect(actual.svg).toContain(path.d);
@@ -122,7 +121,7 @@ for (const route of [false, true]) {
       await expect(input).toBeFocused();
       await expect(input).toHaveValue(" Flag, Blue ");
       expect(await input.evaluate(el => [el.selectionStart, el.selectionEnd])).toEqual([2, 6]);
-      if (on) expect(await mask(icon)).toMatchObject({ color: blue, svg: expect.stringContaining(external) });
+      if (on) expect(await mask(icon)).toMatchObject({ color: "rgb(255, 0, 0)", svg: expect.stringContaining(external) });
       else expect(await mask(icon)).toEqual(original);
     }
     await input.dispatchEvent("compositionend");

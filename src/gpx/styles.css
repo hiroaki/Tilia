@@ -82,30 +82,21 @@
   block-size: var(--layer-symbol-size);
   margin-block-start: calc((var(--layer-line-height) - var(--layer-symbol-size)) / 2);
   justify-self: center;
-  background: currentColor;
+  background: var(--gpx-symbol-image, currentColor) center / contain no-repeat;
   color: var(--gpx-symbol-color, #66758a);
   mask: var(--gpx-symbol-mask, none) center / contain no-repeat;
   forced-color-adjust: none;
 }
-/* Use the empty tree indent for a visible color cue without reflowing the name. */
-.tilia-gpx-node[data-symbol-color] { position: relative; }
-.tilia-gpx-node[data-symbol-color]:is(:hover, :focus-visible, [aria-pressed="true"])::after {
-  content: attr(data-symbol-color) / "";
-  position: absolute;
-  inset-inline-end: calc(100% + 4px);
-  white-space: nowrap;
-  inset-block-start: var(--layer-row-padding);
-  font-size: 11px;
-  line-height: var(--layer-line-height);
-  pointer-events: none;
+@media (forced-colors: active) {
+  .tilia-gpx-row > .tilia-gpx-node::before {
+    background: ButtonText;
+    mask-image: var(--gpx-symbol-mask, var(--gpx-symbol-image, none));
+  }
 }
 .tilia-gpx-segment > .tilia-gpx-node::before {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m2 12 4-5 3 3 5-7' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 .tilia-gpx-segment > .tilia-gpx-node[aria-pressed="true"]::before { color: inherit; }
-@media (forced-colors: active) {
-  .tilia-gpx-row > .tilia-gpx-node::before { color: ButtonText; }
-}
 
 .tilia-gpx-color-name { display: flex; align-items: start; min-inline-size: 0; }
 .tilia-gpx-color-slot {
@@ -163,13 +154,14 @@
   inset-block-start: calc((1lh - 16px) / 2);
   width: 16px;
   height: 16px;
-  background: var(--gpx-symbol-color);
-  mask: var(--gpx-symbol-mask) center / contain no-repeat;
+  background: var(--gpx-symbol-image, var(--gpx-symbol-color)) center / contain no-repeat;
+  mask: var(--gpx-symbol-mask, none) center / contain no-repeat;
 }
 
 @media (forced-colors: active) {
   .tilia-gpx-popup-symbol::before {
     forced-color-adjust: none;
     background: CanvasText;
+    mask-image: var(--gpx-symbol-mask, var(--gpx-symbol-image));
   }
 }
