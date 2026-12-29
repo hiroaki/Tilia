@@ -775,7 +775,14 @@
 }
 
 .tilia-symbol-bar button { border: 0; font-size: 18px; padding: 0; width: 32px; }
-.tilia-symbol-picker input {
+.tilia-symbol-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  flex: none;
+}
+
+.tilia-symbol-picker :is(input, select) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -792,7 +799,9 @@
 .tilia-symbol-results {
   display: grid;
   align-content: start;
-  flex: 1;
+  flex: 1 1 478px; /* Twelve 38px rows with 2px gaps. */
+  max-height: 478px;
+  grid-auto-rows: max-content;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2px;
   overflow: auto;
@@ -813,22 +822,22 @@
 }
 
 .tilia-symbol-picker .tilia-editor-symbol { flex: none; }
-.tilia-symbol-results small { display: block; color: #526579; font-size: 11px; }
 .tilia-symbol-results button[aria-pressed="true"] {
   background: #e4efff;
   border-color: #80a9df;
   color: #174d97;
 }
 
-.tilia-symbol-results button[aria-pressed="true"] small::after { content: " ✓" / ""; }
+.tilia-symbol-results button[aria-pressed="true"] span:last-child::after { content: " ✓" / ""; }
 .tilia-symbol-results p { grid-column: 1/-1; text-align: center; }
 .tilia-symbol-actions { border-top: 1px solid #e0e6ee; padding-top: 8px; }
 .tilia-symbol-actions input { flex: 1; }
-.tilia-symbol-actions:has(input) small { display: none; }
+.tilia-symbol-actions small { white-space: nowrap; }
 .tilia-symbol-picker .tilia-symbol-apply:not(:disabled) { background: #205db5; color: white; }
 .tilia-symbol-picker :focus-visible { outline: 2px solid #205db5; outline-offset: -2px; }
 
 @media (any-pointer: coarse) {
-  .tilia-symbol-picker :is(input, button) { min-height: 38px; font-size: 16px; }
+  .tilia-symbol-results { flex-basis: 550px; max-height: 550px; }
+  .tilia-symbol-picker :is(input, select, button) { min-height: 38px; font-size: 16px; }
   .tilia-symbol-results button:not([hidden]) { min-height: 44px; }
 }

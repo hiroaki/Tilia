@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { DOMParser } from "@xmldom/xmldom";
 import { parseGpxText } from "../src/gpx/parse.js";
 import { serializeGpxSource } from "../src/gpx/serialize.js";
-import { symbols, defaultFlag, resolveSymbol } from "../src/gpx/symbols/catalog.js";
+import { symbolCategories, symbols, defaultFlag, resolveSymbol } from "../src/gpx/symbols/catalog.js";
 import { createSymbolResolver } from "../src/gpx/symbols/resolve.js";
 import { createArtwork } from "../src/gpx/symbols/artwork.js";
 import { validPath } from "../src/gpx/symbols/path.js";
@@ -24,6 +25,17 @@ it("keeps the public key eager and the catalog, artwork and parser lazy", async 
   const eager = await graph(roots, { lazy: false });
   expect(eager.has("src/plugins/contracts/gpx-symbol-set.js")).toBe(true);
   expect([...eager].filter(path => path.startsWith("src/gpx/symbols/"))).toEqual([]);
+});
+
+it("matches the fixed English names and category assignments as artwork is registered", () => {
+  const list = JSON.parse(readFileSync(new URL("./fixtures/gpx-symbols.json", import.meta.url), "utf8"));
+  expect(list).toHaveLength(310);
+  expect(new Set(list.map(item => item.name.toLowerCase())).size).toBe(310);
+  expect(symbolCategories).toHaveLength(13);
+  expect(new Set(list.map(item => item.category))).toEqual(new Set(symbolCategories));
+  const registered = symbols.map(({ name, category }) => ({ name, category }));
+  const names = new Set(symbols.map(item => item.name));
+  expect(registered).toEqual(list.filter(item => names.has(item.name)));
 });
 
 it("maps all standard names to stable IDs and 21 original outlines", () => {
@@ -71,7 +83,7 @@ it("accepts existing monochrome sets and preserves names independently of paint"
   expect(Object.isFrozen(result.paths)).toBe(true);
   expect(Object.isFrozen(result.paths[0])).toBe(true);
   expect(resolve("flag, blue").paths[0].d).toBe(flag.paths[0].d);
-  expect(resolve("flag, blue")).toMatchObject({ name: "Flag, Blue", label: "青い旗", singleColor: "#FF0000" });
+  expect(resolve("flag, blue")).toMatchObject({ name: "Flag, Blue", category: "Markers", singleColor: "#FF0000" });
   for (const id of ["flag-blue", "flag-red", "flag-green", "pin-blue"]) {
     const standard = symbols.find(item => item.id === id);
     const override = createSymbolResolver(provider([{ ...flag, id, color: "#000000" }]))(standard.name);

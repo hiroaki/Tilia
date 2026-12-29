@@ -108,7 +108,7 @@ The GPX domain's Advisory Limits determine when **Add Route** and **Add Point** 
 
 ## Editing waypoint and route point symbols
 
-In **Waypoints** and **Routes**, search the symbol picker by official English name or Japanese usage label. Choose a symbol to use its official English name, type a custom value, or choose **Clear** to remove the symbol.
+In **Waypoints** and **Routes**, filter symbols by category and search within it by English name. Use the arrow keys to move between results and Tab to leave the list. Choose a symbol to use its official English name, type a custom value, or choose **Clear** to remove the symbol.
 
 - **In the details dialog**, click the preview button beside **Symbol** to open the picker, or type directly in the field. Choosing a symbol or clearing it updates the field and preview. Choose **OK** to apply all changes together or **Cancel** to discard them.
 - **In the list**, double-click the **Sym** cell or focus it and press **F2**. On a touchscreen, tap the symbol to select the point, then tap it again. Choose **Apply** or press **Enter** in the value field to apply just the symbol change. Press **Escape** to discard the pending change.

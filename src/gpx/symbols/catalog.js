@@ -35,35 +35,41 @@ function outline(shape, color) {
   return { color, paths: [{ d: outlines[shape], strokeWidth: 2.2 }] };
 }
 
-function symbol(id, name, label, artwork) {
-  return Object.freeze({ id, name, label, ...createArtwork(artwork) });
+function symbol(id, name, category, artwork) {
+  return Object.freeze({ id, name, category, ...createArtwork(artwork) });
 }
 
+export const symbolCategories = Object.freeze([
+  "Markers", "Nature", "Services", "Food & Sights", "Outdoors",
+  "Transport", "Aviation & Radio", "Marine", "Hunting & Fishing", "Shapes",
+  "Contacts", "Geocaching", "Letters & Numbers",
+]);
+
 export const symbols = Object.freeze([
-  symbol("flag", "Flag", "旗", outline("flag", "#33475B")),
-  symbol("flag-blue", "Flag, Blue", "青い旗", outline("flag", "#1864BD")),
-  symbol("flag-red", "Flag, Red", "赤い旗", outline("flag", "#CC3942")),
-  symbol("flag-green", "Flag, Green", "緑の旗", outline("flag", "#008564")),
-  symbol("pin-blue", "Pin, Blue", "青いピン", outline("pin", "#1864BD")),
-  symbol("danger-area", "Danger Area", "危険箇所", outline("danger", "#C33629")),
-  symbol("water-source", "Water Source", "水場", outline("water", "#007EA6")),
-  symbol("drinking-water", "Drinking Water", "飲料水", outline("drink", "#007EA6")),
-  symbol("food-source", "Food Source", "食料補給", outline("food", "#B45016")),
-  symbol("restaurant", "Restaurant", "食事処", outline("meal", "#B45016")),
-  symbol("convenience-store", "Convenience Store", "コンビニ", outline("store", "#B45016")),
-  symbol("picnic-area", "Picnic Area", "休憩所", outline("picnic", "#197452")),
-  symbol("campground", "Campground", "キャンプ場", outline("tent", "#197452")),
-  symbol("lodging", "Lodging", "宿泊施設", outline("bed", "#7051A4")),
-  symbol("restroom", "Restroom", "トイレ", outline("wc", "#7051A4")),
-  symbol("parking-area", "Parking Area", "駐車場", outline("parking", "#1864BD")),
-  symbol("gas-station", "Gas Station", "給油所", outline("fuel", "#33475B")),
-  symbol("bike-trail", "Bike Trail", "自転車道", outline("bike", "#1864BD")),
-  symbol("summit", "Summit", "山頂", outline("peak", "#8C5637")),
-  symbol("scenic-area", "Scenic Area", "景勝地", outline("view", "#197452")),
-  symbol("trail-head", "Trail Head", "登山口", outline("trail", "#197452")),
-  symbol("bridge", "Bridge", "橋", outline("bridge", "#33475B")),
-  symbol("tunnel", "Tunnel", "トンネル", outline("tunnel", "#33475B")),
-  symbol("crossing", "Crossing", "交差点", outline("crossing", "#33475B")),
+  symbol("flag", "Flag", "Markers", outline("flag", "#33475B")),
+  symbol("flag-blue", "Flag, Blue", "Markers", outline("flag", "#1864BD")),
+  symbol("flag-red", "Flag, Red", "Markers", outline("flag", "#CC3942")),
+  symbol("flag-green", "Flag, Green", "Markers", outline("flag", "#008564")),
+  symbol("pin-blue", "Pin, Blue", "Markers", outline("pin", "#1864BD")),
+  symbol("danger-area", "Danger Area", "Markers", outline("danger", "#C33629")),
+  symbol("water-source", "Water Source", "Nature", outline("water", "#007EA6")),
+  symbol("drinking-water", "Drinking Water", "Services", outline("drink", "#007EA6")),
+  symbol("food-source", "Food Source", "Food & Sights", outline("food", "#B45016")),
+  symbol("restaurant", "Restaurant", "Food & Sights", outline("meal", "#B45016")),
+  symbol("convenience-store", "Convenience Store", "Services", outline("store", "#B45016")),
+  symbol("picnic-area", "Picnic Area", "Food & Sights", outline("picnic", "#197452")),
+  symbol("campground", "Campground", "Outdoors", outline("tent", "#197452")),
+  symbol("lodging", "Lodging", "Services", outline("bed", "#7051A4")),
+  symbol("restroom", "Restroom", "Services", outline("wc", "#7051A4")),
+  symbol("parking-area", "Parking Area", "Transport", outline("parking", "#1864BD")),
+  symbol("gas-station", "Gas Station", "Transport", outline("fuel", "#33475B")),
+  symbol("bike-trail", "Bike Trail", "Outdoors", outline("bike", "#1864BD")),
+  symbol("summit", "Summit", "Nature", outline("peak", "#8C5637")),
+  symbol("scenic-area", "Scenic Area", "Nature", outline("view", "#197452")),
+  symbol("trail-head", "Trail Head", "Nature", outline("trail", "#197452")),
+  symbol("bridge", "Bridge", "Transport", outline("bridge", "#33475B")),
+  symbol("tunnel", "Tunnel", "Transport", outline("tunnel", "#33475B")),
+  symbol("crossing", "Crossing", "Transport", outline("crossing", "#33475B")),
 ]);
 
 const byName = new Map(symbols.map(item => [item.name.toLowerCase(), item]));
