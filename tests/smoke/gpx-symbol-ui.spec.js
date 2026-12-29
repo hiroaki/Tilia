@@ -61,12 +61,8 @@ test("Layers alone keeps point artwork, selection and focus across provider chan
   await row.focus();
   await row.press("Enter");
   await expect(row).toHaveAttribute("aria-pressed", "true");
-  const cue = await row.evaluate(el => {
-    const style = getComputedStyle(el, "::after");
-    return { content: style.content, height: style.height, line: style.lineHeight };
-  });
-  expect(cue.content).toContain("Blue");
-  expect(cue.height).toBe(cue.line);
+  await expect(row).toHaveAttribute("title", "Flag, Blue");
+  expect(await row.evaluate(el => getComputedStyle(el, "::after").content)).toBe("none");
   const original = await mask(row);
   expect(original.color).toBe(blue);
   const old = await row.elementHandle();
@@ -83,7 +79,7 @@ test("Layers alone keeps point artwork, selection and focus across provider chan
     await expect(row).toBeFocused();
     await expect(row).toHaveAttribute("aria-pressed", "true");
     expect(await row.evaluate((el, old) => old === el, old)).toBe(true);
-    if (on) expect(await mask(row)).toMatchObject({ color: blue, svg: expect.stringContaining(external) });
+    if (on) expect(await mask(row)).toMatchObject({ color: "rgb(255, 0, 0)", svg: expect.stringContaining(external) });
     else expect(await mask(row)).toEqual(original);
     expect(await mask(button(page, "Stop 1"))).toEqual(await mask(row));
   }
@@ -122,7 +118,7 @@ for (const route of [false, true]) {
       await expect(input).toBeFocused();
       await expect(input).toHaveValue(" Flag, Blue ");
       expect(await input.evaluate(el => [el.selectionStart, el.selectionEnd])).toEqual([2, 6]);
-      if (on) expect(await mask(icon)).toMatchObject({ color: blue, svg: expect.stringContaining(external) });
+      if (on) expect(await mask(icon)).toMatchObject({ color: "rgb(255, 0, 0)", svg: expect.stringContaining(external) });
       else expect(await mask(icon)).toEqual(original);
     }
     await input.dispatchEvent("compositionend");

@@ -370,11 +370,11 @@ See [development workflows](DEVELOPMENT.md) for test/server commands. The [runti
 
 ## GPX symbol sets v1
 
-This optional service lets you replace artwork for any of the 24 symbols in the built-in GPX catalog. Waypoint pins and route point signs on the map use the same artwork as the corresponding Layers rows, popups, and previews beside the `Symbol` field in the edit dialogs. Track point popups continue to display symbols as text.
+This optional service lets you replace artwork for any of the 24 symbols in the built-in GPX catalog. Waypoint pins and route point signs on the map use the same artwork as the corresponding Layers rows, popups, editor lists, symbol choices, and previews beside the `Symbol` field in the edit dialogs. Track point popups continue to display symbols as text.
 
 Missing or invalid artwork in an external set falls back to the built-in artwork for that symbol. Removing the provider restores the built-in artwork. Missing or unrecognized GPX `sym` values use a display-only default flag. Artwork changes affect presentation only and leave GPX values, normalization, saved data, selection, and edit history unchanged.
 
-Import the key from the same public entry as the application. This example provides only a campsite icon to an existing app.
+Import the key from the same public entry as the application. This example provides a single-color campsite and a two-color bridge to an existing app.
 
 ```js
 import { gpxSymbolSetKey } from "/src/index.js";
@@ -386,6 +386,12 @@ const json = JSON.stringify({
     paths: [
       { d: "M2 20L12 4L22 20Z", strokeWidth: 2 },
       { d: "M9 19L12 13L15 19Z", fill: true },
+    ],
+  }, {
+    id: "bridge", color: "#425268",
+    paths: [
+      { d: "M2 10H22M3 18Q12 4 21 18", strokeWidth: 2.2 },
+      { d: "M3 21H21", strokeWidth: 2, color: "#0088AC" },
     ],
   }],
 });
@@ -401,35 +407,37 @@ await app.use({
 
 - One optional provider per app. Built-in artwork occupies no registration. Return the same JSON string synchronously from getSet() throughout registration. Remove and register again to replace it. Subscriptions signal availability only.
 - A Promise is invalid even if it resolves successfully. Display consumers fall back immediately and handle rejections. They report at most one symbol set diagnostic per registration per app across all subscribers. Registering again starts a new reporting period.
-- UTF-8 JSON up to 256 KiB. All envelope fields shown above are required. Set and symbol IDs use 1–64 ASCII letters, digits, hyphens or underscores. Each of name, author and license must be nonblank and at most 256 UTF-16 units. Supply 0–128 icons. Exceptions, oversized payloads, malformed envelopes and unsupported versions revert to the standard set.
-- Each icon has only id, paths (1–4) and optional color (#RRGGBB). All strokes and fills share one color. Omitted colors and color-named symbols use the standard color. Duplicates invalidate all entries for that ID. Missing or invalid icons use the same ID's standard artwork. Unknown IDs are ignored. Missing, invalid or unrecognized GPX values use a display-only flag. Providers cannot redefine meanings, canonical names or GPX data.
-- Each path has d, optional fill (boolean, default false) and optional strokeWidth (0 for no stroke by default, or 0.5–4). Supply a fill, a stroke or both. Use a transparent 0 0 24 24 viewBox with round caps and joins. Extra attributes, SVG documents, URLs and CSS are disallowed.
+- UTF-8 JSON up to 256 KiB. All envelope fields shown above are required. Set and symbol IDs use 1–64 ASCII letters, digits, hyphens or underscores. Each of name, author and license must be nonblank and at most 256 UTF-16 units. Supply 0–310 icons. Exceptions, oversized payloads, malformed envelopes and unsupported versions revert to the standard set.
+- Each icon accepts only id, paths (1–4), and optional color. All entries count toward 310, including duplicates and unknown IDs. Unknown IDs are ignored. Duplicates invalidate all entries for that ID. A missing or invalid icon, even one invalid path, restores the complete built-in artwork for that ID. Other valid overrides still apply.
+- Each path accepts d, optional fill (boolean, default false), strokeWidth (default 0 for no stroke, or 0.5–4), and color. Supply a fill, a stroke or both. Paths replace the original array in full and paint in array order on a transparent 24×24 canvas with round caps and joins. Extra attributes, SVG documents, HTML, URLs and CSS are disallowed.
+- Colors must match `#RRGGBB` with case-insensitive hexadecimal digits. A path uses its own color, then the icon color if omitted, then the built-in base color for that ID if both are omitted. Built-in path colors are never inherited. Explicit invalid values such as null are errors. A path shares one color for its stroke and fill. Use another path for a contrasting outline.
+- Existing monochrome JSON remains valid. Providers may change shapes and colors for every known ID. A blue `flag-red` still has the same canonical name, search terms and GPX value. Providers are responsible for visual clarity and consistency with the names. Forced colors use system-colored silhouettes. Providers cannot add vocabulary or replace the display-only default flag.
 - d accepts up to 1024 printable ASCII characters and 128 explicit commands. Start with M/m. Use M L H V C S Q T A Z or lowercase relative forms, with at least one drawing command. Separate decimal numbers with spaces (optional before a sign). No commas, exponents or implicit repeats. Endpoints and controls must remain within 0–24 after relative offsets and reflections. Arc radii are 0–24, rotation within ±360 degrees and flags 0 or 1.
 - Validation covers artwork data. Install only trusted executable plugins.
 
-| GPX name | Symbol ID | Standard color | Locked |
-|---|---|---|---|
-| Flag | `flag` | #33475B | — |
-| Flag, Blue | `flag-blue` | #1864BD | Yes |
-| Flag, Red | `flag-red` | #CC3942 | Yes |
-| Flag, Green | `flag-green` | #008564 | Yes |
-| Pin, Blue | `pin-blue` | #1864BD | Yes |
-| Danger Area | `danger-area` | #C33629 | — |
-| Water Source | `water-source` | #007EA6 | — |
-| Drinking Water | `drinking-water` | #007EA6 | — |
-| Food Source | `food-source` | #B45016 | — |
-| Restaurant | `restaurant` | #B45016 | — |
-| Convenience Store | `convenience-store` | #B45016 | — |
-| Picnic Area | `picnic-area` | #197452 | — |
-| Campground | `campground` | #197452 | — |
-| Lodging | `lodging` | #7051A4 | — |
-| Restroom | `restroom` | #7051A4 | — |
-| Parking Area | `parking-area` | #1864BD | — |
-| Gas Station | `gas-station` | #33475B | — |
-| Bike Trail | `bike-trail` | #1864BD | — |
-| Summit | `summit` | #8C5637 | — |
-| Scenic Area | `scenic-area` | #197452 | — |
-| Trail Head | `trail-head` | #197452 | — |
-| Bridge | `bridge` | #33475B | — |
-| Tunnel | `tunnel` | #33475B | — |
-| Crossing | `crossing` | #33475B | — |
+| GPX name | Symbol ID | Built-in base color |
+|---|---|---|
+| Flag | `flag` | #33475B |
+| Flag, Blue | `flag-blue` | #1864BD |
+| Flag, Red | `flag-red` | #CC3942 |
+| Flag, Green | `flag-green` | #008564 |
+| Pin, Blue | `pin-blue` | #1864BD |
+| Danger Area | `danger-area` | #C33629 |
+| Water Source | `water-source` | #007EA6 |
+| Drinking Water | `drinking-water` | #007EA6 |
+| Food Source | `food-source` | #B45016 |
+| Restaurant | `restaurant` | #B45016 |
+| Convenience Store | `convenience-store` | #B45016 |
+| Picnic Area | `picnic-area` | #197452 |
+| Campground | `campground` | #197452 |
+| Lodging | `lodging` | #7051A4 |
+| Restroom | `restroom` | #7051A4 |
+| Parking Area | `parking-area` | #1864BD |
+| Gas Station | `gas-station` | #33475B |
+| Bike Trail | `bike-trail` | #1864BD |
+| Summit | `summit` | #8C5637 |
+| Scenic Area | `scenic-area` | #197452 |
+| Trail Head | `trail-head` | #197452 |
+| Bridge | `bridge` | #33475B |
+| Tunnel | `tunnel` | #33475B |
+| Crossing | `crossing` | #33475B |

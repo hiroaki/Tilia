@@ -108,7 +108,7 @@ for (const editor of [false, true]) {
     }
     await swap(page, true);
     await expect(marker.locator("path")).toHaveAttribute("d", external);
-    await expect(marker.locator("svg")).toHaveCSS("color", "rgb(24, 100, 189)");
+    await expect(marker.locator("svg")).toHaveCSS("color", "rgb(255, 0, 0)");
     expect(await marker.evaluate((el, old) => old === el, old)).toBe(true);
     if (!editor) {
       await expect(marker).toBeFocused();

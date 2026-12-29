@@ -4,6 +4,7 @@ import { parseGpxText } from "../src/gpx/parse.js";
 import { serializeGpxSource } from "../src/gpx/serialize.js";
 import { symbols, defaultFlag, resolveSymbol } from "../src/gpx/symbols/catalog.js";
 import { createSymbolResolver } from "../src/gpx/symbols/resolve.js";
+import { createArtwork } from "../src/gpx/symbols/artwork.js";
 import { validPath } from "../src/gpx/symbols/path.js";
 import { createServiceRegistry } from "../src/extensions/services.js";
 import { createScopeController } from "../src/ownership/index.js";
@@ -36,7 +37,8 @@ it("maps all standard names to stable IDs and 21 original outlines", () => {
     expect(resolveSymbol(" " + item.name.toUpperCase() + "\n")).toBe(item);
     expect(item.name.toLowerCase().replaceAll(", ", "-").replaceAll(" ", "-")).toBe(item.id);
     expect(item.color).toMatch(/^#[0-9A-F]{6}$/);
-    expect(validPath(item.paths[0].d)).toBe(true);
+    expect(item.paths.every(path => validPath(path.d))).toBe(true);
+    expect(item.singleColor).toBe(item.color);
     expect(Object.isFrozen(item.paths[0])).toBe(true);
   }
   expect(defaultFlag).not.toHaveProperty("id");
@@ -61,7 +63,7 @@ it("keeps Tilia normalization and XML output unchanged for waypoints, route poin
   expect(before.match(/<sym>.*?<\/sym>/g)).toEqual(Array(3).fill(["<sym>flag, blue</sym>", "<sym>A&amp;B</sym>"]).flat());
 });
 
-it("uses a detached monochrome partial set and locks named colors", () => {
+it("accepts existing monochrome sets and preserves names independently of paint", () => {
   const resolve = createSymbolResolver(provider([tent, flag]));
   const result = resolve("Campground");
   expect(result.paths).toHaveLength(2);
@@ -69,16 +71,59 @@ it("uses a detached monochrome partial set and locks named colors", () => {
   expect(Object.isFrozen(result.paths)).toBe(true);
   expect(Object.isFrozen(result.paths[0])).toBe(true);
   expect(resolve("flag, blue").paths[0].d).toBe(flag.paths[0].d);
-  expect(resolve("flag, blue").color).toBe("#1864BD");
-  expect(symbols.filter(item => item.fixedColor).map(item => item.id)).toEqual(["flag-blue", "flag-red", "flag-green", "pin-blue"]);
+  expect(resolve("flag, blue")).toMatchObject({ name: "Flag, Blue", label: "青い旗", singleColor: "#FF0000" });
+  for (const id of ["flag-blue", "flag-red", "flag-green", "pin-blue"]) {
+    const standard = symbols.find(item => item.id === id);
+    const override = createSymbolResolver(provider([{ ...flag, id, color: "#000000" }]))(standard.name);
+    expect(override.singleColor).toBe("#000000");
+    expect(override.name).toBe(standard.name);
+  }
   expect(resolve("Flag, Green")).toBe(resolveSymbol("Flag, Green"));
   expect(resolve("outdoors")).toBe(defaultFlag);
+});
+
+it("resolves the same path colors for built-in and replacement artwork", () => {
+  const paths = [flag.paths[0], { d: "M4 4H9V9Z", color: "#aB10cd", fill: true, strokeWidth: 1 }];
+  const resolve = icon => createSymbolResolver(provider([icon]))("Flag, Blue");
+  const inherited = resolve({ id: flag.id, paths });
+  expect(inherited.singleColor).toBeNull();
+  expect(inherited.paths.map(p => p.color)).toEqual(["#1864BD", "#AB10CD"]);
+  expect(inherited).toMatchObject(createArtwork({ color: "#1864BD", paths }));
+  const overridden = resolve({ ...flag, paths });
+  expect(overridden.paths.map(p => p.color)).toEqual(["#FF0000", "#AB10CD"]);
+  const same = resolve({ ...flag, paths: [{ ...paths[0], color: "#Ab10Cd" }, paths[1]] });
+  expect(same.singleColor).toBe("#AB10CD");
+  expect(same.paths.every(p => Object.isFrozen(p) && p.color === same.singleColor)).toBe(true);
+  expect(resolve({ ...flag, paths: [{ ...paths[0], color: "#000000" }] }).singleColor).toBe("#000000");
+});
+
+it("rejects invalid base and path colors without applying any part of that icon", () => {
+  for (const color of [null, false, 42, [], {}, "", "red", "#123", "#AA00GG", "#12345678", " #012345",
+    "url(other)", "var(--color)", '#abcdef" onload="x']) {
+    for (const icon of [
+      { ...flag, color, paths: [{ ...flag.paths[0], color: "#123456" }] },
+      { ...flag, paths: [...flag.paths, { ...flag.paths[0], color }] },
+    ]) {
+      const resolve = createSymbolResolver(provider([icon, tent]));
+      expect(resolve("Flag, Blue")).toBe(resolveSymbol("Flag, Blue"));
+      expect(resolve("Campground").singleColor).toBe(tent.color);
+    }
+  }
+});
+
+it("counts unknown IDs toward the 310-entry limit and still applies known IDs", () => {
+  const extras = Array.from({ length: 309 }, (_, i) => ({ ...flag, id: "unknown-" + i }));
+  const report = vi.fn();
+  expect(createSymbolResolver(provider([...extras, tent]), report)("Campground").color).toBe(tent.color);
+  expect(report).not.toHaveBeenCalled();
+  expect(createSymbolResolver(provider([...extras, tent, flag]), report)("Campground")).toBe(resolveSymbol("Campground"));
+  expect(report).toHaveBeenCalledTimes(1);
 });
 
 it("isolates duplicate, unknown and invalid entries without losing valid overrides", () => {
   const invalidPaths = [
     { fill: true, strokeWidth: 4.1 }, { strokeWidth: 0.4 }, { fill: false, strokeWidth: 0 },
-    { fill: "red" }, { color: "#000000" }, { href: "other" }, { d: 'M0 0L1 1" onload="x' },
+    { fill: "red" }, { color: "#000" }, { href: "other" }, { d: 'M0 0L1 1" onload="x' },
   ].map(attributes => [{ ...flag.paths[0], ...attributes }]);
   const badPaths = [[], Array(5).fill(flag.paths[0]), ...invalidPaths];
   for (const bad of [
@@ -106,7 +151,7 @@ it("rejects invalid paths including out-of-range relative and reflected controls
 it("falls back once for bad envelopes, exceptions, entry and UTF-8 limits", () => {
   const json = snapshot([tent]);
   for (const getSet of [() => { throw Error("offline"); }, () => null, () => "{", () => json.replace('"version":1', '"version":2'),
-    () => snapshot([tent, ...Array(128).fill(null)]), () => json.replace("Outdoors", "x".repeat(257)),
+    () => snapshot([tent, ...Array(310).fill(null)]), () => json.replace("Outdoors", "x".repeat(257)),
     () => json.replace("Outdoors", "旗") + " ".repeat(262144 - json.length + 8)]) {
     const report = vi.fn();
     const resolve = createSymbolResolver({ getSet }, report);

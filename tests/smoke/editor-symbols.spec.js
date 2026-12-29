@@ -141,7 +141,7 @@ for (const route of [false, true]) {
         await expect(icon).toBeVisible();
         expect(await icon.boundingBox()).toMatchObject({ width: 16, height: 16 });
         expect(await mask(icon)).toContain(external);
-        await expect(icon).toHaveCSS("background-color", "rgb(24, 100, 189)");
+        await expect(icon).toHaveCSS("background-color", "rgb(255, 0, 0)");
       }
       await blue.click();
       await expect(raw).toHaveValue("Flag, Blue");

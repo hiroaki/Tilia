@@ -1,5 +1,5 @@
 import { openSymbolPicker } from "./symbol-picker.js";
-import { paintSymbolMask } from "../../src/gpx/symbols/mask.js";
+import { paintSymbolArtwork } from "../../src/gpx/symbols/mask.js";
 import { createButton } from "../../src/map/controls.js";
 import { listen } from "../../src/ui/scoped-dom.js";
 import { getDraftDisplayName } from "./display-name.js";
@@ -131,7 +131,7 @@ export function createPointRows(mount, callbacks, report, { routePoints = false 
     }, report);
     const paint = resolver => {
       const symbol = resolver(value);
-      if (painted !== symbol) paintSymbolMask(icon, symbol);
+      if (painted !== symbol) paintSymbolArtwork(icon, symbol);
       painted = symbol;
     };
     return {
@@ -228,7 +228,7 @@ export function openWaypointDialog({ container, scope, bindPreview, point, onClo
       form.append(row);
       const refresh = bindPreview(scope, resolve => {
         const symbol = resolve(symbolValue);
-        paintSymbolMask(preview, symbol);
+        paintSymbolArtwork(preview, symbol);
         input.setAttribute("aria-description", symbol.name ?? "Default flag");
       });
       const updateSymbol = () => {

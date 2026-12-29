@@ -687,8 +687,8 @@
 :is(.tilia-editor-symbol, .tilia-symbol-preview) {
   width: 16px;
   height: 16px;
-  background: var(--gpx-symbol-color);
-  mask: var(--gpx-symbol-mask) center / contain no-repeat;
+  background: var(--gpx-symbol-image, var(--gpx-symbol-color)) center / contain no-repeat;
+  mask: var(--gpx-symbol-mask, none) center / contain no-repeat;
   pointer-events: none;
 }
 
@@ -696,6 +696,7 @@
   :is(.tilia-editor-symbol, .tilia-symbol-preview) {
     forced-color-adjust: none;
     background: CanvasText;
+    mask-image: var(--gpx-symbol-mask, var(--gpx-symbol-image));
   }
 }
 

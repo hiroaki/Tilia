@@ -412,11 +412,11 @@ Scope終了時はまずツリー全体の権限を取り消し、signalをabort�
 
 ## GPX図柄セット v1
 
-この任意サービスで、標準辞書にある24種類のGPX地点記号の図柄を差し替えられます。地図のWaypointピンとRoute Pointの立て札、両地点のLayers表示、ポップアップ、編集ダイアログの `Symbol` 入力欄のプレビューで同じ図柄を使います。Track Pointのポップアップでは従来どおり記号をテキストで表示します。
+この任意サービスで、標準辞書にある24種類のGPX地点記号の図柄を差し替えられます。地図のWaypointピンとRoute Pointの立て札、両地点のLayers表示、ポップアップ、編集一覧、記号選択の候補、編集ダイアログの `Symbol` 入力欄のプレビューで同じ図柄を使います。Track Pointのポップアップでは従来どおり記号をテキストで表示します。
 
 外部セットで図柄が欠落または不正な場合は、該当する記号の標準図柄を使います。提供者を解除すると標準図柄に戻ります。GPXの `sym` が未設定または未知の場合は、表示専用の既定旗を使います。図柄の変更は表示だけに適用され、GPXの値、正規化、保存内容、選択、編集履歴には影響しません。
 
-アプリと同じ公開入口からキーを読み込みます。次の例は既存の app にキャンプ場の図柄だけを提供します。
+アプリと同じ公開入口からキーを読み込みます。次の例は既存の app にキャンプ場の単色図案と橋の2色図案を提供します。
 
 ```js
 import { gpxSymbolSetKey } from "/src/index.js";
@@ -428,6 +428,12 @@ const json = JSON.stringify({
     paths: [
       { d: "M2 20L12 4L22 20Z", strokeWidth: 2 },
       { d: "M9 19L12 13L15 19Z", fill: true },
+    ],
+  }, {
+    id: "bridge", color: "#425268",
+    paths: [
+      { d: "M2 10H22M3 18Q12 4 21 18", strokeWidth: 2.2 },
+      { d: "M3 21H21", strokeWidth: 2, color: "#0088AC" },
     ],
   }],
 });
@@ -443,35 +449,37 @@ await app.use({
 
 - アプリごとに外部提供者は最大1件。標準セットは登録枠を使いません。提供期間中は同期の getSet() で同一のJSON文字列を返します。交換時は解除して再登録します。購読通知は可用性の変化のみです。
 - Promise は成功・失敗を問わず無効です。表示側は結果を待たずに標準図柄へ戻り、拒否を処理します。図柄セットの診断は、同一アプリでの1回の登録につき、購読者数にかかわらず最大1回です。再登録時は改めて診断します。
-- JSONはUTF-8で256 KiB以下。上記の全フィールドが必須です。セットIDと記号IDは半角英数字・ハイフン・下線で1〜64文字。name、author、licenseは空白だけでない文字列で各256 UTF-16単位以内。icons は0〜128件です。取得例外、サイズ超過、JSONやヘッダーの不備、未対応の版では標準セットに戻ります。
-- 各記号は id、paths（1〜4件）、任意の color（#RRGGBB）のみ。記号単位で単色。省略時と色名付きの記号では標準色を使います。重複IDは全出現分を無効とし、欠落・不正な記号は同じIDの標準図柄を使います。未登録IDは無視します。地点のsymが未設定・不正・未対応なら表示専用の既定旗です。辞書の意味、正式名、GPX値を変更できません。
-- 各パスは d、任意の fill（真偽値、既定false）と strokeWidth（0は線なしで既定、または0.5〜4）。塗りか線の少なくとも一方が必要です。背景は透明、座標系は0 0 24 24、線端と結合は丸です。任意の属性、SVG文書、URL、CSSは使えません。
+- JSONはUTF-8で256 KiB以下。上記の全フィールドが必須です。セットIDと記号IDは半角英数字・ハイフン・下線で1〜64文字。name、author、licenseは空白だけでない文字列で各256 UTF-16単位以内。icons は0〜310件です。取得例外、サイズ超過、JSONやヘッダーの不備、未対応の版では標準セットに戻ります。
+- 記号には id、paths（1〜4件）、任意の color を指定します。310件は未登録IDや重複を含む配列全体の上限です。未登録IDは無視します。重複IDは全出現分を無効とし、欠落や不正がある記号はそのIDの標準図案に戻します。1パスでも不正なら記号全体を戻し、ほかの有効な記号は適用します。
+- 各パスは d、任意の fill（真偽値、既定false）、strokeWidth（0は線なしで既定、または0.5〜4）、color を持ちます。塗りか線の少なくとも一方が必須です。標準パスを一式置換し、透明な24×24の領域に配列順に重ねます。線端と結合は丸です。追加属性、SVG文書、HTML、URL、CSSは使えません。
+- 色は半角の `#RRGGBB` のみで、16進数字の大小は問いません。パスの色を優先し、省略時は記号全体の色、これも省略時は同一IDの標準図案の基本色を使います。標準パスの個別色は継承しません。明示した不正な値（null など）は省略扱いになりません。同じパスの線と塗りは同色です。異なる色の縁には別パスを使用します。
+- 既存の単色JSONも有効です。すべての既知のIDで配色と形を変更できます。例えば `flag-red` を青で描いても正式名・検索名・GPX値は変わりません。提供者が名称との整合性と背景上の視認性を確認してください。強制配色ではシステム色のシルエットを使用します。外部セットで語彙の追加や既定旗の置換はできません。
 - d は印字可能ASCIIで最大1024文字、最大128命令。M/mで始め、M L H V C S Q T A Z（小文字の相対表記も可）の命令文字を毎回記述し、移動と閉鎖以外の命令を含めます。数値は通常の十進表記で空白区切り（符号の直前は省略可）。カンマ・指数・暗黙の反復は不可。端点と制御点は相対変換・反射後も0〜24。弧の半径は0〜24、回転は±360度、フラグは0か1です。
 - 検証対象は図形データです。実行するプラグインは信頼できるものを選びます。
 
-| GPX名 | 記号ID | 標準色 | 色固定 |
-|---|---|---|---|
-| Flag | `flag` | #33475B | — |
-| Flag, Blue | `flag-blue` | #1864BD | 固定 |
-| Flag, Red | `flag-red` | #CC3942 | 固定 |
-| Flag, Green | `flag-green` | #008564 | 固定 |
-| Pin, Blue | `pin-blue` | #1864BD | 固定 |
-| Danger Area | `danger-area` | #C33629 | — |
-| Water Source | `water-source` | #007EA6 | — |
-| Drinking Water | `drinking-water` | #007EA6 | — |
-| Food Source | `food-source` | #B45016 | — |
-| Restaurant | `restaurant` | #B45016 | — |
-| Convenience Store | `convenience-store` | #B45016 | — |
-| Picnic Area | `picnic-area` | #197452 | — |
-| Campground | `campground` | #197452 | — |
-| Lodging | `lodging` | #7051A4 | — |
-| Restroom | `restroom` | #7051A4 | — |
-| Parking Area | `parking-area` | #1864BD | — |
-| Gas Station | `gas-station` | #33475B | — |
-| Bike Trail | `bike-trail` | #1864BD | — |
-| Summit | `summit` | #8C5637 | — |
-| Scenic Area | `scenic-area` | #197452 | — |
-| Trail Head | `trail-head` | #197452 | — |
-| Bridge | `bridge` | #33475B | — |
-| Tunnel | `tunnel` | #33475B | — |
-| Crossing | `crossing` | #33475B | — |
+| GPX名 | 記号ID | 標準図案の基本色 |
+|---|---|---|
+| Flag | `flag` | #33475B |
+| Flag, Blue | `flag-blue` | #1864BD |
+| Flag, Red | `flag-red` | #CC3942 |
+| Flag, Green | `flag-green` | #008564 |
+| Pin, Blue | `pin-blue` | #1864BD |
+| Danger Area | `danger-area` | #C33629 |
+| Water Source | `water-source` | #007EA6 |
+| Drinking Water | `drinking-water` | #007EA6 |
+| Food Source | `food-source` | #B45016 |
+| Restaurant | `restaurant` | #B45016 |
+| Convenience Store | `convenience-store` | #B45016 |
+| Picnic Area | `picnic-area` | #197452 |
+| Campground | `campground` | #197452 |
+| Lodging | `lodging` | #7051A4 |
+| Restroom | `restroom` | #7051A4 |
+| Parking Area | `parking-area` | #1864BD |
+| Gas Station | `gas-station` | #33475B |
+| Bike Trail | `bike-trail` | #1864BD |
+| Summit | `summit` | #8C5637 |
+| Scenic Area | `scenic-area` | #197452 |
+| Trail Head | `trail-head` | #197452 |
+| Bridge | `bridge` | #33475B |
+| Tunnel | `tunnel` | #33475B |
+| Crossing | `crossing` | #33475B |

@@ -1,5 +1,5 @@
 import { symbols } from "../../src/gpx/symbols/catalog.js";
-import { paintSymbolMask } from "../../src/gpx/symbols/mask.js";
+import { paintSymbolArtwork } from "../../src/gpx/symbols/mask.js";
 import { listen, node } from "../../src/ui/scoped-dom.js";
 import { createButton } from "../../src/map/controls.js";
 
@@ -100,10 +100,10 @@ export function openSymbolPicker({ trigger, owner, bindPreview, value, accept, r
   const refresh = bindPreview(scope, resolve => {
     const selected = resolve(draft);
     name.textContent = draft.trim() || "Not set";
-    paintSymbolMask(current, selected);
+    paintSymbolArtwork(current, selected);
     for (const { symbol, button, icon } of options) {
       button.setAttribute("aria-pressed", String(symbol.id === selected.id));
-      paintSymbolMask(icon, resolve(symbol.name));
+      paintSymbolArtwork(icon, resolve(symbol.name));
     }
   });
   function filter() {
