@@ -157,16 +157,18 @@ export default {
     let popupClock, clockMeasured, clockElapsed, clockLast, clockNow, vehicleDetail;
     function updatePopupClock() {
       const now = Date.now();
-      clockElapsed.textContent = clockMeasured === null ? tr("測位時刻なし", "No position timestamp") :
-        now < clockMeasured * 1000 ? tr("測位時刻が現在より先", "Measurement is in the future") :
-        tr("測位から +" + Math.floor((now - clockMeasured * 1000) / 1000) + "秒",
-          "+" + Math.floor((now - clockMeasured * 1000) / 1000) + " s since measurement");
+      const seconds = clockMeasured === null ? null : Math.floor((now - clockMeasured * 1000) / 1000);
+      clockElapsed.classList.toggle("is-unavailable", seconds === null || seconds < 0);
+      clockElapsed.textContent = seconds === null ? tr("測位時刻なし", "No position timestamp") :
+        seconds < 0 ? tr("測位時刻が現在より先", "Measurement is in the future") :
+        tr("+" + seconds + "秒", "+" + seconds + " s");
       clockLast.textContent = clockMeasured === null ? tr("なし", "Not available") : measurementTime.format(clockMeasured * 1000);
       clockNow.textContent = measurementTime.format(now);
     }
     function mountPopupClock(root) {
       clockElapsed = document.createElement("strong");
       clockElapsed.className = "transit-vehicle-elapsed";
+      clockElapsed.title = tr("最終測位からの経過時間", "Time since last measurement");
       const times = document.createElement("dl");
       times.className = "transit-vehicle-times";
       const row = name => {
@@ -176,12 +178,12 @@ export default {
         return value;
       };
       clockLast = row(tr("最終測位", "Last measured"));
-      clockNow = row(tr("現在時刻", "Current time"));
-      const zone = document.createElement("small");
-      zone.className = "transit-vehicle-zone";
-      zone.textContent = "JST";
+      clockNow = row(tr("現在時刻", "Current time (JST)"));
       vehicleDetail = document.createElement("div");
-      root.append(clockElapsed, times, zone, vehicleDetail);
+      const timing = document.createElement("div");
+      timing.className = "transit-vehicle-timing";
+      timing.append(times, clockElapsed);
+      root.append(timing, vehicleDetail);
       clearInterval(popupClock);
       popupClock = setInterval(updatePopupClock, 1000);
     }
@@ -233,10 +235,12 @@ export default {
       if (vehiclePopup) {
         const title = document.createElement("strong");
         title.className = "transit-vehicle-title";
-        title.textContent = [vehicle.feed.label, description].filter(Boolean).join(" · ");
+        title.textContent = description || vehicle.feed.label;
         const metadata = document.createElement("small");
         metadata.className = "transit-vehicle-meta";
-        metadata.textContent = tr("車両 ", "Vehicle ") + vehicle.key;
+        metadata.textContent = [description ? vehicle.feed.label : "", tr("車両 ", "Vehicle ") + vehicle.key]
+          .filter(Boolean).join(" · ");
+        vehicleText.dataset.freshness = age.reason;
         clockMeasured = age.measured;
         updatePopupClock();
         const state = document.createElement("p");
@@ -254,7 +258,7 @@ export default {
           const previous = document.createElement("small");
           previous.className = "transit-historical-stop";
           const recordedAt = historical.observed === age.measured ? "" :
-            "（" + measurementTime.format(historical.observed * 1000) + " JST）";
+            "（" + measurementTime.format(historical.observed * 1000) + tr("）", " JST）");
           previous.textContent = historical.stopped
             ? tr("過去の配信：" + historical.name + "に停車中" + recordedAt,
               "Earlier report: stopped at " + historical.name + recordedAt)
@@ -270,12 +274,6 @@ export default {
           vehicleDetail.append(narrow);
           if (keepFocus) narrow.focus({preventScroll: true});
         } else if (keepFocus) vehiclePopup.getElement()?.querySelector(".leaflet-popup-close-button")?.focus({preventScroll: true});
-        if (next?.point && !match.stopped && !coincident) {
-          const hint = document.createElement("small");
-          hint.textContent = tr("破線は次の停留所への目印です。走行経路ではありません。",
-            "The dashed line points to the next stop; it is not a travel path.");
-          vehicleDetail.append(hint);
-        }
         vehiclePopup.options.offset = popupOffset(marker);
         vehiclePopup.setLatLng(pos);
         vehiclePopup.update();
