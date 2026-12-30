@@ -335,10 +335,11 @@ Viewer の **Settings → GPX track display** では、Track mode と Segment mo
 | `getDocument(id)` | `document` |
 | `getExtent(id, { target } = {})` | `bounds: { southWest: { lat, lon }, northEast: { lat, lon } }`または`null`。全種類 |
 | `getDistance(id, { target } = {})` | `recordedMeters`, `inferredGapMeters`, `totalMeters`。文書、トラック、セグメント、ルート |
-| `getElevationProfile(id, { target } = {})` | `profiles: [{ target, samples }]`。文書、トラック、セグメント、ルート |
+| `getPathProfile(id, { target } = {})` | `profiles: [{ target, samples }]`。文書、トラック、セグメント、ルート |
+| `getElevationProfile(id, { target } = {})` | `getPathProfile` の互換エイリアス。オプション、戻り値、例外は同じです。 |
 | `getNearestPoint(id, { target, coordinate })` | `match: { target, point, distanceSquared }`または`null`。トラック、セグメント、ルートの明示指定が必須 |
 
-範囲・距離・標高は、指定がなければ文書全体を対象にします。標高のサンプルは`{ locator, distanceMeters, elevation, edgeKind }`を含み、`edgeKind`は`start`、`recorded`、`inferred-gap`です。標高の欠落は`null`のままです。文書全体の標高結果に独立したウェイポイントは含めません。トラックのセグメント間の隙間は、記録距離とは別の推定距離に加算します。
+範囲・距離・両プロファイルのクエリは、指定がなければ文書全体を対象にします。経路プロファイルの各サンプルは`{ locator, distanceMeters, elevation, edgeKind }`を含み、`edgeKind`は`start`、`recorded`、`inferred-gap`です。標高の欠落は`null`のままです。文書全体の経路プロファイルに独立したウェイポイントは含めません。トラックのセグメント間の隙間は、記録距離とは別の推定距離に加算します。
 
 最近点クエリは既存の点を緯度・経度差の二乗で比較します。`distanceSquared`の単位は度の二乗で、メートルではありません。セグメント上を補間した点を返すものでもありません。有限数の`{ lat, lon }`と経路対象を明示してください。
 
