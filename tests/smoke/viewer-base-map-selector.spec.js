@@ -26,5 +26,10 @@ test("viewer base-map selector switches the active base layer", async ({ page })
 
   await expect(selector).toHaveValue("opentopomap");
   await expect(page.locator(".tilia-status-text")).toContainText("Base map changed to OpenTopoMap");
+  await page.evaluate(async () => {
+    const app = await window.viewerApp.ready;
+    app.selectBaseMap("osm");
+  });
+  await expect(selector).toHaveValue("osm");
   expect(pageErrors).toEqual([]);
 });

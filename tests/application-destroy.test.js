@@ -62,6 +62,39 @@ function construct(options = {}) {
 }
 
 describe("public application lifetime", () => {
+  it("selects configured base maps without plugins and guards access from the start of destruction", async () => {
+    construct({ baseMapOptions: {
+      baseLayers: ["first", "second"].map(id => ({ id, url: "/" + id })),
+      selectedBaseLayerId: "second",
+    } });
+    await app.ready;
+    const providers = app.listBaseMaps();
+    expect(Object.isFrozen(providers)).toBe(true);
+    expect(providers.map(item => item.id)).toEqual(["first", "second"]);
+    expect(Object.isFrozen(providers[0])).toBe(true);
+    expect(providers[0]).not.toHaveProperty("createLayer");
+    expect(app.getSelectedBaseMap()).toEqual(providers[1]);
+    const previous = app.getBaseLayer();
+    expect(app.selectBaseMap("first")).toEqual(providers[0]);
+    const layer = app.getBaseLayer();
+    expect(layer).not.toBe(previous);
+    expect(app.getBaseMap().tileLayer).toBe(layer);
+    app.selectBaseMap("first");
+    expect(() => app.selectBaseMap("missing")).toThrow(expect.objectContaining({ code: "BASE_MAP_PROVIDER_UNKNOWN" }));
+    expect(app.getSelectedBaseMap()).toEqual(providers[0]);
+    expect(app.getBaseLayer()).toBe(layer);
+
+    const destroyed = app.destroy();
+    const checkDestroyed = () => {
+      for (const call of [() => app.listBaseMaps(), () => app.getSelectedBaseMap(), () => app.selectBaseMap("first")]) {
+        expect(call).toThrow(expect.objectContaining({ code: "APP_DESTROYED" }));
+      }
+    };
+    checkDestroyed();
+    await destroyed;
+    checkDestroyed();
+  });
+
   it("owns exactly one background clearing listener independently of presenter setup and teardown", async () => {
     const f = construct({ builtins: selectionBuiltins }); await app.ready;
     await app.use(gpxPlugin.id);

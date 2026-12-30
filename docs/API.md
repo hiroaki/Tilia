@@ -64,11 +64,27 @@ The separately exported `createBaseMap(container, options = {})` accepts these b
 | `load(input)` | Promise resolving to the chosen input handler's result |
 | `destroy()` | Shared Promise completing terminal application cleanup |
 | `map`, `getMap()` | Borrowed app-owned Leaflet Map |
+| `listBaseMaps()` | Frozen snapshot of registered base-map metadata |
+| `getSelectedBaseMap()` | Selected metadata, or `null` if none |
+| `selectBaseMap(id)` | Synchronously select a registered ID and return its metadata |
 | `getBaseLayer()` | Current borrowed Leaflet tile layer, or `null` when none is selected |
 | `getBaseMap()` | A fresh wrapper `{ map, tileLayer }` referencing the existing app-owned Map and current tile layer (or `null`); creates no Map or layer |
 | `entries`, `domains`, `selection`, `rendering` | Guarded capabilities described below |
 
 Await readiness before ordinary work. Startup failure initiates cleanup automatically. Readiness covers configured plugin setup; it does not wait for background imports started by a plugin or for rendering to complete.
+
+### Select a base map
+
+```js
+await app.ready;
+const current = app.getSelectedBaseMap();
+const next = app.listBaseMaps().find(map => map.visibleInSelector && map.id !== current?.id);
+if (next) app.selectBaseMap(next.id);
+```
+
+The list is sorted by `rank`, then ID. Each item contains frozen metadata without a layer factory. Even maps with `visibleInSelector: false` can be selected by ID. The built-in selector tracks changes.
+
+Selecting the current ID again reuses the existing layer. Selecting an unknown or removed ID throws `BASE_MAP_PROVIDER_UNKNOWN`. If creating or adding a layer to the map fails, `BASE_MAP_SELECTION_FAILED` is thrown. In both cases, the previous selection is preserved. When the selected provider is removed, Tilia tries the remaining default providers first, followed by the other providers in list order. If none can be selected, there is no active base map. All three methods throw `APP_DESTROYED` once `destroy()` starts.
 
 ### Install and remove plugins
 

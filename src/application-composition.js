@@ -227,6 +227,18 @@ export function createApplicationComposition({
         assertOperational();
         return baseMap.map;
       },
+      listBaseMaps() {
+        assertOperational();
+        return appBaseMaps.list();
+      },
+      getSelectedBaseMap() {
+        assertOperational();
+        return appBaseMaps.getSelected();
+      },
+      selectBaseMap(id) {
+        assertOperational();
+        return appBaseMaps.select(id);
+      },
       // Expose the current base tile layer without leaking internal storage shape.
       getBaseLayer() {
         assertOperational();
