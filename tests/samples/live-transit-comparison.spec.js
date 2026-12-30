@@ -224,7 +224,23 @@ for (const [width,height] of [[1280,800],[390,844],[320,568]]) {
       await page.getByLabel("このエリアの路線・停留所を表示").check();
       const touch = width < 640;
       const press = locator => touch ? locator.tap() : locator.click();
-      const hit = (x,y) => touch ? page.touchscreen.tap(x,y) : page.mouse.click(x,y);
+      // Leaflet's simulateDblclick groups touch clicks within 200 ms, even on
+      // different targets. These are independent selections, not a zoom gesture.
+      const input = await page.evaluateHandle(() => {
+        const map = window.testApp.map;
+        const state = { moving:false, lastClick:-Infinity };
+        map.on("movestart",()=>{state.moving=true;});
+        map.on("moveend",()=>{state.moving=false;});
+        document.addEventListener("click",()=>{state.lastClick=performance.now();},true);
+        return state;
+      });
+      const ready = () => page.waitForFunction(({state,touch}) =>
+        !state.moving && (!touch || performance.now()-state.lastClick > 200), {state:input,touch});
+      const hit = async (x,y) => {
+        await ready();
+        if (touch) await page.touchscreen.tap(x,y);
+        else await page.mouse.click(x,y);
+      };
       const close = page.getByRole("button",{name:"Close",exact:true});
       await close.click();
       const line = page.locator(".transit-network-shape");
@@ -241,15 +257,32 @@ for (const [width,height] of [[1280,800],[390,844],[320,568]]) {
       if (touch) await page.evaluate(() => window.testApp.map.panBy([0,175],{animate:false}));
       const active = rows.first();
       await expect(active).toHaveAttribute("aria-pressed","true");
-      const boxes = await white.evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON()));
-      for (const [i,name] of [[0,"勝どき"],[1,"晴海"]]) {
-        const box = boxes[i];
-        await hit(box.x+box.width/2,box.y+box.height/2+(touch && i ? 12 : 0));
+      // comparisonZip stops Z and W. Highlighting a point can reorder the SVG.
+      const kachidoki = [35.685,139.77], harumi = [35.67,139.78];
+      const selectStop = async (point,dy=0) => {
+        await ready();
+        const {x,y} = await white.evaluateAll((els,point) => {
+          const map = window.testApp.map;
+          const p = map.latLngToContainerPoint(point);
+          const bounds = map.getContainer().getBoundingClientRect();
+          // Projected coordinates can be fractional while SVG centers are rounded.
+          const x = bounds.left+p.x, y = bounds.top+p.y;
+          const matches = els.map(el=>el.getBoundingClientRect()).filter(r=>
+            r.left<=x && x<=r.right && r.top<=y && y<=r.bottom);
+          if (matches.length!==1) throw new Error("Expected one white stop at "+point);
+          const r = matches[0];
+          return {x:r.x+r.width/2,y:r.y+r.height/2};
+        },point);
+        if (touch) await page.touchscreen.tap(x,y+dy);
+        else await page.mouse.click(x,y);
+      };
+      for (const [point,name,dy] of [[kachidoki,"勝どき",0],[harumi,"晴海",touch ? 12 : 0]]) {
+        await selectStop(point,dy);
         await expect(check).toContainText(name);
         await expect(rows).toHaveCount(2);
         await expect(active).toHaveAttribute("aria-pressed","true");
       }
-      await hit(boxes[0].x+5,boxes[0].y+5);
+      await selectStop(kachidoki);
       await press(check.getByText("ここからの経路"));
       await expect(rows).toHaveCount(1);
       await expect(rows).toHaveAttribute("aria-pressed","false");
@@ -270,10 +303,9 @@ for (const [width,height] of [[1280,800],[390,844],[320,568]]) {
         map.panBy([10,10],{animate:false});
         map.setZoom(map.getZoom()+1,{animate:false});
       });
-      // Separate the two taps so Leaflet does not recognize a double-tap zoom.
-      if (touch) await page.waitForTimeout(400);
       const manual = await page.evaluate(() => [window.testApp.map.getZoom(),window.testApp.map.getCenter()]);
-      await hit(90,55);
+      // Use a distinct blank point to avoid a native double tap at the same pixel.
+      await hit(155,55);
       await expect(rows).toHaveCount(0);
       await close.click();
       await page.getByRole("button",{name:"ライブ交通"}).click();
