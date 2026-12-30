@@ -55,12 +55,12 @@ Start the bundled static server:
 npm run serve -- 8010
 ```
 
-Open one of these pages:
+Open one of the following sample files through the running web server (for the command above, the base URL is `http://127.0.0.1:8010`):
 
-- [Sample index](http://127.0.0.1:8010/samples/)
-- [Viewer](http://127.0.0.1:8010/samples/viewer/index.html)
-- [Embed gallery](http://127.0.0.1:8010/samples/embed/index.html)
-- [Editor](http://127.0.0.1:8010/samples/editor/localhost.html)
+- [Sample index](../samples/index.html)
+- [Viewer](../samples/viewer/index.html)
+- [Embed gallery](../samples/embed/index.html)
+- [Editor](../samples/editor/localhost.html)
 
 The server uses the current working directory as its root, binds to `127.0.0.1` by default, and serves files without a build or automatic page reload. Refresh the browser after editing. Stop it with Ctrl+C. The argument selects the port; without it, the default is `8010`. `HOST` and `PORT` environment variables are also supported, with the command-line port taking precedence over `PORT`.
 

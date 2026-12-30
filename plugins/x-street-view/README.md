@@ -1,10 +1,14 @@
 # x-street-view
 
+[日本語](README.ja.md)
+
 A Tilia plugin for opening a selected location on the map in Google Street View.
 
 The plugin generates a Street View link for the selected coordinates, using the direction of map dragging to determine the initial viewing direction.
 
 ## Installation
+
+The plugin requires no other plugins or plugin-specific options. Try it in the [viewer sample](../../samples/viewer/index.html).
 
 ```js
 createDefaultTiliaApp("map", {
@@ -31,6 +35,8 @@ The viewing direction is based on **the movement of the map center**, rather tha
 The initial viewing direction is north (0°). Drag the map to change it.
 
 The viewing direction is estimated from the drag gesture and may not always match your intended direction. The actual location and direction displayed in Street View also depend on Google's handling of the request.
+
+The selected coordinates and heading are passed to Google through a URL. The plugin neither embeds imagery in Tilia nor checks imagery coverage.
 
 ## Related Links
 

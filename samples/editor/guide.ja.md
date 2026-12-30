@@ -218,9 +218,7 @@ Phloem の起動先が `http://localhost:3000` と異なる場合は、`localhos
 
 ## 5. Tilia のルート検索機能の利用
 
-ブラウザで、先ほど `public` ディレクトリに配置したサンプルへ HTTP 経由でアクセスします：
-
-- http://localhost:3000/samples/editor/localhost.html
+先ほど `public` ディレクトリに配置した[エディタのサンプル](localhost.html)を Web サーバー経由で開きます。上記のローカル環境での URL は `http://localhost:3000/samples/editor/localhost.html` です。
 
 「R」でルート検索を開き、出発地・目的地と必要な経由地を指定します。地図を右クリックして地点を指定し、マーカーのドラッグで調整できます。
 
