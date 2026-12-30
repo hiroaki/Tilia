@@ -63,12 +63,12 @@ Node依存関係にはテストツールとNodeテスト用のLeaflet `2.0.0-bet
 npm run serve -- 8010
 ```
 
-次のページを開けます。
+次のサンプルを起動した Web サーバー経由で開けます（上記のコマンドの場合、ベース URL は `http://127.0.0.1:8010` です）。
 
-- [サンプル一覧](http://127.0.0.1:8010/samples/)
-- [ビューア](http://127.0.0.1:8010/samples/viewer/index.html)
-- [埋め込みギャラリー](http://127.0.0.1:8010/samples/embed/index.html)
-- [エディタ](http://127.0.0.1:8010/samples/editor/localhost.html)
+- [サンプル一覧](../samples/index.html)
+- [ビューア](../samples/viewer/index.html)
+- [埋め込みギャラリー](../samples/embed/index.html)
+- [エディタ](../samples/editor/localhost.html)
 
 サーバーは現在の作業ディレクトリをルートとし、標準では`127.0.0.1`で待ち受けます。ビルドやページの自動再読み込みは行いません。編集後はブラウザを更新してください。終了はCtrl+Cです。引数でポートを指定し、省略時は`8010`になります。環境変数`HOST`と`PORT`にも対応し、コマンドラインのポートが`PORT`より優先されます。
 

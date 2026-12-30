@@ -218,9 +218,7 @@ Also, adjust the `defaultProfile` and `profileOptions` as needed to match the pr
 
 ## 5. Using Tilia's Route Search Feature
 
-In your browser, access the sample you placed in the `public` directory via HTTP:
-
-- http://localhost:3000/samples/editor/localhost.html
+Open the [editor sample](localhost.html) you placed in the `public` directory through the web server. For the local setup above, the URL is `http://localhost:3000/samples/editor/localhost.html`.
 
 Open Route Search with the R button and set Start, Goal and any Via points. Right-click the map to set points and drag their markers to adjust them.
 

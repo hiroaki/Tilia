@@ -3,21 +3,29 @@
 [日本語](README.ja.md)
 
 `x-distance-markers` shows the cumulative distance from the start of the
-selected GPX track. This Tilia Birch repository plugin requires
-`tilia-gpx-domain`. Selecting a track, segment, or track point shows labels for
-the corresponding track. Clicks on track points still use the existing popups.
-The dedicated sample lets you compare settings without changing the selection.
+selected GPX track. The plugin requires `tilia-gpx-domain`, which Tilia installs automatically. When the viewer provides selection popups, clicking track points still opens them.
 
-The deprecated `x-milestone` plugin places labels at vertices on visible tracks
-and uses its target count to choose a zoom interval. `x-distance-markers`
-interpolates positions along the selected track and limits candidate generation
-even when a single edge spans thousands of kilometers. Birch core, the
-application defaults, and `x-milestone` are unaffected.
+The plugin interpolates positions along the selected track and limits candidate generation
+even when a single edge spans thousands of kilometers.
+
+## Installation
+
+Enable the plugin by ID in the application plugin list, or install it with `app.use`.
+For a minimal file-based viewer with distance markers, use the [root README's browser setup](../../README.md#basic-usage) and configure the app:
+
+```js
+const app = createDefaultTiliaApp("map", {
+  plugins: [
+    "tilia-gpx-input", "tilia-gpx-renderer", "tilia-gpx-ui", "tilia-layers",
+    "tilia-map-selection-presenter", "tilia-file-import", "x-distance-markers",
+  ],
+});
+await app.ready;
+```
+
+See [Plugin Operations](../../docs/PLUGIN-OPERATIONS.md) for the installation and removal contracts.
 
 ## Options
-
-Enable the plugin in the application plugin list or install it with `app.use`.
-Birch loads the repository plugin by ID. See [Plugin Operations](../../docs/PLUGIN-OPERATIONS.md).
 
 | Option | Type | Default | Accepted values | Unit and effect |
 | --- | --- | --- | --- | --- |
@@ -28,9 +36,12 @@ Birch loads the repository plugin by ID. See [Plugin Operations](../../docs/PLUG
 await app.use("x-distance-markers", { spacing: "small", maxMarkers: 300 });
 ```
 
-Invalid values fail plugin setup with a `TypeError` as the cause of Birch's
-`PLUGIN_SETUP_FAILED`. Install without options to use the defaults.
+If an option is invalid, plugin setup fails with a `TypeError`, reported by Tilia as the cause of `PLUGIN_SETUP_FAILED`. Install without options to use the defaults.
 The 100 m minimum interval and collision thresholds are fixed internally.
+
+## Usage
+
+Load a GPX file and expand **Tracks** in Layers. Select a track name to show its cumulative-distance labels. Selecting a segment or track point also shows labels for that track. Select the same name again or otherwise clear the selection to hide them. You can use the [viewer sample](../../samples/viewer/index.html) or try the [dedicated distance-marker sample](../../samples/distance-markers/index.html), which compares configuration options without changing the selection.
 
 ## Placement and drawing
 
@@ -72,7 +83,7 @@ Selection changes and entry or suppression notifications recheck eligibility.
 Clear the layer group when selection is cleared, moves to a non-track object,
 or the track is hidden, suppressed, or removed. Selecting a different track
 or changing the GPX revision (including a mode switch) invalidates the cached distance series. GPX
-replacement invalidates the old selection through Birch. Entry-bound scope
+replacement invalidates the old selection through Tilia. Entry-bound scope
 cleanup removes labels on deletion, and post-attachment checks account for
 synchronous callbacks that change eligibility during a rebuild. A refresh pass
 resolves the selection once if it passes the initial eligibility checks. Before
@@ -88,8 +99,7 @@ group and releases its map attachment and scoped subscriptions.
 
 The bound applies before allocating per-candidate positions, and no more
 than that many marker layers are created in a completed rebuild. A limit of
-1,000 preserves the sample's existing largest preset and bounds the current
-pairwise collision pass to 499,500 comparisons per placement. These figures bound the work in those steps. Actual execution time can
+1,000 bounds the current pairwise collision pass to 499,500 comparisons per placement. These figures bound the work in those steps. Actual execution time can
 vary.
 
 For N vertices and up to K candidates, series preparation takes O(N) time
@@ -99,8 +109,7 @@ GPX parsing, the GPX Domain query, vertex projection, work in other map
 layers, and update frequency are outside this bound. Series preparation runs
 synchronously, including for GPX tracks with 100,000 or more points.
 
-A whole-track budget can keep labels coarse even when zoomed into a short
-portion. Some labels can change when the interval switches, for example from
+Because the limit applies to the entire track, labels may remain widely spaced even when you zoom in on a short section. Some labels can change when the interval switches, for example from
 2 km to 5 km. Panning and zooming also affect which labels survive clipping
 and collision filtering. Interpolation
 follows the projected polyline using the distance fraction, so it can differ
@@ -110,22 +119,16 @@ outside the implementation.
 
 ## Verification
 
-Run `npm run serve` and open the [distance marker sample](http://127.0.0.1:8010/samples/distance-markers/).
-The sample starts with no selection. Try the sparse track with an inferred
-gap, the track that follows the same loop twice, or the track with two distant
+Open the [distance marker sample](../../samples/distance-markers/index.html) through the web server.
+The sample starts with no selection. Try the sparse track with a gap between segments with an inferred connection, the track that follows the same loop twice, or the track with two distant
 points. You can also import your own GPX file with the file picker or by
 dragging it onto the sample. Use **Marker spacing** (Small, Medium, Large) and
 **Candidate limit** (100, 300, 1,000) to compare settings. Each control keeps
 the other setting and the current selection. The header shows the zoom and
 the number of Leaflet marker layers created after filtering.
 
-When evaluating the sample, check how readable fractional kilometers are
-when zoomed out, how labels change at zoom boundaries, and whether labels
-on tight loops provide the distance information you need. During sample
-development, the button margins were limited to the track buttons, the
-default spacing target increased from 90 to 220 px, and the centered labels
-were made more compact with 10 px text instead of 11 px, smaller horizontal
-padding, and a shorter line height.
+Compare fractional-kilometer labels when zoomed out, changes in label placement as you zoom, and spacing on tight loops. The current labels use centered
+anchors, 10 px text, and compact padding and line height.
 
 ```sh
 npm test -- --project=unit tests/x-distance-markers.test.js

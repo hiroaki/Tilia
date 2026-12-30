@@ -2,18 +2,18 @@
 
 # Tilia
 
-Tilia is an extensible framework for building interactive maps and geospatial applications on the web. It is built on [Leaflet 2](https://leafletjs.com/) and basically works with static files alone.
+Tilia is an extensible framework for building interactive maps and geospatial applications on the web. Built on [Leaflet 2](https://leafletjs.com/), it can be deployed as static files. Base-map tiles and some optional features use external services.
 
 > Early alpha — APIs and behavior may change without notice.
 
 ## Overview
 
-Use Tilia as a standalone viewer, embed maps in a blog or CMS, or build a custom map application. Its small runtime and optional plugins let you choose the data formats, visualizations, and controls your application needs. Multiple independent maps can also coexist on one page.
+Configure Tilia as a standalone viewer, embed a map in a blog or CMS, or build a custom map application. Its small runtime and optional plugins let you choose the data formats, visualizations, and controls your application needs. Multiple independent maps can also coexist on one page.
 
 - **Supported formats:** GPX and JPEG (EXIF). GPX tracks (`<trk>`), routes (`<rte>`), and waypoints (`<wpt>`) are drawn as polylines and markers, and JPEG photos appear as markers at their EXIF GPS coordinates. For a photo without GPS coordinates, Tilia can infer a location from matching GPX timestamps.
 - **Layer panel:** enable a plugin to get a ready-made panel that shows or hides each loaded data set as a layer. No UI code of your own is needed, though you can also build a custom UI with the public API.
 - **Flexible input:** load files from your application, or add file picker, URL, query parameter, and drag-and-drop input.
-- **Extensible:** add features with plugins; examples include distance labels and GPX Editor.
+- **Extensible:** combine ready-made features for viewing, editing, and exploring geospatial data, or add your own plugins.
 - **No build step:** use browser ES modules and built-in or custom plugins directly.
 
 Try the [live samples](https://hiroaki.github.io/Tilia/samples/).
@@ -28,13 +28,13 @@ If Node.js is available, you can use the bundled script without `npm install`. I
 npm run serve
 ```
 
-Alternatively, with Python for example:
+Alternatively, if you have Python:
 
 ```bash
 python3 -m http.server 8010
 ```
 
-Open `/samples/` on the running server (for example <http://127.0.0.1:8010/samples/>) and choose a viewer or embed example. Serve pages over HTTP/HTTPS: Tilia is made of ES modules, which browsers do not load through `file://`.
+Open `/samples/` on the running server (for example `http://127.0.0.1:8010/samples/`) and choose a viewer or embed example. Serve pages over HTTP/HTTPS: Tilia is made of ES modules, which browsers do not load through `file://`.
 
 ## Basic usage
 
@@ -70,7 +70,7 @@ Save the following HTML as `example.html` in the repository root and open it in 
 </html>
 ```
 
-`createDefaultTiliaApp` accepts an existing element or its ID. Give the container a height. This displays a map on the page. Without any plugins, though, it only displays the map and cannot load data such as GPX or photos.
+`createDefaultTiliaApp` accepts an existing element or its ID. Set a height for the map container. This configuration displays the base map only; add plugins to load GPX data or photos.
 
 ### Add plugins
 
@@ -109,7 +109,7 @@ const app = createDefaultTiliaApp("map", {
 await app.ready;
 ```
 
-This adds a control that opens a file picker and a control that opens a remote file URL form to the map, and also enables drag and drop onto the whole map. When you enter a remote URL, the server hosting the file must allow cross-origin requests.
+This adds controls for opening local files and entering remote file URLs. Users can also drag and drop files anywhere on the map. When you enter a remote URL, the server hosting the file must allow cross-origin requests.
 
 See the [viewer sample](samples/viewer/index.html) for a complete example.
 
@@ -140,7 +140,7 @@ const app = createDefaultTiliaApp("map", {
 await app.ready;
 ```
 
-See the [Tilia plugin guide](docs/PLUGINS.md#photos) for all plugins, combinations, and settings.
+See the [Photos section of the plugin guide](docs/PLUGINS.md#photos) for a complete photo viewer configuration.
 
 ## Plugins
 
@@ -148,13 +148,14 @@ Choose plugins by the features your application needs:
 
 | Feature group | Capabilities |
 | --- | --- |
-| GPX and photos | Data loading, map rendering, and format-specific UI |
+| GPX and photos | Data loading, map rendering, GPX point symbols, and format-specific UI |
 | Viewer controls | Selection popups and highlights, layers, elevation, settings, and status |
 | Input | File picker, remote URL, query parameter, and map-wide drag and drop |
 | Base maps | Map selector and optional GSI and OpenTopoMap providers |
-| Additional tools | GPX Editor, GPX export, route search, and distance markers for the selected track |
+| Editing and export | Create, edit, and export GPX data |
+| Map exploration | Distance markers, route search, public transit, and Street View links |
 
-The [Tilia plugin guide](docs/PLUGINS.md) lists all plugins, their dependencies, settings, and usage. For custom plugins and installation/cleanup contracts, see [Developing Tilia plugins](docs/PLUGIN-OPERATIONS.md). The [Tilia architecture](docs/ARCHITECTURE.md) explains the design principles and component lifetimes. For the public API, errors, and the app lifecycle, see the [Tilia API reference](docs/API.md).
+The [Tilia plugin guide](docs/PLUGINS.md) lists the available plugins, their dependencies, and configuration and usage examples, with links to individual plugin guides. For custom plugins and installation/cleanup contracts, see [Developing Tilia plugins](docs/PLUGIN-OPERATIONS.md). The [Tilia architecture](docs/ARCHITECTURE.md) explains the design principles and component lifetimes. For the public API, errors, and the app lifecycle, see the [Tilia API reference](docs/API.md).
 
 ## Deployment
 
@@ -169,7 +170,7 @@ Tilia runs in the browser. Plugins execute as normal page JavaScript; only load 
 Bug reports, documentation fixes, and feature contributions are welcome.
 
 - Discuss larger behavior changes or new features in [Discussions](https://github.com/hiroaki/Tilia/discussions) first.
-- Keep each pull request focused on one concern and target the `develop` branch.
+- Keep each pull request focused on a single change and target the `develop` branch.
 - Make sure the tests pass before submitting changes.
 - Contributions are provided under the project's license.
 
