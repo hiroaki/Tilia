@@ -216,4 +216,4 @@ renderer buildには`input.interactions.createSurface({ id, target, group? })`�
 
 同じtargetのsurface別名、内部管理方式、未対応の判定項目、診断の正確な時期／メッセージ、Hostとnative callbackの順序に依存しないでください。内部変更の余地を保つため未規定とします。将来の観察・一時権限の契約には別の判断が必要です。この参照文書は提案APIを利用可能なものとして扱いません。
 
-実装と回帰検証：[Host](../src/interactions/host.js)、[Map facade](../src/map/facade.js)、[generation adapter](../src/rendering/generation.js)、[application composition](../src/application-composition.js)、[Hostテスト](../tests/phase-4f-interactions.test.js)、[application lifecycleテスト](../tests/application-destroy.test.js)。
+実装と回帰検証：[Host](../src/interactions/host.js)、[Map facade](../src/map/facade.js)、[generation adapter](../src/rendering/generation.js)、[application composition](../src/application-composition.js)、[Hostテスト](../tests/interaction-host.test.js)、[application lifecycleテスト](../tests/application-destroy.test.js)。

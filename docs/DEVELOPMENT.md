@@ -89,7 +89,7 @@ npm test -- tests/application-destroy.test.js -t "destroy"
 npx vitest tests/plugin-runtime.test.js
 ```
 
-The [runtime tests](../tests/plugin-runtime.test.js), [Scope tests](../tests/ownership-scope.test.js), and [domain foundation tests](../tests/phase-4d-a-semantic-foundation.test.js) demonstrate focused contract fixtures. Internal constructors used there are test machinery, not alternative public application APIs.
+The [runtime tests](../tests/plugin-runtime.test.js), [Scope tests](../tests/ownership-scope.test.js), and [domain foundation tests](../tests/domain-foundation.test.js) demonstrate focused contract fixtures. Internal constructors used there are test machinery, not alternative public application APIs.
 
 ## Smoke tests
 
@@ -108,7 +108,7 @@ Coverage includes:
 - Editor dragging, rectangle selection, independent draft drawing, Save Copy, export, and temporary GPX document suppression.
 - Public application destruction and same-container recreation with SVG/Canvas, pending route/input work, preview URLs, styles, and listener cleanup.
 
-Some file/page names retain `phase-4*` labels from implementation work. They are regression suites for current contracts, not a public API version scheme. Several older fixtures inject an internal composition or Map to isolate infrastructure. Supported host construction remains `createDefaultTiliaApp`; the [application lifecycle tests](../tests/smoke/application-lifecycle.spec.js) exercise that public boundary. Leaflet's shared document listeners and unrelated page-owned resources must be distinguished from app-owned listeners when testing cleanup.
+Some test titles and identifiers inside fixtures retain historical phase labels. These tests verify current contracts. The labels carry no public API version information. Several older fixtures inject an internal composition or Map to isolate infrastructure. Supported host construction remains `createDefaultTiliaApp`; the [application lifecycle tests](../tests/smoke/application-lifecycle.spec.js) exercise that public boundary. Leaflet's shared document listeners and unrelated page-owned resources must be distinguished from app-owned listeners when testing cleanup.
 
 Select a flow or list the discovered tests:
 
@@ -128,8 +128,10 @@ npm run test:smoke -- tests/smoke/application-lifecycle.spec.js --workers=1
 ### Test pages and dependency rules
 
 - `tests/*.test.js`: ordinary unit and contract tests; `tests/smoke/*.spec.js`: browser integration/regression tests. Neither may read, import, fetch, or navigate to `samples/`, including indirectly through fixtures or helpers.
-- `tests/fixtures/`: test-only HTML, bootstrap modules, and assets. Phase 4B–4H and 4J harnesses live here. Viewer and editor harnesses own their test composition and load real modules from `src/` and `plugins/`; do not copy production implementations into tests.
-- `tests/samples/`: tests whose subject is an actual public sample, including Viewer/Embed/Editor startup, Embed fixed-offset matching across timezones, and sample architecture audits. These intentionally use `samples/` and do not replace regression coverage.
+- `tests/fixtures/`: test-only HTML, bootstrap modules, and assets. Harness directories are named by responsibility, such as `gpx-photo-layers/` and `rendering-recovery/`. Viewer and editor harnesses own their test composition and load real modules from `src/` and `plugins/`; do not copy production implementations into tests.
+- `tests/samples/`: tests of public samples, including Viewer, Embed and Editor startup, Embed fixed-offset matching across timezones, live transit exploration, and sample architecture audits. Keep helpers that depend on public samples here alongside their tests. Sample tests complement regression coverage.
+
+Name test files by feature and responsibility. For example, search for `live-transit` under `tests/` to find both contract tests and sample scenarios. Use `npm run test:smoke -- --list` to find a browser test by title, then pass its file path to the same command in place of `--list`.
 
 Fixtures should be minimal, deterministic, and purpose-built. Include only the data, DOM elements and initialization needed to exercise the relevant production behavior. Avoid copying entire sample pages or introducing large binary assets unless their characteristics are essential to the test. Prefer smaller synthetic inputs where sufficient, preserve meaningful edge cases and regression coverage, and document non-obvious fixture requirements. HTML harnesses must load actual production modules and plugins rather than reimplement their behavior; larger or real-world GPX fixtures need a testing purpose that depends on their complexity.
 

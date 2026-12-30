@@ -6,7 +6,7 @@ import { mockPhotoExif, timestampPhoto } from "../helpers/photo-exif.js";
 test.beforeEach(async ({ page }) => mockPhotoExif(page));
 const helper = resolve(import.meta.dirname, "../fixtures/img-2892-auto-helper.gpx");
 const route = resolve(import.meta.dirname, "../fixtures/sample-route.gpx");
-async function ready(page) { await page.goto("/tests/fixtures/phase-4h/"); await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true"); }
+async function ready(page) { await page.goto("/tests/fixtures/gpx-photo-layers/"); await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true"); }
 
 test("Phase 4H real GPX file, numbered route click, tree selection, style/visibility, independent popup/highlight and removal", async ({ page }) => {
   const errors = []; page.on("pageerror", (error) => errors.push(error.message));

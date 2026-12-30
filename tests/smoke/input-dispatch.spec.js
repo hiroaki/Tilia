@@ -8,7 +8,7 @@ test("pinned exifr uses native FileReader; uninstall does not join reads and lat
   const Native=window.FileReader;window.exifAudit={hold:true,readers:[],release:[],aborts:0};
   window.FileReader=class extends Native{constructor(){super();window.exifAudit.readers.push(this);}set onloadend(callback){super.onloadend=(event)=>{if(window.exifAudit.hold)window.exifAudit.release.push(()=>callback(event));else callback(event);};}abort(){window.exifAudit.aborts++;return super.abort();}};
  });
- await page.goto("/tests/fixtures/phase-4h/");await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready","true");
+ await page.goto("/tests/fixtures/gpx-photo-layers/");await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready","true");
  await page.locator('input[type="file"]').setInputFiles(jpeg);await expect.poll(()=>page.evaluate(()=>window.exifAudit.release.length)).toBeGreaterThan(0);
  const before=await page.evaluate(async()=>{await window.phase4h.app.unuse("tilia-jpeg-input");return{pending:window.exifAudit.release.length,entries:window.phase4h.app.entries.list().length,aborts:window.exifAudit.aborts};});expect(before.entries).toBe(0);expect(before.pending).toBeGreaterThan(0);expect(before.aborts).toBe(0);
  await page.evaluate(()=>{window.exifAudit.hold=false;window.exifAudit.release.splice(0).forEach(release=>release());});
@@ -26,7 +26,7 @@ test("Drop imports actual JPEG through the shared domain handler",async({page})=
  await page.locator("#map").dispatchEvent("drop",{dataTransfer:transfer});await expect(page.locator(".tilia-status-text")).toContainText("dropped.jpg");await expect(page.locator(".tilia-status-text")).toContainText("from drop");expect(errors).toEqual([]);
 });
 test("dispatch accepts native cross-realm operation signals and pre-abort prevents recognition",async({page})=>{
- await page.goto("/tests/fixtures/phase-4h/");await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready","true");
+ await page.goto("/tests/fixtures/gpx-photo-layers/");await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready","true");
  const result=await page.evaluate(async()=>{
   let inputs,calls=0;await window.phase4h.app.use({id:"x-cross-realm",setup(context){inputs=context.inputs;context.inputs.register({id:"custom",priority:100,recognize:()=>{calls++;return true;},handle:()=>"success"});}});
   const iframe=document.createElement("iframe");document.body.appendChild(iframe);const live=new iframe.contentWindow.AbortController(),cancelled=new iframe.contentWindow.AbortController();cancelled.abort("before");

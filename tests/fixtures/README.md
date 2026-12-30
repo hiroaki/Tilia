@@ -11,7 +11,7 @@ Ordinary tests use these purpose-built fixtures without importing or fetching pu
 
 ## Why real exifr is retained
 
-The successful integration in `photo-dependency-isolation.spec.js` checks Tilia's lazy pinned local URL import without an import-map entry and the handoff of GPS, local Date, Make and Model into the Photo domain. `phase-4i-exifr-pinned.test.js`, the first `phase-4i.spec.js` test, and the EXIF-reader test in `application-lifecycle.spec.js` check that uninstall/destroy do not join private native FileReader work and that late settlement cannot create entries or preview URLs. They use the tiny real input rather than a parser mock because reader lifetime is the integration contract. They do not need camera photos or a matrix of EXIF encodings. Other Photo tests mock the returned metadata and keep real Tilia normalization, validation, inference, selection, layout and resource ownership. The existing normalization/invalid-metadata cases in `phase-4g-jpeg.test.js` already use an exifr mock.
+The successful integration in `photo-dependency-isolation.spec.js` checks Tilia's lazy pinned local URL import without an import-map entry and the handoff of GPS, local Date, Make and Model into the Photo domain. `photo-exifr-lifecycle.test.js`, the first `input-dispatch.spec.js` test, and the EXIF-reader test in `application-lifecycle.spec.js` check that uninstall/destroy do not join private native FileReader work and that late settlement cannot create entries or preview URLs. They use the tiny real input rather than a parser mock because reader lifetime is the integration contract. They do not need camera photos or a matrix of EXIF encodings. Other Photo tests mock the returned metadata and keep real Tilia normalization, validation, inference, selection, layout and resource ownership. The existing normalization/invalid-metadata cases in `photo-jpeg-input.test.js` already use an exifr mock.
 
 The browser thumbnail test additionally checks naturalWidth=2, so successful parsing cannot hide an invalid/undecodable image fixture.
 
@@ -24,22 +24,22 @@ The inventory below records the consumers before minimization; test titles and a
 - [smoke/viewer-photo-import.spec.js](../smoke/viewer-photo-import.spec.js): viewer sample imports a GPS-tagged photo and shows it as an EXIF-based layer
 - [smoke/photo-dependency-isolation.spec.js](../smoke/photo-dependency-isolation.spec.js): JPEG succeeds without an exifr mapping and installation does not request EXIF
 - [smoke/jpeg-viewport.spec.js](../smoke/jpeg-viewport.spec.js): JPEG import restores GPS/inferred viewport and leaves unlocated photos alone (renderer true / false)
-- [smoke/phase-4g.spec.js](../smoke/phase-4g.spec.js): Phase 4G GPS Photo production lifecycle, popup/highlight independence and rendering termination
-- [smoke/phase-4g.spec.js](../smoke/phase-4g.spec.js): Phase 4G optional Photo/JPEG roles load EXIF only for first handled JPEG and accept native cross-realm signals
+- [smoke/photo-input-and-presentation.spec.js](../smoke/photo-input-and-presentation.spec.js): Phase 4G GPS Photo production lifecycle, popup/highlight independence and rendering termination
+- [smoke/photo-input-and-presentation.spec.js](../smoke/photo-input-and-presentation.spec.js): Phase 4G optional Photo/JPEG roles load EXIF only for first handled JPEG and accept native cross-realm signals
 
 ### `IMG_2892.JPG`
 
-- [phase-4i-exifr-pinned.test.js](../phase-4i-exifr-pinned.test.js): does not join private reads at uninstall and blocks late EXIF entry/URL creation
+- [photo-exifr-lifecycle.test.js](../photo-exifr-lifecycle.test.js): does not join private reads at uninstall and blocks late EXIF entry/URL creation
 - [smoke/photo-fixed-offset.spec.js](../smoke/photo-fixed-offset.spec.js): drafts, failed inference, deletion and disposal preserve ownership
-- [smoke/phase-4i.spec.js](../smoke/phase-4i.spec.js): pinned exifr uses native FileReader; uninstall does not join reads and late parsing cannot create entries
-- [smoke/phase-4i.spec.js](../smoke/phase-4i.spec.js): Drop imports actual JPEG through the shared domain handler
+- [smoke/input-dispatch.spec.js](../smoke/input-dispatch.spec.js): pinned exifr uses native FileReader; uninstall does not join reads and late parsing cannot create entries
+- [smoke/input-dispatch.spec.js](../smoke/input-dispatch.spec.js): Drop imports actual JPEG through the shared domain handler
 - [smoke/viewer-photo-inference.spec.js](../smoke/viewer-photo-inference.spec.js): viewer sample infers a photo location from an imported GPX track
-- [smoke/phase-4h.spec.js](../smoke/phase-4h.spec.js): Phase 4H real EXIF inference is one-shot and independent of GPX renderer, deletion, service availability and preview replacement
+- [smoke/gpx-integration.spec.js](../smoke/gpx-integration.spec.js): Phase 4H real EXIF inference is one-shot and independent of GPX renderer, deletion, service availability and preview replacement
 - [smoke/jpeg-viewport.spec.js](../smoke/jpeg-viewport.spec.js): JPEG import restores GPS/inferred viewport and leaves unlocated photos alone (renderer true / false)
 - [smoke/visual-regression.spec.js](../smoke/visual-regression.spec.js): Photo thumbnail dimensions, long Layers scrolling and shared GPX leases survive renderer disposal
 - [smoke/application-lifecycle.spec.js](../smoke/application-lifecycle.spec.js): public destroy does not join pinned EXIF readers and their late settlement cannot create a Photo URL
 - [smoke/viewer-settings.spec.js](../smoke/viewer-settings.spec.js): Viewer Settings switches GPX display mode and Layers exposes per-entry Photo modes, with side layout and focus restoration
-- [smoke/phase-4g.spec.js](../smoke/phase-4g.spec.js): Phase 4G timestamp-only Photo tree selection, three settings modes and UI lifetimes
+- [smoke/photo-input-and-presentation.spec.js](../smoke/photo-input-and-presentation.spec.js): Phase 4G timestamp-only Photo tree selection, three settings modes and UI lifetimes
 
 ### `biwakososui.gpx`
 

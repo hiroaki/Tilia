@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("recorded elevation geometry and map/chart point selection stay aligned across mode changes", async ({ page }) => {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto("/tests/fixtures/phase-4h/");
+  await page.goto("/tests/fixtures/gpx-photo-layers/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true");
   const expected = await page.evaluate(async () => {
     const { app, map } = window.phase4h;

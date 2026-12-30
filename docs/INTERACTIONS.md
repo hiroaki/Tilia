@@ -214,4 +214,4 @@ The current API has no guaranteed consumed-event observation, temporary map-mode
 
 Do not rely on alias surfaces for the same target, private bookkeeping, unsupported decision fields, exact diagnostic timing/messages, or Host/native callback ordering. These remain unspecified to permit internal refactoring. Future observation and temporary-authority contracts require separate decisions; no proposed API is available through this reference.
 
-Implementation and regression evidence: [Host](../src/interactions/host.js), [Map facade](../src/map/facade.js), [generation adapter](../src/rendering/generation.js), [application composition](../src/application-composition.js), [Host tests](../tests/phase-4f-interactions.test.js), and [application lifecycle tests](../tests/application-destroy.test.js).
+Implementation and regression evidence: [Host](../src/interactions/host.js), [Map facade](../src/map/facade.js), [generation adapter](../src/rendering/generation.js), [application composition](../src/application-composition.js), [Host tests](../tests/interaction-host.test.js), and [application lifecycle tests](../tests/application-destroy.test.js).

@@ -6,7 +6,7 @@ const photoName = "LakeBiwaCanalPhotoAtTheFirstLockWithoutSeparators.jpg";
 
 test("Layers cards wrap long names and preserve visual and keyboard order", async ({ page }, testInfo) => {
   await page.route("https://**/*", route => route.abort());
-  await page.goto("/tests/fixtures/phase-4h/");
+  await page.goto("/tests/fixtures/gpx-photo-layers/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true");
   await page.getByRole("button", { name: "Layers", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "Layers", exact: true });
@@ -205,7 +205,7 @@ test("Layers cards wrap long names and preserve visual and keyboard order", asyn
 
 test("Layers bulk disclosure persists mixed entries without mutating map or selection", async ({ page }) => {
   await page.route("https://**/*", route => route.abort());
-  await page.goto("/tests/fixtures/phase-4h/");
+  await page.goto("/tests/fixtures/gpx-photo-layers/");
   await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true");
   const ids = await page.evaluate(async () => {
     const { app, map } = window.phase4h;
@@ -310,7 +310,7 @@ test.describe("coarse pointer", () => {
 
   test("Layers uses larger touch targets and keeps open and select separate", async ({ page }, testInfo) => {
     await page.route("https://**/*", route => route.abort());
-    await page.goto("/tests/fixtures/phase-4h/");
+    await page.goto("/tests/fixtures/gpx-photo-layers/");
     await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true");
     await page.evaluate(() => window.phase4h.app.domains.gpx.create({
       name: "Touch tree", waypoints: [{ name: "Start", lat: 35, lon: 135.8 }],
@@ -373,7 +373,7 @@ for (const hasTouch of [false, true]) {
       await page.route(/^https?:/, route => new URL(route.request().url()).hostname === "127.0.0.1"
         ? route.continue() : route.abort());
       await page.setViewportSize({ width: 1280, height: 1050 });
-      await page.goto("/tests/fixtures/phase-4h/");
+      await page.goto("/tests/fixtures/gpx-photo-layers/");
       await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true");
       const names = {
         waypoint: "HigashiyamaAndLakeBiwaCanalViewpointAlongTheOldWaterwayWithoutSeparators",
@@ -466,7 +466,7 @@ for (const hasTouch of [false, true]) {
       await page.route(/^https?:/, route => new URL(route.request().url()).hostname === "127.0.0.1"
         ? route.continue() : route.abort());
       await page.setViewportSize({ width: hasTouch ? 320 : 1280, height: 1200 });
-      await page.goto("/tests/fixtures/phase-4h/");
+      await page.goto("/tests/fixtures/gpx-photo-layers/");
       await expect(page.locator("body")).toHaveAttribute("data-phase4h-ready", "true");
       await page.evaluate(async ({ documentName, trackName, photoName }) => {
         const { app, map } = window.phase4h;
