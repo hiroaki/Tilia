@@ -74,11 +74,29 @@ importパスはホストページがリポジトリのルートより一階層�
 | `load(input)` | 選んだ入力ハンドラーの結果で解決するPromise |
 | `destroy()` | 終端となるアプリケーションの後処理完了を共有するPromise |
 | `map`, `getMap()` | アプリケーション所有のLeaflet Mapを借用 |
+| `listBaseMaps()` | 登録済みの背景地図のメタデータ一覧（凍結済みのスナップショット） |
+| `getSelectedBaseMap()` | 選択中の背景地図のメタデータ。未選択の場合は `null` |
+| `selectBaseMap(id)` | ID で背景地図を選択し、そのメタデータを同期的に返す |
 | `getBaseLayer()` | 現在のLeafletタイルレイヤーを借用。未選択なら`null` |
 | `getBaseMap()` | 既存のアプリ所有Mapと現在のタイルレイヤー（未選択なら`null`）を参照する新しいラッパー`{ map, tileLayer }`。Mapやレイヤーは生成しない |
 | `entries`, `domains`, `selection`, `rendering` | 下記の操作権限を保護する機能群 |
 
 通常の処理前に準備完了を待ってください。起動失敗時は自動で後処理を開始します。準備完了は指定プラグインのセットアップまでを対象とし、プラグインが始めたバックグラウンド読み込みや描画完了は待ちません。
+
+<a id="select-a-base-map"></a>
+
+### 背景地図を選択する
+
+```js
+await app.ready;
+const current = app.getSelectedBaseMap();
+const next = app.listBaseMaps().find(map => map.visibleInSelector && map.id !== current?.id);
+if (next) app.selectBaseMap(next.id);
+```
+
+一覧は `rank` の昇順、同じ `rank` では ID 順です。各要素は凍結済みのメタデータで、レイヤー生成関数は含みません。`visibleInSelector` が false の地図も ID で選択できます。組み込みのセレクターにも選択結果が反映されます。
+
+すでに選択中の ID を指定すると、現在のレイヤーを再利用します。未登録または削除済みの ID を指定すると `BASE_MAP_PROVIDER_UNKNOWN`、レイヤーの生成や地図への追加に失敗すると `BASE_MAP_SELECTION_FAILED` が発生します。いずれの場合も元の選択を維持します。選択中のプロバイダーが削除された場合は、残っている既定の候補を優先し、次にその他の候補を一覧の順序に従って試します。いずれも選択できなければ、背景地図は未選択になります。`destroy()` の開始後は、これら3つのメソッドはいずれも `APP_DESTROYED` を投げます。
 
 <a id="install-and-remove-plugins"></a>
 
