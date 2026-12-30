@@ -15,7 +15,18 @@ describe("Phase 4H typed GPX queries and captured Photo estimates", () => {
     expect(distance.inferredGapMeters).toBeCloseTo(111194.92664455874);
     expect(distance.totalMeters).toBeCloseTo(333584.7799336762);
     expect(gpx.getDistance(entry.id, { target: { kind: "route", routeIndex: 0 } }).totalMeters).toBeGreaterThan(distance.totalMeters);
-    const profiles = gpx.getElevationProfile(entry.id).profiles;
+    const original = gpx.getElevationProfile(entry.id);
+    expect(gpx.getPathProfile(entry.id)).toEqual(original);
+    for (const target of [
+      { kind: "document" },
+      { kind: "track", trackIndex: 0 },
+      { kind: "segment", trackIndex: 0, segmentIndex: 1 },
+      { kind: "segment", trackIndex: 0, segmentIndex: 2 },
+      { kind: "route", routeIndex: 0 },
+    ]) {
+      expect(gpx.getPathProfile(entry.id, { target })).toEqual(gpx.getElevationProfile(entry.id, { target }));
+    }
+    const profiles = original.profiles;
     expect(profiles).toHaveLength(4);
     expect(profiles[0].samples.map((s) => [s.elevation, s.edgeKind])).toEqual([[0, "start"], [null, "recorded"], [null, "inferred-gap"], [null, "recorded"]]);
     expect(profiles[1].samples[0].distanceMeters).toBe(0);
@@ -26,7 +37,7 @@ describe("Phase 4H typed GPX queries and captured Photo estimates", () => {
   it("uses approved query options with document defaults and explicit path targets", async () => {
     const f = await fixture(), gpx = f.app.domains.gpx;
     const entry = await gpx.create({ tracks: [{ segments: [{ points: [p(0, 0, 0), p(1, 1000, 10)] }] }], routes: [{ points: [p(60, null, 20), p(80, null, 30)] }] });
-    for (const method of ["getExtent", "getDistance", "getElevationProfile"]) {
+    for (const method of ["getExtent", "getDistance", "getPathProfile", "getElevationProfile"]) {
       const result = gpx[method](entry.id);
       expect(gpx[method](entry.id, {})).toEqual(result);
       expect(gpx[method](entry.id, { target: undefined })).toEqual(result);
@@ -46,7 +57,7 @@ describe("Phase 4H typed GPX queries and captured Photo estimates", () => {
     const entry = await gpx.create({ routes: [{ points: [p(0)] }] });
     const target = { kind: "route", routeIndex: 0 };
     const invalid = (call) => expect(call).toThrow(expect.objectContaining({ code: "SEMANTIC_INPUT_INVALID" }));
-    for (const method of ["getExtent", "getDistance", "getElevationProfile"]) {
+    for (const method of ["getExtent", "getDistance", "getPathProfile", "getElevationProfile"]) {
       for (const options of [null, [], 1, target, { target: null }, { target: { kind: "route", routeIndex: 1 } }, { target: { ...target, revision: 0 } }]) {
         invalid(() => gpx[method](entry.id, options));
       }
@@ -63,6 +74,7 @@ describe("Phase 4H typed GPX queries and captured Photo estimates", () => {
     for (const options of [undefined, {}, { target: { kind: "document" } }]) {
       expect(gpx.getExtent(entry.id, options).bounds).toBeNull();
       expect(gpx.getDistance(entry.id, options)).toMatchObject({ recordedMeters: 0, inferredGapMeters: 0, totalMeters: 0 });
+      expect(gpx.getPathProfile(entry.id, options)).toEqual(gpx.getElevationProfile(entry.id, options));
       expect(gpx.getElevationProfile(entry.id, options).profiles).toEqual([]);
     }
     const paths = await gpx.create({ tracks: [{ segments: [{ points: [] }] }], routes: [{ points: [] }] });

@@ -309,10 +309,11 @@ Queries are synchronous and return immutable envelopes containing `entryId` and 
 | `getDocument(id)` | `document` |
 | `getExtent(id, { target } = {})` | `bounds: { southWest: { lat, lon }, northEast: { lat, lon } }` or `null`; all kinds |
 | `getDistance(id, { target } = {})` | `recordedMeters`, `inferredGapMeters`, `totalMeters`; document, track, segment, route |
-| `getElevationProfile(id, { target } = {})` | `profiles: [{ target, samples }]`; document, track, segment, route |
+| `getPathProfile(id, { target } = {})` | `profiles: [{ target, samples }]`; document, track, segment, route |
+| `getElevationProfile(id, { target } = {})` | Compatibility alias for `getPathProfile` with identical options, results and errors. |
 | `getNearestPoint(id, { target, coordinate })` | `match: { target, point, distanceSquared }` or `null`; explicit track, segment, or route required |
 
-Extent/distance/elevation default to the document. Elevation samples contain `{ locator, distanceMeters, elevation, edgeKind }`; `edgeKind` is `start`, `recorded`, or `inferred-gap`. Missing elevation stays `null`. Document elevation profiles exclude standalone waypoints. Track segment gaps contribute inferred distance separately from recorded distance.
+Extent, distance and both profile queries default to the document. Each path profile sample contains `{ locator, distanceMeters, elevation, edgeKind }`; `edgeKind` is `start`, `recorded`, or `inferred-gap`. Missing elevation stays `null`. Document path profiles exclude standalone waypoints. Track segment gaps contribute inferred distance separately from recorded distance.
 
 Nearest queries compare existing points by squared latitude/longitude differences. `distanceSquared` is in degrees squared, not meters; results are not interpolated points on segments. Pass a finite `{ lat, lon }` and an explicit path target:
 

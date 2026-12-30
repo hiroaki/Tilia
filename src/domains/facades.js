@@ -60,6 +60,7 @@ export function createGpxFacade({ scope, entries, selection, registry }) {
     const { settings, signal } = presentation();
     return settings[method](scope, listener, options, signal);
   }
+  const getPathProfile = (id, options) => query(id, "elevation", options);
   const queries = {
     getAdvisoryLimits: () => registration().provider[gpxInputLimits]?.advisoryLimits ?? DEFAULT_ADVISORY_LIMITS,
     getHardLimits: () => registration().provider[gpxInputLimits]?.hardLimits ?? DEFAULT_HARD_LIMITS,
@@ -75,7 +76,8 @@ export function createGpxFacade({ scope, entries, selection, registry }) {
     getDocument: (id) => queryGpx(facade.get(id), "document"),
     getExtent: (id, options) => query(id, "extent", options),
     getDistance: (id, options) => query(id, "distance", options),
-    getElevationProfile: (id, options) => query(id, "elevation", options),
+    getPathProfile,
+    getElevationProfile: getPathProfile,
     getNearestPoint: (id, options) => query(id, "nearest", options),
   };
   return Object.freeze({ ...facade, ...queries, ...(selection ? { selection: selection.createDomainFacade(scope, gpxDomainKey) } : {}) });
