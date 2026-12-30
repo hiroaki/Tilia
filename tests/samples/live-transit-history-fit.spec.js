@@ -97,17 +97,27 @@ for (const [width,height] of [[1280,800],[640,720]]) {
       await expect.poll(async()=>Math.abs(await offset()-saved)).toBeLessThan(2);
       await expect(frame.locator("ol [aria-pressed=true]")).toContainText("乗車");
     };
-    const toggleTop = () => toggle.evaluate(el=>el.getBoundingClientRect().top);
-    const pinnedTop = await toggleTop();
+    const snapshot = () => toggle.evaluate(el=>{
+      const box = el.closest(".transit-comparison");
+      const heading = el.closest(".transit-compare-row");
+      const rect = box.getBoundingClientRect(), h = heading.getBoundingClientRect();
+      return {toggleTop:el.getBoundingClientRect().top, heading:[h.top,h.bottom],
+        position:getComputedStyle(heading).position, viewport:[rect.top,rect.bottom],
+        scrollTop:box.scrollTop, maxScroll:box.scrollHeight-box.clientHeight};
+    });
+    const pinned = await snapshot();
     const readingScroll = await frame.evaluate(el=>el.scrollTop);
     await toggle.click();
-    const closedTop = await toggleTop();
+    const closed = await snapshot();
     await toggle.press("Enter");
     await expect(toggle).toHaveAttribute("aria-expanded","true");
-    expect(Math.abs(await toggleTop()-closedTop)).toBeLessThanOrEqual(1);
-    if (Math.abs(closedTop-pinnedTop)>1) {
+    const reopened = await snapshot();
+    const diagnostics = {pinned,closed,reopened,saved};
+    expect(Math.abs(reopened.toggleTop-closed.toggleTop),JSON.stringify(diagnostics)).toBeLessThanOrEqual(1);
+    if (Math.abs(closed.toggleTop-pinned.toggleTop)>1) {
       // Restoring the visit would pull the heading back to the sticky edge.
-      expect(await offset()).toBeGreaterThan(saved+1);
+      const restored = await offset();
+      expect(restored,JSON.stringify({...diagnostics,restored})).toBeGreaterThan(saved+1);
       await frame.evaluate((el,y)=>{el.scrollTop=y;},readingScroll);
     }
     await check();
